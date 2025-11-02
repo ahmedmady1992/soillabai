@@ -1,0 +1,257 @@
+package com.example.soillab.search
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.soillab.AppScreen
+import com.example.soillab.data.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+
+// نموذج بيانات لنتيجة البحث الموحدة
+data class SearchResult(
+    val id: String,
+    val screen: AppScreen,
+    val icon: ImageVector,
+    val title: String, // BH-01 / S-1
+    val subtitle: String, // Atterberg Limits Report
+    val matchInfo: String // "LL = 45.5"
+)
+
+// حالة واجهة البحث
+data class SearchUiState(
+    val searchTerm: String = "",
+    val results: List<SearchResult> = emptyList(),
+    val isLoading: Boolean = false
+)
+
+class SearchViewModel(private val repository: IReportRepository) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(SearchUiState())
+    val uiState = _uiState.asStateFlow()
+
+    private var searchJob: Job? = null
+
+    // يتم استدعاؤها عند كل ضغطة مفتاح
+    fun onSearchTermChange(term: String) {
+        _uiState.update { it.copy(searchTerm = term) }
+
+        // إلغاء المهمة السابقة
+        searchJob?.cancel()
+
+        // إذا كان مصطلح البحث قصيراً، لا تبحث
+        if (term.length < 3) {
+            _uiState.update { it.copy(isLoading = false, results = emptyList()) }
+            return
+        }
+
+        // بدء مهمة جديدة مع تأخير (debounce)
+        searchJob = viewModelScope.launch(Dispatchers.Default) {
+            delay(300L) // تأخير 300 مللي ثانية
+            _uiState.update { it.copy(isLoading = true) }
+            performSearch(term)
+        }
+    }
+
+    // دالة البحث الفعلية
+    private suspend fun performSearch(term: String) {
+        val results = mutableListOf<SearchResult>()
+
+        // 1. البحث في Atterberg
+        repository.atterbergReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 2. البحث في CBR
+        repository.cbrReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 3. البحث في Sieve
+        repository.sieveAnalysisReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 4. البحث في Proctor
+        repository.proctorReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 5. البحث في Specific Gravity
+        repository.specificGravityReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 6. البحث في Sand Cone
+        repository.sandConeReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 7. البحث في LA Abrasion
+        repository.laAbrasionReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 8. البحث في Particle Shape
+        repository.particleShapeReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // تحديث الواجهة بالنتائج
+        _uiState.update { it.copy(isLoading = false, results = results) }
+    }
+}
+
+// --- دوال مساعدة للبحث (تُضاف خارج الكلاس) ---
+
+// دالة للتحقق من وجود تطابق
+private fun AtterbergReport.matches(term: String): Boolean {
+    val result = this.calculationResult ?: return false
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            testInfo.sampleDescription.contains(term, true) ||
+            result.soilClassification.contains(term, true) ||
+            result.liquidLimit?.toString()?.contains(term, true) == true ||
+            result.plasticityIndex?.toString()?.contains(term, true) == true
+}
+
+// دالة لتحويل التقرير إلى نتيجة بحث
+private fun AtterbergReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    val result = calculationResult!! // هذا آمن لأن دالة matches تتحقق من أنه ليس null
+    val match = when {
+        info.boreholeNo.contains(term, true) -> info.boreholeNo
+        info.sampleNo.contains(term, true) -> info.sampleNo
+        result.soilClassification.contains(term, true) -> "Class: ${result.soilClassification}"
+        result.liquidLimit?.toString()?.contains(term, true) == true -> "LL: ${result.liquidLimit}"
+        result.plasticityIndex?.toString()?.contains(term, true) == true -> "PI: ${result.plasticityIndex}"
+        else -> info.sampleDescription.take(30)
+    }
+    return SearchResult(
+        id = id,
+        screen = AppScreen.ATTERBERG_LIMITS_TEST,
+        icon = Icons.Default.WaterDrop,
+        title = "${info.boreholeNo} / ${info.sampleNo}",
+        subtitle = "Atterberg Limits",
+        matchInfo = match
+    )
+}
+
+// (يجب إضافة دوال matches و toSearchResult لباقي أنواع التقارير: CBR, Sieve, Proctor, Gs, SandCone, LA, ParticleShape)
+// ... (للاختصار، سأضيف دالة CBR كمثال آخر)
+
+private fun CBRReport.matches(term: String): Boolean {
+    val info = testParameters.testInfo
+    val result = this.result
+    return info.boreholeNo.contains(term, true) ||
+            info.sampleNo.contains(term, true) ||
+            result?.finalCbrValue?.toString()?.contains(term, true) == true ||
+            result?.insights?.qualityRatingResId?.toString()?.contains(term, true) == true // (البحث بالـ ID حالياً، يحتاج تحويل لـ String Resource)
+}
+
+private fun CBRReport.toSearchResult(term: String): SearchResult {
+    val info = testParameters.testInfo
+    val result = this.result
+    val match = when {
+        info.boreholeNo.contains(term, true) -> info.boreholeNo
+        // --- (تم التصحيح هنا) ---
+        result?.finalCbrValue?.toString()?.contains(term, true) == true -> "CBR: ${result?.finalCbrValue}"
+        else -> info.sampleDescription.take(30)
+    }
+    return SearchResult(
+        id = id,
+        screen = AppScreen.CBR_TEST,
+        icon = Icons.Default.Compress,
+        title = "${info.boreholeNo} / ${info.sampleNo}",
+        subtitle = "CBR Test",
+        matchInfo = match
+    )
+}
+
+// --- (يجب إضافة باقي الدوال المساعدة هنا) ---
+// Sieve
+private fun SieveAnalysisReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.classification?.uscs?.groupName?.contains(term, true) == true ||
+            result?.classification?.aashto?.groupName?.contains(term, true) == true
+}
+private fun SieveAnalysisReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    val result = this.result
+    val match = when {
+        info.boreholeNo.contains(term, true) -> info.boreholeNo
+        // --- (تم التصحيح هنا) ---
+        result?.classification?.uscs?.groupName?.contains(term, true) == true -> "USCS: ${result?.classification?.uscs?.groupName}"
+        else -> "AASHTO: ${result?.classification?.aashto?.groupName}"
+    }
+    return SearchResult(id = id, screen = AppScreen.SIEVE_ANALYSIS, icon = Icons.Default.Grain, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Sieve Analysis", matchInfo = match)
+}
+
+// Proctor
+private fun ProctorReport.matches(term: String): Boolean {
+    return parameters.testInfo.boreholeNo.contains(term, true) ||
+            parameters.testInfo.sampleNo.contains(term, true) ||
+            result?.maxDryDensity.toString().contains(term, true) ||
+            result?.optimumMoistureContent.toString().contains(term, true)
+}
+private fun ProctorReport.toSearchResult(term: String): SearchResult {
+    val info = parameters.testInfo
+    val result = this.result
+    val match = when {
+        result?.maxDryDensity.toString().contains(term, true) -> "MDD: ${result?.maxDryDensity}"
+        else -> "OMC: ${result?.optimumMoistureContent}"
+    }
+    return SearchResult(id = id, screen = AppScreen.PROCTOR_TEST, icon = Icons.Default.LineWeight, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Proctor Test", matchInfo = match)
+}
+
+// Specific Gravity
+private fun SpecificGravityReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.specificGravity.toString().contains(term, true)
+}
+private fun SpecificGravityReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    return SearchResult(id = id, screen = AppScreen.SPECIFIC_GRAVITY, icon = Icons.Default.Iso, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Specific Gravity", matchInfo = "Gs: ${result?.specificGravity}")
+}
+
+// Sand Cone
+private fun SandConeReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.dryDensity.toString().contains(term, true) ||
+            result?.compactionPercentage?.toString()?.contains(term, true) == true
+}
+private fun SandConeReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    val match = if (result?.compactionPercentage != null) "Comp: ${result?.compactionPercentage}%" else "Dry Density: ${result?.dryDensity}"
+    return SearchResult(id = id, screen = AppScreen.FIELD_DENSITY, icon = Icons.Default.Grass, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Field Density", matchInfo = match)
+}
+
+// LA Abrasion
+private fun LAAbrasionReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.percentLoss.toString().contains(term, true)
+}
+private fun LAAbrasionReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    return SearchResult(id = id, screen = AppScreen.LA_ABRASION_TEST, icon = Icons.Default.Diamond, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "L.A. Abrasion", matchInfo = "Loss: ${result?.percentLoss}%")
+}
+
+// Particle Shape
+private fun ParticleShapeReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.percentExceedingRatio.toString().contains(term, true)
+}
+private fun ParticleShapeReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    return SearchResult(id = id, screen = AppScreen.PARTICLE_SHAPE_TEST, icon = Icons.Default.AspectRatio, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Particle Shape", matchInfo = "Exceeding: ${result?.percentExceedingRatio}%")
+}

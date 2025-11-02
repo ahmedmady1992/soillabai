@@ -1,0 +1,318 @@
+package com.example.soillab.data
+
+import androidx.room.TypeConverter
+// ❌ تم حذف استيراد Entry
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.InternalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.contextual
+import kotlinx.serialization.serializer
+
+/**
+ * ملف يحتوي على جميع محولات الأنواع (TypeConverters) التي يحتاجها Room
+ * لتحويل الكائنات المخصصة والقوائم إلى نص JSON (String) والعكس.
+ */
+class RoomConverters {
+
+    /**
+     * إعداد الوحدة (Module) الخاصة بـ kotlinx.serialization.
+     */
+    @OptIn(InternalSerializationApi::class, ExperimentalSerializationApi::class)
+    private val json = Json {
+        // تجاهل المفاتيح غير المعروفة عند فك التشفير (لمرونة أكبر)
+        ignoreUnknownKeys = true
+        // السماح بتحويل القيم (مثل تحويل "null" إلى null)
+        coerceInputValues = true
+        // تسجيل المسلسلات (Serializers) المخصصة التي أنشأناها
+        serializersModule = SerializersModule {
+            // كيفية التعامل مع ClosedRange<Float> (لنطاقات الخصائص الهندسية)
+            contextual(ClosedFloatRangeSerializer)
+            // ❌ تم حذف EntrySerializer لأنه لم يعد مستخدماً في طبقة البيانات
+            // كيفية التعامل مع FloatPair (الذي أنشأناه)
+            contextual(FloatPair.serializer())
+        }
+    }
+
+    // --- (الحل) إضافة محولات لجميع الأنواع المفقودة ---
+
+    // --- محولات الكائنات الفردية (Single Objects) ---
+
+    @TypeConverter
+    fun fromCalculationResult(value: CalculationResult?): String = json.encodeToString(CalculationResult.serializer().nullable, value)
+    @TypeConverter
+    fun toCalculationResult(value: String): CalculationResult? = json.decodeFromString(CalculationResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromCBRCalculationResult(value: CBRCalculationResult?): String = json.encodeToString(CBRCalculationResult.serializer().nullable, value)
+    @TypeConverter
+    fun toCBRCalculationResult(value: String): CBRCalculationResult? = json.decodeFromString(CBRCalculationResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromSieveAnalysisResult(value: SieveAnalysisResult?): String = json.encodeToString(SieveAnalysisResult.serializer().nullable, value)
+    @TypeConverter
+    fun toSieveAnalysisResult(value: String): SieveAnalysisResult? = json.decodeFromString(SieveAnalysisResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromProctorResult(value: ProctorResult?): String = json.encodeToString(ProctorResult.serializer().nullable, value)
+    @TypeConverter
+    fun toProctorResult(value: String): ProctorResult? = json.decodeFromString(ProctorResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromGsResult(value: GsResult?): String = json.encodeToString(GsResult.serializer().nullable, value)
+    @TypeConverter
+    fun toGsResult(value: String): GsResult? = json.decodeFromString(GsResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromSandConeResult(value: SandConeResult?): String = json.encodeToString(SandConeResult.serializer().nullable, value)
+    @TypeConverter
+    fun toSandConeResult(value: String): SandConeResult? = json.decodeFromString(SandConeResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromLAAbrasionResult(value: LAAbrasionResult?): String = json.encodeToString(LAAbrasionResult.serializer().nullable, value)
+    @TypeConverter
+    fun toLAAbrasionResult(value: String): LAAbrasionResult? = json.decodeFromString(LAAbrasionResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromParticleShapeResult(value: ParticleShapeResult?): String = json.encodeToString(ParticleShapeResult.serializer().nullable, value)
+    @TypeConverter
+    fun toParticleShapeResult(value: String): ParticleShapeResult? = json.decodeFromString(ParticleShapeResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromClayLumpsResult(value: ClayLumpsResult?): String = json.encodeToString(ClayLumpsResult.serializer().nullable, value)
+    @TypeConverter
+    fun toClayLumpsResult(value: String): ClayLumpsResult? = json.decodeFromString(ClayLumpsResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromSandEquivalentResult(value: SandEquivalentResult?): String = json.encodeToString(SandEquivalentResult.serializer().nullable, value)
+    @TypeConverter
+    fun toSandEquivalentResult(value: String): SandEquivalentResult? = json.decodeFromString(SandEquivalentResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromSoundnessTestResult(value: SoundnessTestResult?): String = json.encodeToString(SoundnessTestResult.serializer().nullable, value)
+    @TypeConverter
+    fun toSoundnessTestResult(value: String): SoundnessTestResult? = json.decodeFromString(SoundnessTestResult.serializer().nullable, value)
+
+    // --- (إضافة جديدة) المحولات المفقودة لـ SoundnessData و SandEquivalentData ---
+    @TypeConverter
+    fun fromSoundnessData(value: SoundnessData?): String = json.encodeToString(SoundnessData.serializer().nullable, value)
+    @TypeConverter
+    fun toSoundnessData(value: String): SoundnessData? = json.decodeFromString(SoundnessData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromSandEquivalentData(value: SandEquivalentData?): String = json.encodeToString(SandEquivalentData.serializer().nullable, value)
+    @TypeConverter
+    fun toSandEquivalentData(value: String): SandEquivalentData? = json.decodeFromString(SandEquivalentData.serializer().nullable, value)
+    // --- (نهاية الإضافة) ---
+
+
+    // --- محولات الكائنات المدمجة (التي ليست جداول بنفسها) ---
+
+    @TypeConverter
+    fun fromAdvancedClassificationResult(value: AdvancedClassificationResult?): String = json.encodeToString(AdvancedClassificationResult.serializer().nullable, value)
+    @TypeConverter
+    fun toAdvancedClassificationResult(value: String): AdvancedClassificationResult? = json.decodeFromString(AdvancedClassificationResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromCBRInsights(value: CBRInsights?): String = json.encodeToString(CBRInsights.serializer().nullable, value)
+    @TypeConverter
+    fun toCBRInsights(value: String): CBRInsights? = json.decodeFromString(CBRInsights.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromSoilClassificationResult(value: SoilClassificationResult?): String = json.encodeToString(SoilClassificationResult.serializer().nullable, value)
+    @TypeConverter
+    fun toSoilClassificationResult(value: String): SoilClassificationResult? = json.decodeFromString(SoilClassificationResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromFrostSusceptibilityResult(value: FrostSusceptibilityResult?): String = json.encodeToString(FrostSusceptibilityResult.serializer().nullable, value)
+    @TypeConverter
+    fun toFrostSusceptibilityResult(value: String): FrostSusceptibilityResult? = json.decodeFromString(FrostSusceptibilityResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromPredictedProperties(value: PredictedProperties?): String = json.encodeToString(PredictedProperties.serializer().nullable, value)
+    @TypeConverter
+    fun toPredictedProperties(value: String): PredictedProperties? = json.decodeFromString(PredictedProperties.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromFloatPair(value: FloatPair?): String = json.encodeToString(FloatPair.serializer().nullable, value)
+    @TypeConverter
+    fun toFloatPair(value: String): FloatPair? = json.decodeFromString(FloatPair.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromClosedFloatRange(value: ClosedRange<Float>?): String = json.encodeToString(ClosedFloatRangeSerializer.nullable, value)
+    @TypeConverter
+    fun toClosedFloatRange(value: String): ClosedRange<Float>? = json.decodeFromString(ClosedFloatRangeSerializer.nullable, value)
+
+    // --- (إضافة جديدة) المحولات المفقودة لـ Gs ---
+    @TypeConverter
+    fun fromGsFineSoilData(value: GsFineSoilData?): String = json.encodeToString(GsFineSoilData.serializer().nullable, value)
+    @TypeConverter
+    fun toGsFineSoilData(value: String): GsFineSoilData? = json.decodeFromString(GsFineSoilData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromGsCoarseSoilData(value: GsCoarseSoilData?): String = json.encodeToString(GsCoarseSoilData.serializer().nullable, value)
+    @TypeConverter
+    fun toGsCoarseSoilData(value: String): GsCoarseSoilData? = json.decodeFromString(GsCoarseSoilData.serializer().nullable, value)
+    // --- (نهاية الإضافة) ---
+
+
+    // --- محولات القوائم (Lists) ---
+
+    @TypeConverter
+    fun fromStringList(value: List<String>): String = json.encodeToString(ListSerializer(String.serializer()), value)
+    @TypeConverter
+    fun toStringList(value: String): List<String> = json.decodeFromString(ListSerializer(String.serializer()), value)
+
+    @TypeConverter
+    fun fromDoubleList(value: List<Double>): String = json.encodeToString(ListSerializer(Double.serializer()), value)
+    @TypeConverter
+    fun toDoubleList(value: String): List<Double> = json.decodeFromString(ListSerializer(Double.serializer()), value)
+
+    // (إضافة)
+    @TypeConverter
+    fun fromIntList(value: List<Int>): String = json.encodeToString(ListSerializer(Int.serializer()), value)
+    @TypeConverter
+    fun toIntList(value: String): List<Int> = json.decodeFromString(ListSerializer(Int.serializer()), value)
+
+
+    @TypeConverter
+    fun fromDataPointList(value: List<DataPoint>): String = json.encodeToString(ListSerializer(DataPoint.serializer()), value)
+    @TypeConverter
+    fun toDataPointList(value: String): List<DataPoint> = json.decodeFromString(ListSerializer(DataPoint.serializer()), value)
+
+    // ❌ --- تم حذف fromEntryList و toEntryList ---
+
+    @TypeConverter
+    fun fromCBRDataPointList(value: List<CBRDataPoint>): String = json.encodeToString(ListSerializer(CBRDataPoint.serializer()), value)
+    @TypeConverter
+    fun toCBRDataPointList(value: String): List<CBRDataPoint> = json.decodeFromString(ListSerializer(CBRDataPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromSieveList(value: List<Sieve>): String = json.encodeToString(ListSerializer(Sieve.serializer()), value)
+    @TypeConverter
+    fun toSieveList(value: String): List<Sieve> = json.decodeFromString(ListSerializer(Sieve.serializer()), value)
+
+    @TypeConverter
+    fun fromSpecificationLimitList(value: List<SpecificationLimit>): String = json.encodeToString(ListSerializer(SpecificationLimit.serializer()), value)
+    @TypeConverter
+    fun toSpecificationLimitList(value: String): List<SpecificationLimit> = json.decodeFromString(ListSerializer(SpecificationLimit.serializer()), value)
+
+    @TypeConverter
+    fun fromProctorDataPointList(value: List<ProctorDataPoint>): String = json.encodeToString(ListSerializer(ProctorDataPoint.serializer()), value)
+    @TypeConverter
+    fun toProctorDataPointList(value: String): List<ProctorDataPoint> = json.decodeFromString(ListSerializer(ProctorDataPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromFloatPairList(value: List<FloatPair>): String = json.encodeToString(ListSerializer(FloatPair.serializer()), value)
+    @TypeConverter
+    fun toFloatPairList(value: String): List<FloatPair> = json.decodeFromString(ListSerializer(FloatPair.serializer()), value)
+
+    @TypeConverter
+    fun fromSoundnessFractionList(value: List<SoundnessFraction>): String = json.encodeToString(ListSerializer(SoundnessFraction.serializer()), value)
+    @TypeConverter
+    fun toSoundnessFractionList(value: String): List<SoundnessFraction> = json.decodeFromString(ListSerializer(SoundnessFraction.serializer()), value)
+
+    @TypeConverter
+    fun fromSandEquivalentReadingList(value: List<SandEquivalentReading>): String = json.encodeToString(ListSerializer(SandEquivalentReading.serializer()), value)
+    @TypeConverter
+    fun toSandEquivalentReadingList(value: String): List<SandEquivalentReading> = json.decodeFromString(ListSerializer(SandEquivalentReading.serializer()), value)
+
+    @TypeConverter
+    fun fromLLSampleList(value: List<LiquidLimitSample>): String = json.encodeToString(ListSerializer(LiquidLimitSample.serializer()), value)
+    @TypeConverter
+    fun toLLSampleList(value: String): List<LiquidLimitSample> = json.decodeFromString(ListSerializer(LiquidLimitSample.serializer()), value)
+
+    @TypeConverter
+    fun fromPLSampleList(value: List<PlasticLimitSample>): String = json.encodeToString(ListSerializer(PlasticLimitSample.serializer()), value)
+    @TypeConverter
+    fun toPLSampleList(value: String): List<PlasticLimitSample> = json.decodeFromString(ListSerializer(PlasticLimitSample.serializer()), value)
+
+    // (إضافة)
+    @TypeConverter
+    fun fromConstructionRecommendationList(value: List<ConstructionRecommendation>): String = json.encodeToString(ListSerializer(ConstructionRecommendation.serializer()), value)
+    @TypeConverter
+    fun toConstructionRecommendationList(value: String): List<ConstructionRecommendation> = json.decodeFromString(ListSerializer(ConstructionRecommendation.serializer()), value)
+
+
+    // --- محولات التعدادات (Enums) ---
+
+    @TypeConverter
+    fun fromTestPurpose(value: TestPurpose): String = value.name
+    @TypeConverter
+    fun toTestPurpose(value: String): TestPurpose = TestPurpose.valueOf(value)
+
+    @TypeConverter
+    fun fromSampleType(value: SampleType): String = value.name
+    @TypeConverter
+    fun toSampleType(value: String): SampleType = SampleType.valueOf(value)
+
+    @TypeConverter
+    fun fromProctorTestType(value: ProctorTestType): String = value.name
+    @TypeConverter
+    fun toProctorTestType(value: String): ProctorTestType = ProctorTestType.valueOf(value)
+
+    @TypeConverter
+    fun fromGsTestType(value: GsTestType): String = value.name
+    @TypeConverter
+    fun toGsTestType(value: String): GsTestType = GsTestType.valueOf(value)
+
+    @TypeConverter
+    fun fromParticleShapeType(value: ParticleShapeType): String = value.name
+    @TypeConverter
+    fun toParticleShapeType(value: String): ParticleShapeType = ParticleShapeType.valueOf(value)
+
+    @TypeConverter
+    fun fromSoundnessSolutionType(value: SoundnessSolutionType): String = value.name
+    @TypeConverter
+    fun toSoundnessSolutionType(value: String): SoundnessSolutionType = SoundnessSolutionType.valueOf(value)
+
+    @TypeConverter
+    fun fromSwellPotential(value: SwellPotential): String = value.name
+    @TypeConverter
+    fun toSwellPotential(value: String): SwellPotential = SwellPotential.valueOf(value)
+
+    @TypeConverter
+    fun fromCompressibility(value: Compressibility): String = value.name
+    @TypeConverter
+    fun toCompressibility(value: String): Compressibility = Compressibility.valueOf(value)
+
+    @TypeConverter
+    fun fromPermeability(value: Permeability): String = value.name
+    @TypeConverter
+    fun toPermeability(value: String): Permeability = Permeability.valueOf(value)
+
+    @TypeConverter
+    fun fromFrostSusceptibility(value: FrostSusceptibility): String = value.name
+    @TypeConverter
+    fun toFrostSusceptibility(value: String): FrostSusceptibility = FrostSusceptibility.valueOf(value)
+
+    @TypeConverter
+    fun fromShearStrength(value: ShearStrength): String = value.name
+    @TypeConverter
+    fun toShearStrength(value: String): ShearStrength = ShearStrength.valueOf(value)
+
+    @TypeConverter
+    fun fromPriority(value: Priority): String = value.name
+    @TypeConverter
+    fun toPriority(value: String): Priority = Priority.valueOf(value)
+
+    @TypeConverter
+    fun fromDataQuality(value: DataQuality): String = value.name
+    @TypeConverter
+    fun toDataQuality(value: String): DataQuality = DataQuality.valueOf(value)
+
+    @TypeConverter
+    fun fromReliabilityLevel(value: ReliabilityLevel): String = value.name
+    @TypeConverter
+    fun toReliabilityLevel(value: String): ReliabilityLevel = ReliabilityLevel.valueOf(value)
+
+    @TypeConverter
+    fun fromComplianceLevel(value: ComplianceLevel): String = value.name
+    @TypeConverter
+    fun toComplianceLevel(value: String): ComplianceLevel = ComplianceLevel.valueOf(value)
+}
+

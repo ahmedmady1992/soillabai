@@ -1,0 +1,79 @@
+plugins {
+    id("com.android.application")
+    kotlin("android")
+    kotlin("kapt")
+    kotlin("plugin.serialization") version "1.9.22" // إضافة Serialization
+}
+
+android {
+    namespace = "com.example.soillab"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.example.soillab"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.10"
+    }
+
+    packaging {
+        resources {
+            excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+        }
+    }
+}
+
+dependencies {
+    val lifecycle_version = "2.6.2"
+    val coroutines_version = "1.8.1"
+    val mpandroidchart_version = "3.1.0"
+    val datastore_version = "1.1.0-alpha05"
+    val core_version = "1.12.0"
+    val material3_version = "1.3.1"
+    val room_version = "2.6.1"
+
+    implementation("androidx.core:core-ktx:$core_version")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:$lifecycle_version")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.compose.ui:ui:1.5.10")
+    implementation("androidx.compose.material3:material3:$material3_version")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutines_version")
+    implementation("com.github.PhilJay:MPAndroidChart:$mpandroidchart_version")
+    implementation("androidx.datastore:datastore-preferences:$datastore_version")
+    implementation("androidx.room:room-runtime:$room_version")
+    kapt("androidx.room:room-compiler:$room_version")
+    implementation("androidx.room:room-ktx:$room_version")
+    implementation("androidx.compose.material:material-icons-extended:1.6.8")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
+
+}
