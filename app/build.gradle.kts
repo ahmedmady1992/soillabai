@@ -2,8 +2,11 @@ plugins {
     id("com.android.application")
     kotlin("android")
     kotlin("kapt")
+    id("com.google.dagger.hilt.android")
     kotlin("plugin.serialization") version "1.9.22" // إضافة Serialization
 }
+
+
 
 android {
     namespace = "com.example.soillab"
@@ -25,6 +28,10 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+
+    kapt {
+        correctErrorTypes = true
     }
 
     compileOptions {
@@ -52,6 +59,26 @@ android {
 }
 
 dependencies {
+    // --- (تعديل لتصحيح مكتبة Heatmaps فقط) ---
+    // المكتبات الأساسية للخريطة
+    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    implementation("com.google.maps.android:maps-compose:4.3.3")
+
+    implementation("com.google.dagger:hilt-android:2.48")
+    kapt("com.google.dagger:hilt-android-compiler:2.48")
+
+    // للتكامل مع Navigation Compose
+    implementation("androidx.hilt:hilt-navigation-compose:1.1.0")
+
+
+    // 1. مكتبة التجميع (Clustering)
+    implementation(libs.androidx.maps.compose.utils)
+
+    implementation("com.google.maps.android:maps-utils-ktx:4.0.0")
+
+    // 2. ❌ (تم الحذف) المكتبة القديمة التي تسبب التعارض
+    // --- (نهاية التعديل) ---
+
     val lifecycle_version = "2.6.2"
     val coroutines_version = "1.8.1"
     val mpandroidchart_version = "3.1.0"
@@ -65,6 +92,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.compose.ui:ui:1.5.10")
+    implementation("com.google.accompanist:accompanist-permissions:0.34.0")
     implementation("androidx.compose.material3:material3:$material3_version")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutines_version")
     implementation("com.github.PhilJay:MPAndroidChart:$mpandroidchart_version")
@@ -73,7 +101,11 @@ dependencies {
     kapt("androidx.room:room-compiler:$room_version")
     implementation("androidx.room:room-ktx:$room_version")
     implementation("androidx.compose.material:material-icons-extended:1.6.8")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    implementation("org.jsoup:jsoup:1.16.2")
+    implementation("androidx.navigation:navigation-compose:2.7.7")
+
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
-
+    implementation("com.google.android.gms:play-services-location:21.3.0")
 }
