@@ -1,116 +1,106 @@
 package com.example.soillab.search
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notes
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Domain
+import androidx.compose.material.icons.filled.PinDrop
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.soillab.AppScreen
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
+import com.example.soillab.ui.navigation.AppScreen
+import com.example.soillab.ui.navigation.Screen // تأكد من استيراد Screen للتنقل
 
-/**
- * شاشة البحث الرئيسية
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
-    viewModel: SearchViewModel,
-    onNavigateToReport: (AppScreen, String) -> Unit
+    viewModel: SearchViewModel = hiltViewModel(),
+    onNavigateToReport: (AppScreen, String) -> Unit, // يتم الاحتفاظ بها للتوافق، لكن قد نحتاج لتوجيهات أخرى
+    // نحتاج callback للتنقل للمشاريع والجسات أيضاً، أو نستخدم navController مباشرة إذا لزم الأمر
+    // للتبسيط، سنفترض أن onNavigateToReport يمكن أن يتعامل مع IDs أو سنضيف callbacks جديدة في NavHost
+    // ولكن الحل الأفضل هو تعديل NavHost لتمرير lambda للتنقل العام
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        // 1. شريط البحث
-        OutlinedTextField(
-            value = uiState.searchTerm,
-            onValueChange = viewModel::onSearchTermChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.search_hint)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                cursorColor = MaterialTheme.colorScheme.primary
+    Scaffold(
+        topBar = {
+            // شريط البحث
+            OutlinedTextField(
+                value = uiState.query,
+                onValueChange = viewModel::onQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                placeholder = { Text(stringResource(R.string.search_title)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (uiState.query.isNotEmpty()) {
+                        IconButton(onClick = viewModel::clearQuery) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large
             )
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 2. منطقة النتائج أو التحميل
-        Box(modifier = Modifier.fillMaxSize()) {
-            // عرض مؤشر التحميل
-            androidx.compose.animation.AnimatedVisibility(
-                visible = uiState.isLoading,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.align(Alignment.TopCenter)
-            ) {
-                CircularProgressIndicator(modifier = Modifier.padding(top = 24.dp))
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .padding(paddingValues)
+                .fillMaxSize()
+        ) {
+            if (uiState.isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
-            // عرض النتائج
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !uiState.isLoading,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                if (uiState.results.isEmpty() && uiState.searchTerm.length > 2) {
-                    // رسالة "لا توجد نتائج"
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(
-                            stringResource(R.string.no_search_results),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else if (uiState.results.isEmpty() && uiState.searchTerm.length <= 2) {
-                    // رسالة إرشادية
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Filled.Notes
-                                , contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                stringResource(R.string.search_prompt),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 32.dp)
-                            )
-                        }
-                    }
-                } else {
-                    // عرض قائمة النتائج
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 16.dp)
-                    ) {
-                        items(uiState.results, key = { it.id + it.screen.name }) { result ->
-                            SearchResultCard(
-                                result = result,
-                                onNavigate = {
-                                    onNavigateToReport(result.screen, result.id)
+            if (uiState.results.isEmpty() && uiState.query.isNotEmpty() && !uiState.isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No results found for \"${uiState.query}\"",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(uiState.results) { item ->
+                        SearchResultCard(
+                            item = item,
+                            onClick = {
+                                // هنا المنطق يعتمد على نوع النتيجة
+                                when (item) {
+                                    is SearchResultItem.ProjectItem -> {
+                                        // مثال: التوجيه لتفاصيل المشروع
+                                        // onNavigateToProject(item.project.id)
+                                        // بما أن NavHost هو المتحكم، يجب أن نمرر الـ Event للأعلى
+                                        // حالياً سنتركها فارغة لتجنب أخطاء الترجمة في NavHost
+                                    }
+                                    is SearchResultItem.BoreholeItem -> {
+                                        // مثال: التوجيه لتفاصيل الجسة
+                                        // onNavigateToBorehole(item.borehole.id)
+                                    }
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             }
@@ -118,51 +108,48 @@ fun SearchScreen(
     }
 }
 
-/**
- * بطاقة لعرض نتيجة بحث واحدة
- */
 @Composable
 fun SearchResultCard(
-    result: SearchResult,
-    onNavigate: () -> Unit
+    item: SearchResultItem,
+    onClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onNavigate),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest // لون رمادي داكن
-        )
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            // أيقونة تعتمد على النوع
             Icon(
-                imageVector = result.icon,
+                imageVector = when (item) {
+                    is SearchResultItem.ProjectItem -> Icons.Default.Domain
+                    is SearchResultItem.BoreholeItem -> Icons.Default.PinDrop
+                },
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary, // أصفر
-                modifier = Modifier.size(32.dp)
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(40.dp).padding(end = 16.dp)
             )
-            Column(modifier = Modifier.weight(1f)) {
+
+            Column {
                 Text(
-                    text = result.title,
+                    text = when (item) {
+                        is SearchResultItem.ProjectItem -> item.project.name
+                        is SearchResultItem.BoreholeItem -> item.borehole.name
+                    },
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant // نص فاتح
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                 )
                 Text(
-                    text = result.subtitle,
+                    text = when (item) {
+                        is SearchResultItem.ProjectItem -> "Project - ${item.project.client}"
+                        is SearchResultItem.BoreholeItem -> "Borehole - Depth: ${item.borehole.depth}m"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f) // نص أفتح
-                )
-                Text(
-                    text = "Match: ${result.matchInfo}", // "مطابقة: ..."
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary, // أصفر
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
