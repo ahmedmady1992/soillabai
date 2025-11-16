@@ -1,6 +1,5 @@
 package com.example.soillab.reports
 
-// --- (تصحيح) نقل جميع تعريفات الحالة والتعدادات إلى هذا الملف ---
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.data.*
@@ -11,7 +10,11 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 // --- تعدادات للفرز والتصفية ---
-enum class FilterType { ALL, ATTERBERG, CBR, SIEVE, PROCTOR, GS, FIELD_DENSITY, AGG_QUALITY }
+// 🟢 (تعديل) إضافة OVERSIZE_CORRECTION و SHEAR_STRENGTH و SETTLEMENT
+enum class FilterType {
+    ALL, ATTERBERG, CBR, SIEVE, PROCTOR, GS, FIELD_DENSITY, AGG_QUALITY, RESILIENT_MODULUS, OVERSIZE_CORRECTION,
+    SHEAR_STRENGTH, SETTLEMENT
+}
 enum class SortOption { DATE, BOREHOLE }
 enum class SortDirection { DESC, ASC }
 
@@ -32,6 +35,15 @@ data class ReportsUiState(
     val soundnessTestReports: List<SoundnessReport> = emptyList(),
     val clayLumpsReports: List<ClayLumpsReport> = emptyList(),
     val sandEquivalentReports: List<SandEquivalentReport> = emptyList(),
+    // --- معامل المرونة ---
+    val resilientModulusReports: List<ResilientModulusReport> = emptyList(),
+    // 🟢 (إضافة جديدة)
+    val oversizeCorrectionReports: List<OversizeCorrectionReport> = emptyList(),
+    // 🟢 (إضافة 4 قوائم جديدة)
+    val directShearReports: List<DirectShearReport> = emptyList(),
+    val unconfinedTestReports: List<UnconfinedTestReport> = emptyList(),
+    val triaxialTestReports: List<TriaxialTestReport> = emptyList(),
+    val consolidationTestReports: List<ConsolidationTestReport> = emptyList(),
 
     val isLoading: Boolean = true,
     val searchTerm: String = "",
@@ -60,14 +72,20 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 repository.sandConeReports,
                 repository.laAbrasionReports,
                 repository.particleShapeReports,
-                repository.soundnessReports, // <-- (تصحيح) تم تحديث الاسم
+                repository.soundnessReports,
                 repository.clayLumpsReports,
                 repository.sandEquivalentReports,
+                repository.resilientModulusReports,
+                repository.oversizeCorrectionReports, // 🟢 (إضافة جديدة)
+                // 🟢 (إضافة 4 flows جديدة)
+                repository.directShearReports,
+                repository.unconfinedTestReports,
+                repository.triaxialTestReports,
+                repository.consolidationTestReports,
                 _searchTerm,
                 _filterType,
                 _sortState
             ) { values ->
-                // استخراج القوائم
                 @Suppress("UNCHECKED_CAST") val atterbergList = values[0] as List<AtterbergReport>
                 @Suppress("UNCHECKED_CAST") val cbrList = values[1] as List<CBRReport>
                 @Suppress("UNCHECKED_CAST") val sieveList = values[2] as List<SieveAnalysisReport>
@@ -79,11 +97,18 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 @Suppress("UNCHECKED_CAST") val soundnessList = values[8] as List<SoundnessReport>
                 @Suppress("UNCHECKED_CAST") val clayLumpsList = values[9] as List<ClayLumpsReport>
                 @Suppress("UNCHECKED_CAST") val sandEquivalentList = values[10] as List<SandEquivalentReport>
+                @Suppress("UNCHECKED_CAST") val resilientModulusList = values[11] as List<ResilientModulusReport>
+                @Suppress("UNCHECKED_CAST") val oversizeCorrectionList = values[12] as List<OversizeCorrectionReport>
+                // 🟢 (إضافة 4 lists جديدة)
+                @Suppress("UNCHECKED_CAST") val directShearList = values[13] as List<DirectShearReport>
+                @Suppress("UNCHECKED_CAST") val unconfinedTestList = values[14] as List<UnconfinedTestReport>
+                @Suppress("UNCHECKED_CAST") val triaxialTestList = values[15] as List<TriaxialTestReport>
+                @Suppress("UNCHECKED_CAST") val consolidationTestList = values[16] as List<ConsolidationTestReport>
 
                 // استخراج قيم البحث/التصفية/الفرز
-                val term = values[11] as String
-                val filter = values[12] as FilterType
-                val sort = values[13] as SortState
+                val term = values[17] as String // 🟢 (تحديث الفهرس)
+                val filter = values[18] as FilterType // 🟢 (تحديث الفهرس)
+                val sort = values[19] as SortState // 🟢 (تحديث الفهرس)
                 val atterbergSummaries = atterbergList.map { it.summary }
 
                 // التصفية
@@ -99,6 +124,14 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 val filteredSoundness = if (filter == FilterType.ALL || filter == FilterType.AGG_QUALITY) soundnessList else emptyList()
                 val filteredClayLumps = if (filter == FilterType.ALL || filter == FilterType.AGG_QUALITY) clayLumpsList else emptyList()
                 val filteredSandEquivalent = if (filter == FilterType.ALL || filter == FilterType.AGG_QUALITY) sandEquivalentList else emptyList()
+                val filteredResilientModulus = if (filter == FilterType.ALL || filter == FilterType.RESILIENT_MODULUS) resilientModulusList else emptyList()
+                val filteredOversizeCorrection = if (filter == FilterType.ALL || filter == FilterType.OVERSIZE_CORRECTION) oversizeCorrectionList else emptyList()
+                // 🟢 (إضافة فلاتر جديدة)
+                val filteredDirectShear = if (filter == FilterType.ALL || filter == FilterType.SHEAR_STRENGTH) directShearList else emptyList()
+                val filteredUnconfined = if (filter == FilterType.ALL || filter == FilterType.SHEAR_STRENGTH) unconfinedTestList else emptyList()
+                val filteredTriaxial = if (filter == FilterType.ALL || filter == FilterType.SHEAR_STRENGTH) triaxialTestList else emptyList()
+                val filteredConsolidation = if (filter == FilterType.ALL || filter == FilterType.SETTLEMENT) consolidationTestList else emptyList()
+
 
                 // البحث
                 val searchedAtterberg = filteredAtterberg.filter { it.boreholeNo.contains(term, true) || it.sampleNo.contains(term, true) }
@@ -107,11 +140,21 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 val searchedProctor = filteredProctor.filter { it.parameters.testInfo.boreholeNo.contains(term, true) }
                 val searchedGs = filteredGs.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedSandCone = filteredSandCone.filter { it.testInfo.boreholeNo.contains(term, true) }
+
                 val searchedLaAbrasion = filteredLaAbrasion.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedParticleShape = filteredParticleShape.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedSoundness = filteredSoundness.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedClayLumps = filteredClayLumps.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedSandEquivalent = filteredSandEquivalent.filter { it.testInfo.boreholeNo.contains(term, true) }
+
+                val searchedResilientModulus = filteredResilientModulus.filter { it.testInfo.boreholeNo.contains(term, true) }
+                val searchedOversizeCorrection = filteredOversizeCorrection.filter { it.testInfo.boreholeNo.contains(term, true) }
+                // 🟢 (إضافة بحث جديد)
+                val searchedDirectShear = filteredDirectShear.filter { it.testInfo.boreholeNo.contains(term, true) }
+                val searchedUnconfined = filteredUnconfined.filter { it.testInfo.boreholeNo.contains(term, true) }
+                val searchedTriaxial = filteredTriaxial.filter { it.testInfo.boreholeNo.contains(term, true) }
+                val searchedConsolidation = filteredConsolidation.filter { it.testInfo.boreholeNo.contains(term, true) }
+
 
                 // الفرز
                 ReportsUiState(
@@ -126,6 +169,13 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                     soundnessTestReports = sortSoundness(searchedSoundness, sort),
                     clayLumpsReports = sortClayLumps(searchedClayLumps, sort),
                     sandEquivalentReports = sortSandEquivalent(searchedSandEquivalent, sort),
+                    resilientModulusReports = sortResilientModulus(searchedResilientModulus, sort),
+                    oversizeCorrectionReports = sortOversizeCorrection(searchedOversizeCorrection, sort),
+                    // 🟢 (إضافة 4 قوائم جديدة)
+                    directShearReports = sortDirectShear(searchedDirectShear, sort),
+                    unconfinedTestReports = sortUnconfinedTest(searchedUnconfined, sort),
+                    triaxialTestReports = sortTriaxialTest(searchedTriaxial, sort),
+                    consolidationTestReports = sortConsolidationTest(searchedConsolidation, sort),
                     isLoading = false,
                     searchTerm = term,
                     filterType = filter,
@@ -147,6 +197,14 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
         return when (sort.option) {
             SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testParameters.testInfo.testDate } else list.sortedBy { it.testParameters.testInfo.testDate }
             SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testParameters.testInfo.boreholeNo } else list.sortedBy { it.testParameters.testInfo.boreholeNo }
+        }
+    }
+
+    // 🟢 (إضافة جديدة) دالة فرز لـ Oversize Correction
+    private fun sortOversizeCorrection(list: List<OversizeCorrectionReport>, sort: SortState): List<OversizeCorrectionReport> {
+        return when (sort.option) {
+            SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
+            SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
         }
     }
 
@@ -192,7 +250,6 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
         }
     }
 
-    // --- دوال الفرز الجديدة ---
     private fun sortSoundness(list: List<SoundnessReport>, sort: SortState): List<SoundnessReport> {
         return when (sort.option) {
             SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
@@ -213,7 +270,42 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
             SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
         }
     }
-    // --- نهاية دوال الفرز ---
+
+    private fun sortResilientModulus(list: List<ResilientModulusReport>, sort: SortState): List<ResilientModulusReport> {
+        return when (sort.option) {
+            SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
+            SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
+        }
+    }
+
+    // 🟢 (إضافة 4 دوال فرز جديدة)
+    private fun sortDirectShear(list: List<DirectShearReport>, sort: SortState): List<DirectShearReport> {
+        return when (sort.option) {
+            SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
+            SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
+        }
+    }
+
+    private fun sortUnconfinedTest(list: List<UnconfinedTestReport>, sort: SortState): List<UnconfinedTestReport> {
+        return when (sort.option) {
+            SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
+            SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
+        }
+    }
+
+    private fun sortTriaxialTest(list: List<TriaxialTestReport>, sort: SortState): List<TriaxialTestReport> {
+        return when (sort.option) {
+            SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
+            SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
+        }
+    }
+
+    private fun sortConsolidationTest(list: List<ConsolidationTestReport>, sort: SortState): List<ConsolidationTestReport> {
+        return when (sort.option) {
+            SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
+            SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
+        }
+    }
 
     // دوال التحديث والحذف
     fun onSearchTermChange(term: String) { _searchTerm.value = term }
@@ -228,10 +320,15 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
     fun deleteSandConeReport(reportId: String) { viewModelScope.launch { repository.deleteSandConeReport(reportId) } }
     fun deleteLAAbrasionReport(reportId: String) { viewModelScope.launch { repository.deleteLAAbrasionReport(reportId) } }
     fun deleteParticleShapeReport(reportId: String) { viewModelScope.launch { repository.deleteParticleShapeReport(reportId) } }
-
-    // --- دوال الحذف الجديدة ---
-    fun deleteSoundnessReport(reportId: String) { viewModelScope.launch { repository.deleteSoundnessReport(reportId) } } // <-- (تصحيح) تم تحديث الاسم
+    fun deleteSoundnessReport(reportId: String) { viewModelScope.launch { repository.deleteSoundnessReport(reportId) } }
     fun deleteClayLumpsReport(reportId: String) { viewModelScope.launch { repository.deleteClayLumpsReport(reportId) } }
     fun deleteSandEquivalentReport(reportId: String) { viewModelScope.launch { repository.deleteSandEquivalentReport(reportId) } }
-}
+    fun deleteResilientModulusReport(reportId: String) { viewModelScope.launch { repository.deleteResilientModulusReport(reportId) } }
+    fun deleteOversizeCorrectionReport(reportId: String) { viewModelScope.launch { repository.deleteOversizeCorrectionReport(reportId) } } // 🟢 (إضافة جديدة)
 
+    // 🟢 (إضافة 4 دوال حذف جديدة)
+    fun deleteDirectShearReport(reportId: String) { viewModelScope.launch { repository.deleteDirectShearReport(reportId) } }
+    fun deleteUnconfinedTestReport(reportId: String) { viewModelScope.launch { repository.deleteUnconfinedTestReport(reportId) } }
+    fun deleteTriaxialTestReport(reportId: String) { viewModelScope.launch { repository.deleteTriaxialTestReport(reportId) } }
+    fun deleteConsolidationTestReport(reportId: String) { viewModelScope.launch { repository.deleteConsolidationTestReport(reportId) } }
+}

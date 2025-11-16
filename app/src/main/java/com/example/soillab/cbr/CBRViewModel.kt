@@ -1,7 +1,7 @@
 package com.example.soillab.cbr
 
 import android.content.Context
-import android.util.Log // استيراد Log
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
@@ -28,7 +28,8 @@ data class CBRUiState(
     val isLoading: Boolean = false,
     val currentReportId: String? = null,
     val requiredCbr: String = "",
-    val highlightedValue: String? = null
+    val highlightedValue: String? = null,
+    val selectedBorehole: Borehole? = null // 🟢 (إضافة)
 )
 
 // --- ViewModel لـ CBR ---
@@ -36,19 +37,32 @@ class CBRViewModel(private val repository: IReportRepository) : ViewModel() {
     private val _uiState = MutableStateFlow(CBRUiState())
     val uiState = _uiState.asStateFlow()
 
-    // --- (تصحيح) استخدام Int? لمعرفات الموارد ---
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
-    // --- نهاية التصحيح ---
 
+    // 🟢 (إضافة) Event لطلب فتح نافذة اختيار الجسّة
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
+
+    /**
+     * 🟢 (تعديل) تم تغيير الدالة. لم تعد تستقبل boreholeId.
+     */
     fun loadReportForEditing(reportId: String?) {
         if (reportId == null) {
+            // هذا يعني إنشاء تقرير جديد
             _uiState.value = CBRUiState()
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            repository.getCBRReportById(reportId)?.let { report ->
+            val report = repository.getCBRReportById(reportId)
+            if (report != null) {
+                // 🟢 (إضافة) جلب الجسّة المرتبطة
+                var linkedBorehole: Borehole? = null
+                if (report.boreholeId.isNotBlank()) {
+                    linkedBorehole = repository.getBoreholeById(report.boreholeId)
+                }
+
                 _uiState.update {
                     it.copy(
                         parameters = report.testParameters,
@@ -56,24 +70,36 @@ class CBRViewModel(private val repository: IReportRepository) : ViewModel() {
                         correctedPoints = report.correctedPoints,
                         result = report.result,
                         currentReportId = report.id,
+                        selectedBorehole = linkedBorehole, // 🟢 تحديث الحالة
                         isLoading = false
                     )
                 }
-            } ?: run {
-                _userMessage.emit(R.string.error_loading_report) // إرسال معرف المورد
+            } else {
+                _userMessage.emit(R.string.error_loading_report)
                 _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // --- (تصحيح) إزالة معامل context ---
+    /**
+     * 🟢 (تعديل) دالة الحفظ لم تعد تستقبل boreholeId.
+     */
     fun saveReport() {
-        // --- نهاية التصحيح ---
         val state = _uiState.value
-        if (state.result == null || state.parameters.testInfo.boreholeNo.isBlank()) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) } // إرسال معرف المورد
+        // 🟢 (تعديل) التحقق من الربط أو الإدخال اليدوي
+        if (state.result == null || (state.parameters.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null)) {
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_fill_info_and_compute)
+                // 🟢 (جديد) إذا لم يتم إدخال بيانات يدوية ولم يتم الربط، اطلب الربط
+                if (state.parameters.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
+                    _onRequestBoreholeLink.emit(Unit)
+                }
+            }
             return
         }
+
+        // 🟢 (جديد) تحديد الـ ID للجسّة
+        val linkedBoreholeId = state.selectedBorehole?.id ?: ""
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
@@ -81,6 +107,7 @@ class CBRViewModel(private val repository: IReportRepository) : ViewModel() {
                 val reportId = withContext(Dispatchers.IO) {
                     val report = CBRReport(
                         id = state.currentReportId ?: UUID.randomUUID().toString(),
+                        boreholeId = linkedBoreholeId, // 🟢 ربط التقرير بالجسّة
                         testParameters = state.parameters,
                         points = state.points,
                         correctedPoints = state.correctedPoints,
@@ -89,18 +116,32 @@ class CBRViewModel(private val repository: IReportRepository) : ViewModel() {
                     repository.saveCBRReport(report)
                     report.id
                 }
-                _uiState.update { it.copy(currentReportId = reportId) }
-                _userMessage.emit(R.string.success_report_saved) // إرسال معرف المورد
+                _uiState.update { it.copy(currentReportId = reportId, isLoading = false) }
+                _userMessage.emit(R.string.success_report_saved)
             } catch (e: Exception) {
                 Log.e("CBRViewModel", "Error saving report", e)
-                _userMessage.emit(R.string.error_saving_report) // إرسال معرف المورد
-            } finally {
+                _userMessage.emit(R.string.error_saving_report)
                 _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    fun onParamsChange(newParams: CBRTestParameters) = _uiState.update { it.copy(parameters = newParams) }
+    // 🟢 (تعديل) تحديث معلومات العينة
+    fun onParamsChange(newParams: CBRTestParameters) {
+        val currentBorehole = _uiState.value.selectedBorehole
+        var updatedParams = newParams
+
+        // إذا كانت الجسّة مربوطة، لا تسمح بتغيير boreholeNo يدوياً
+        if (currentBorehole != null) {
+            updatedParams = newParams.copy(
+                testInfo = newParams.testInfo.copy(
+                    boreholeNo = currentBorehole.name
+                )
+            )
+        }
+        _uiState.update { it.copy(parameters = updatedParams) }
+    }
+
     fun onPenetrationChange(input: String) = _uiState.update { it.copy(penetrationInput = input) }
     fun onDialReadingChange(input: String) = _uiState.update { it.copy(dialReadingInput = input) }
     fun onRequiredCbrChange(input: String) = _uiState.update { it.copy(requiredCbr = input) }
@@ -108,14 +149,13 @@ class CBRViewModel(private val repository: IReportRepository) : ViewModel() {
         _uiState.update { it.copy(parameters = it.parameters.copy(testPurpose = purpose)) }
     }
 
-
     fun addPoint() {
         viewModelScope.launch {
             val pen = _uiState.value.penetrationInput.toDoubleOrNull()
             val dialReading = _uiState.value.dialReadingInput.toDoubleOrNull()
             val factor = _uiState.value.parameters.provingRingFactor.toDoubleOrNull()
             if (pen == null || dialReading == null || factor == null || factor == 0.0) {
-                _userMessage.emit(R.string.error_invalid_numbers) // (استخدام معرف نص عام)
+                _userMessage.emit(R.string.error_invalid_numbers)
                 return@launch
             }
             val load = dialReading * factor
@@ -140,7 +180,7 @@ class CBRViewModel(private val repository: IReportRepository) : ViewModel() {
                 _userMessage.emit(R.string.error_at_least_two_points)
                 return@launch
             }
-            val (calculationResult, corrected) = CBRCalculator.calculate(state.points, state.parameters)
+            val (calculationResult, corrected) = SoilLogic.CBRCalculator.calculate(state.points, state.parameters)
             if (calculationResult == null) {
                 _userMessage.emit(R.string.error_insufficient_range)
                 _uiState.update { it.copy(correctedPoints = corrected) }
@@ -159,27 +199,66 @@ class CBRViewModel(private val repository: IReportRepository) : ViewModel() {
         _uiState.update { it.copy(highlightedValue = message) }
     }
 
-    // --- (تصحيح) إبقاء context هنا فقط لجلب نص الوصف ---
-    fun loadExampleData(context: Context) {
-        // --- نهاية التصحيح ---
+    // 🟢 (تصحيح) إزالة Context من الدالة
+    fun loadExampleData() {
         viewModelScope.launch {
-            val example = CBRExampleDataGenerator.generate()
-            // --- (تصحيح جذري) إصلاح تحديث testInfo ---
+            val example = SoilLogic.CBRExampleDataGenerator.generate()
+
+            // 🟢 استخدام نص عام بدلاً من context.getString
+            val description = when (example.descriptionResId) {
+                R.string.example_desc_cbr_good_subbase -> "Example: Good quality sub-base"
+                R.string.example_desc_cbr_soft_clay -> "Example: Soft clay subgrade"
+                else -> "Example: Material requiring correction"
+            }
+
             _uiState.update {
                 it.copy(
                     points = example.points,
-                    parameters = it.parameters.copy( // 1. ابدأ بـ parameters الحالية
-                        testInfo = it.parameters.testInfo.copy( // 2. احتفظ بـ testInfo
-                            sampleDescription = context.getString(example.descriptionResId) // 3. قم بتحديث الوصف فقط
+                    parameters = it.parameters.copy(
+                        testInfo = it.parameters.testInfo.copy(
+                            sampleDescription = description
                         )
                     ),
                     result = null,
                     correctedPoints = null
                 )
             }
-            // --- نهاية التصحيح ---
             _userMessage.emit(R.string.example_data_loaded_no_compute)
         }
     }
-}
 
+    // 🟢 (إضافة) دوال جديدة لإدارة ربط الجسّة
+    fun requestBoreholeLink() {
+        viewModelScope.launch {
+            _onRequestBoreholeLink.emit(Unit)
+        }
+    }
+
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                parameters = it.parameters.copy(
+                    testInfo = it.parameters.testInfo.copy(
+                        boreholeNo = borehole.name,
+                        sampleNo = ""
+                    )
+                )
+            )
+        }
+    }
+
+    fun onBoreholeUnlink() {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = null,
+                parameters = it.parameters.copy(
+                    testInfo = it.parameters.testInfo.copy(
+                        boreholeNo = "",
+                        sampleNo = ""
+                    )
+                )
+            )
+        }
+    }
+}
