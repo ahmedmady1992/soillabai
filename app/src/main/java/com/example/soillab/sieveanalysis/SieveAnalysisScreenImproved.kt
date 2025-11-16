@@ -30,8 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-
-// --- (تصحيح جذري) العودة إلى استيرادات MPAndroidChart ---
 import com.github.mikephil.charting.charts.LineChart
 import com.github.mikephil.charting.components.XAxis
 import com.github.mikephil.charting.data.Entry
@@ -39,11 +37,12 @@ import com.github.mikephil.charting.data.LineData
 import com.github.mikephil.charting.data.LineDataSet
 import com.github.mikephil.charting.formatter.ValueFormatter
 import com.github.mikephil.charting.interfaces.datasets.ILineDataSet
-// --- نهاية التصحيح ---
-
 import com.example.soillab.R
 import com.example.soillab.data.*
 import com.example.soillab.reports.DataChip
+// 🟢 (إضافة) استيرادات جديدة
+import com.example.soillab.project.BoreholeContextSelector
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import com.example.soillab.ui.theme.Green500
 import com.example.soillab.ui.theme.Yellow500
@@ -53,14 +52,48 @@ import kotlin.math.log10
 import kotlin.math.pow
 
 
-// --- واجهة شاشة التحليل المنخلي (تصميم مدمج) ---
+// --- 🟢 (تعديل) الدالة (Signature) ---
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SieveAnalysisScreenImproved(
     viewModel: SieveAnalysisViewModel,
+    projectViewModel: ProjectViewModel, // 🟢 (إضافة)
+    reportIdToLoad: String?, // 🟢 (إضافة)
+    // ❌ (حذف) boreholeId: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+
+    // 🟢 (إضافة) حالة لعرض نافذة اختيار الجسّة
+    var showBoreholeSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 🟢 (إضافة) الاستماع لطلب الـ ViewModel لفتح النافذة
+    LaunchedEffect(Unit) {
+        viewModel.onRequestBoreholeLink.collect {
+            showBoreholeSelector = true
+        }
+    }
+
+    // 🟢 (إضافة) عرض النافذة المنبثقة عند الحاجة
+    if (showBoreholeSelector) {
+        BoreholeContextSelector(
+            viewModel = projectViewModel,
+            sheetState = sheetState,
+            onDismiss = { showBoreholeSelector = false },
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            },
+            onBoreholeCreated = { borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            }
+        )
+    }
+
+    // (ملاحظة: منطق التحميل الخاص بـ Sieve (مع SampleType) موجود في MainActivity.kt)
 
     // عرض نافذة المواصفة المخصصة
     if (uiState.showingCustomSpecDialog) {
@@ -79,8 +112,20 @@ fun SieveAnalysisScreenImproved(
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()) // تمكين التمرير
         ) {
+            // 🟢 (إضافة) قسم ربط الجسّة الجديد
+            BoreholeLinker(
+                selectedBorehole = uiState.selectedBorehole,
+                onLinkClick = { showBoreholeSelector = true },
+                onUnlinkClick = { viewModel.onBoreholeUnlink() }
+            )
+
             // 1. معلومات العينة والمشروع
-            TestInfoSection(uiState.testInfo, viewModel::onTestInfoChange)
+            // 🟢 (تعديل) تمرير `isEnabled`
+            TestInfoSection(
+                info = uiState.testInfo,
+                onInfoChange = viewModel::onTestInfoChange,
+                isEnabled = uiState.selectedBorehole == null // تعطيل إذا تم الربط
+            )
 
             // 2. إعدادات الاختبار (نوع العينة، حدود أتربرج)
             SieveSetupSection(viewModel, uiState)
@@ -91,7 +136,7 @@ fun SieveAnalysisScreenImproved(
             // 4. أزرار الإجراءات
             ActionButtons(
                 onCompute = { viewModel.calculate() },
-                onLoadExample = { viewModel.loadExampleData() }
+                onLoadExample = { viewModel.loadExampleData() } // 🟢 (تصحيح)
             )
 
             // 5. رسالة إرشادية عند عدم وجود نتائج
@@ -551,4 +596,3 @@ fun CustomSpecDialog(
         }
     )
 }
-

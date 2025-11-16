@@ -1,44 +1,162 @@
+@file:OptIn(InternalSerializationApi::class, ExperimentalSerializationApi::class)
+
 package com.example.soillab.data
 
 import androidx.room.TypeConverter
-// ❌ تم حذف استيراد Entry
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.InternalSerializationApi
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
-import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.contextual
-import kotlinx.serialization.serializer
+
+// 🟢 استيرادات الكيانات الأساسية (بقيت في data)
+import com.example.soillab.data.ClosedFloatRangeSerializer
+import com.example.soillab.data.FloatPair
+import com.example.soillab.data.MoistureRange
+import com.example.soillab.data.AdvancedClassificationResult
+import com.example.soillab.data.ConstructionRecommendation
+import com.example.soillab.data.ComplianceLevel
+import com.example.soillab.data.DataQuality
+import com.example.soillab.data.Priority
+import com.example.soillab.data.ReliabilityLevel
+import com.example.soillab.data.Compressibility
+import com.example.soillab.data.FrostSusceptibility
+import com.example.soillab.data.Permeability
+import com.example.soillab.data.ShearStrength
+import com.example.soillab.data.SwellPotential
+import com.example.soillab.data.SpecificationLimit
+
+// 🟢 استيرادات الاختبارات من البكيجات الجديدة (Packages)
+// يرجى التأكد من أن أسماء البكيجات تطابق مجلداتك
+
+// Liquid Limit / Atterberg
+import com.example.soillab.liquidlimittest.CalculationResult
+import com.example.soillab.liquidlimittest.DataPoint
+import com.example.soillab.liquidlimittest.LiquidLimitSample
+import com.example.soillab.liquidlimittest.PlasticLimitSample
+
+// CBR
+import com.example.soillab.cbr.CBRCalculationResult
+import com.example.soillab.cbr.CBRDataPoint
+import com.example.soillab.cbr.CBRInsights
+import com.example.soillab.cbr.TestPurpose
+
+// Sieve Analysis
+import com.example.soillab.sieveanalysis.SieveAnalysisResult
+import com.example.soillab.sieveanalysis.Sieve
+import com.example.soillab.sieveanalysis.SampleType
+
+// Proctor
+import com.example.soillab.proctor.ProctorDataPoint
+import com.example.soillab.proctor.ProctorResult
+import com.example.soillab.proctor.ProctorTestType
+
+// Specific Gravity
+import com.example.soillab.specificgravity.GsCoarseSoilData
+import com.example.soillab.specificgravity.GsFineSoilData
+import com.example.soillab.specificgravity.GsResult
+import com.example.soillab.specificgravity.GsTestType
+
+// Field Density (Sand Cone)
+import com.example.soillab.fielddensity.SandConeCalibrationData
+import com.example.soillab.fielddensity.SandConeFieldData
+import com.example.soillab.fielddensity.SandConeResult
+
+// Aggregate Quality
+import com.example.soillab.aggquality.LAAbrasionData
+import com.example.soillab.aggquality.LAAbrasionResult
+import com.example.soillab.aggquality.ParticleShapeData
+import com.example.soillab.aggquality.ParticleShapeResult
+import com.example.soillab.aggquality.ParticleShapeType
+import com.example.soillab.aggquality.ClayLumpsData
+import com.example.soillab.aggquality.ClayLumpsResult
+import com.example.soillab.aggquality.SandEquivalentData
+import com.example.soillab.aggquality.SandEquivalentReading
+import com.example.soillab.aggquality.SandEquivalentResult
+import com.example.soillab.aggquality.SoundnessData
+import com.example.soillab.aggquality.SoundnessFraction
+import com.example.soillab.aggquality.SoundnessSolutionType
+import com.example.soillab.aggquality.SoundnessTestResult
+
+// Resilient Modulus
+import com.example.soillab.resilientmodulus.ResilientModulusResult
+import com.example.soillab.resilientmodulus.CalculatedMrPoint
+import com.example.soillab.resilientmodulus.ModulusTestPoint
+import com.example.soillab.resilientmodulus.ModulusTestType
+
+// Oversize Correction
+import com.example.soillab.correction.OversizeCorrectionData
+import com.example.soillab.correction.OversizeCorrectionResult
+
+// Direct Shear
+import com.example.soillab.directshear.DirectShearData
+import com.example.soillab.directshear.DirectShearResult
+import com.example.soillab.directshear.DirectShearSpecimenPoint
+
+// Unconfined Compression
+
+// Triaxial
+
+// Consolidation
+import com.example.soillab.consolidation.ConsolidationData
+import com.example.soillab.consolidation.ConsolidationResult
+import com.example.soillab.consolidation.ConsolidationReading
+
+// Hydrometer
+import com.example.soillab.hydrometer.HydrometerData
+import com.example.soillab.hydrometer.HydrometerResult
+import com.example.soillab.hydrometer.HydrometerReadingPoint
+import com.example.soillab.hydrometer.HydrometerResultPoint
+
+// Permeability
+import com.example.soillab.permeability.PermeabilityData
+import com.example.soillab.permeability.PermeabilityResult
+import com.example.soillab.permeability.PermeabilityTestType
+
+// DCP
+import com.example.soillab.dcp.DcpResult
+import com.example.soillab.dcp.DcpLayerResult
+import com.example.soillab.dcp.DcpReadingPoint
+
+// Material Strength (UCS/ITS)
+import com.example.soillab.strength.MaterialStrengthData
+import com.example.soillab.strength.MaterialStrengthResult
+import com.example.soillab.strength.StrengthTestType
+
+// FWD
+import com.example.soillab.fwd.FwdData
+import com.example.soillab.fwd.FwdSensorReading
+
+// Aggregate Properties (SG & Unit Weight)
+import com.example.soillab.aggregate.AggregateSgData
+import com.example.soillab.aggregate.AggregateSgResult
+import com.example.soillab.aggregate.AggregateSgTestType
+import com.example.soillab.aggregate.UnitWeightData
+import com.example.soillab.aggregate.UnitWeightResult
+import com.example.soillab.directshear.TriaxialSpecimenPoint
+import com.example.soillab.directshear.TriaxialTestData
+import com.example.soillab.directshear.TriaxialTestResult
+import com.example.soillab.directshear.UnconfinedTestData
+import com.example.soillab.directshear.UnconfinedTestResult
+import com.example.soillab.sieveanalysis.FrostSusceptibilityResult
+import com.example.soillab.sieveanalysis.PredictedProperties
+import com.example.soillab.sieveanalysis.SoilClassificationResult
+import kotlinx.serialization.builtins.serializer
 
 /**
- * ملف يحتوي على جميع محولات الأنواع (TypeConverters) التي يحتاجها Room
- * لتحويل الكائنات المخصصة والقوائم إلى نص JSON (String) والعكس.
+ * ملف يحتوي على جميع محولات الأنواع (TypeConverters) التي يحتاجها Room.
  */
 class RoomConverters {
 
-    /**
-     * إعداد الوحدة (Module) الخاصة بـ kotlinx.serialization.
-     */
-    @OptIn(InternalSerializationApi::class, ExperimentalSerializationApi::class)
     private val json = Json {
-        // تجاهل المفاتيح غير المعروفة عند فك التشفير (لمرونة أكبر)
         ignoreUnknownKeys = true
-        // السماح بتحويل القيم (مثل تحويل "null" إلى null)
         coerceInputValues = true
-        // تسجيل المسلسلات (Serializers) المخصصة التي أنشأناها
         serializersModule = SerializersModule {
-            // كيفية التعامل مع ClosedRange<Float> (لنطاقات الخصائص الهندسية)
             contextual(ClosedFloatRangeSerializer)
-            // ❌ تم حذف EntrySerializer لأنه لم يعد مستخدماً في طبقة البيانات
-            // كيفية التعامل مع FloatPair (الذي أنشأناه)
-            contextual(FloatPair.serializer())
         }
     }
-
-    // --- (الحل) إضافة محولات لجميع الأنواع المفقودة ---
 
     // --- محولات الكائنات الفردية (Single Objects) ---
 
@@ -97,7 +215,6 @@ class RoomConverters {
     @TypeConverter
     fun toSoundnessTestResult(value: String): SoundnessTestResult? = json.decodeFromString(SoundnessTestResult.serializer().nullable, value)
 
-    // --- (إضافة جديدة) المحولات المفقودة لـ SoundnessData و SandEquivalentData ---
     @TypeConverter
     fun fromSoundnessData(value: SoundnessData?): String = json.encodeToString(SoundnessData.serializer().nullable, value)
     @TypeConverter
@@ -107,10 +224,63 @@ class RoomConverters {
     fun fromSandEquivalentData(value: SandEquivalentData?): String = json.encodeToString(SandEquivalentData.serializer().nullable, value)
     @TypeConverter
     fun toSandEquivalentData(value: String): SandEquivalentData? = json.decodeFromString(SandEquivalentData.serializer().nullable, value)
-    // --- (نهاية الإضافة) ---
 
+    @TypeConverter
+    fun fromResilientModulusResult(value: ResilientModulusResult?): String = json.encodeToString(ResilientModulusResult.serializer().nullable, value)
+    @TypeConverter
+    fun toResilientModulusResult(value: String): ResilientModulusResult? = json.decodeFromString(ResilientModulusResult.serializer().nullable, value)
 
-    // --- محولات الكائنات المدمجة (التي ليست جداول بنفسها) ---
+    @TypeConverter
+    fun fromOversizeCorrectionData(value: OversizeCorrectionData?): String = json.encodeToString(OversizeCorrectionData.serializer().nullable, value)
+    @TypeConverter
+    fun toOversizeCorrectionData(value: String): OversizeCorrectionData? = json.decodeFromString(OversizeCorrectionData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromOversizeCorrectionResult(value: OversizeCorrectionResult?): String = json.encodeToString(OversizeCorrectionResult.serializer().nullable, value)
+    @TypeConverter
+    fun toOversizeCorrectionResult(value: String): OversizeCorrectionResult? = json.decodeFromString(OversizeCorrectionResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromDirectShearResult(value: DirectShearResult?): String = json.encodeToString(DirectShearResult.serializer().nullable, value)
+    @TypeConverter
+    fun toDirectShearResult(value: String): DirectShearResult? = json.decodeFromString(DirectShearResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromDirectShearData(value: DirectShearData?): String = json.encodeToString(DirectShearData.serializer().nullable, value)
+    @TypeConverter
+    fun toDirectShearData(value: String): DirectShearData? = json.decodeFromString(DirectShearData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromUnconfinedTestData(value: UnconfinedTestData?): String = json.encodeToString(
+        UnconfinedTestData.serializer().nullable, value)
+    @TypeConverter
+    fun toUnconfinedTestData(value: String): UnconfinedTestData? = json.decodeFromString(UnconfinedTestData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromUnconfinedTestResult(value: UnconfinedTestResult?): String = json.encodeToString(UnconfinedTestResult.serializer().nullable, value)
+    @TypeConverter
+    fun toUnconfinedTestResult(value: String): UnconfinedTestResult? = json.decodeFromString(UnconfinedTestResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromTriaxialTestData(value: TriaxialTestData?): String = json.encodeToString(TriaxialTestData.serializer().nullable, value)
+    @TypeConverter
+    fun toTriaxialTestData(value: String): TriaxialTestData? = json.decodeFromString(TriaxialTestData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromTriaxialTestResult(value: TriaxialTestResult?): String = json.encodeToString(TriaxialTestResult.serializer().nullable, value)
+    @TypeConverter
+    fun toTriaxialTestResult(value: String): TriaxialTestResult? = json.decodeFromString(TriaxialTestResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromConsolidationData(value: ConsolidationData?): String = json.encodeToString(ConsolidationData.serializer().nullable, value)
+    @TypeConverter
+    fun toConsolidationData(value: String): ConsolidationData? = json.decodeFromString(ConsolidationData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromConsolidationResult(value: ConsolidationResult?): String = json.encodeToString(ConsolidationResult.serializer().nullable, value)
+    @TypeConverter
+    fun toConsolidationResult(value: String): ConsolidationResult? = json.decodeFromString(ConsolidationResult.serializer().nullable, value)
+
 
     @TypeConverter
     fun fromAdvancedClassificationResult(value: AdvancedClassificationResult?): String = json.encodeToString(AdvancedClassificationResult.serializer().nullable, value)
@@ -147,7 +317,6 @@ class RoomConverters {
     @TypeConverter
     fun toClosedFloatRange(value: String): ClosedRange<Float>? = json.decodeFromString(ClosedFloatRangeSerializer.nullable, value)
 
-    // --- (إضافة جديدة) المحولات المفقودة لـ Gs ---
     @TypeConverter
     fun fromGsFineSoilData(value: GsFineSoilData?): String = json.encodeToString(GsFineSoilData.serializer().nullable, value)
     @TypeConverter
@@ -157,8 +326,71 @@ class RoomConverters {
     fun fromGsCoarseSoilData(value: GsCoarseSoilData?): String = json.encodeToString(GsCoarseSoilData.serializer().nullable, value)
     @TypeConverter
     fun toGsCoarseSoilData(value: String): GsCoarseSoilData? = json.decodeFromString(GsCoarseSoilData.serializer().nullable, value)
-    // --- (نهاية الإضافة) ---
 
+    @TypeConverter
+    fun fromCalculatedMrPoint(value: CalculatedMrPoint?): String = json.encodeToString(CalculatedMrPoint.serializer().nullable, value)
+    @TypeConverter
+    fun toCalculatedMrPoint(value: String): CalculatedMrPoint? = json.decodeFromString(CalculatedMrPoint.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromHydrometerData(value: HydrometerData?): String = json.encodeToString(HydrometerData.serializer().nullable, value)
+    @TypeConverter
+    fun toHydrometerData(value: String): HydrometerData? = json.decodeFromString(HydrometerData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromHydrometerResult(value: HydrometerResult?): String = json.encodeToString(HydrometerResult.serializer().nullable, value)
+    @TypeConverter
+    fun toHydrometerResult(value: String): HydrometerResult? = json.decodeFromString(HydrometerResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromPermeabilityData(value: PermeabilityData?): String = json.encodeToString(PermeabilityData.serializer().nullable, value)
+    @TypeConverter
+    fun toPermeabilityData(value: String): PermeabilityData? = json.decodeFromString(PermeabilityData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromPermeabilityResult(value: PermeabilityResult?): String = json.encodeToString(PermeabilityResult.serializer().nullable, value)
+    @TypeConverter
+    fun toPermeabilityResult(value: String): PermeabilityResult? = json.decodeFromString(PermeabilityResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromDcpResult(value: DcpResult?): String = json.encodeToString(DcpResult.serializer().nullable, value)
+    @TypeConverter
+    fun toDcpResult(value: String): DcpResult? = json.decodeFromString(DcpResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromMaterialStrengthData(value: MaterialStrengthData?): String = json.encodeToString(MaterialStrengthData.serializer().nullable, value)
+    @TypeConverter
+    fun toMaterialStrengthData(value: String): MaterialStrengthData? = json.decodeFromString(MaterialStrengthData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromMaterialStrengthResult(value: MaterialStrengthResult?): String = json.encodeToString(MaterialStrengthResult.serializer().nullable, value)
+    @TypeConverter
+    fun toMaterialStrengthResult(value: String): MaterialStrengthResult? = json.decodeFromString(MaterialStrengthResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromFwdData(value: FwdData?): String = json.encodeToString(FwdData.serializer().nullable, value)
+    @TypeConverter
+    fun toFwdData(value: String): FwdData? = json.decodeFromString(FwdData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromAggregateSgData(value: AggregateSgData?): String = json.encodeToString(AggregateSgData.serializer().nullable, value)
+    @TypeConverter
+    fun toAggregateSgData(value: String): AggregateSgData? = json.decodeFromString(AggregateSgData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromAggregateSgResult(value: AggregateSgResult?): String = json.encodeToString(AggregateSgResult.serializer().nullable, value)
+    @TypeConverter
+    fun toAggregateSgResult(value: String): AggregateSgResult? = json.decodeFromString(AggregateSgResult.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromUnitWeightData(value: UnitWeightData?): String = json.encodeToString(UnitWeightData.serializer().nullable, value)
+    @TypeConverter
+    fun toUnitWeightData(value: String): UnitWeightData? = json.decodeFromString(UnitWeightData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromUnitWeightResult(value: UnitWeightResult?): String = json.encodeToString(UnitWeightResult.serializer().nullable, value)
+    @TypeConverter
+    fun toUnitWeightResult(value: String): UnitWeightResult? = json.decodeFromString(UnitWeightResult.serializer().nullable, value)
 
     // --- محولات القوائم (Lists) ---
 
@@ -172,7 +404,6 @@ class RoomConverters {
     @TypeConverter
     fun toDoubleList(value: String): List<Double> = json.decodeFromString(ListSerializer(Double.serializer()), value)
 
-    // (إضافة)
     @TypeConverter
     fun fromIntList(value: List<Int>): String = json.encodeToString(ListSerializer(Int.serializer()), value)
     @TypeConverter
@@ -183,8 +414,6 @@ class RoomConverters {
     fun fromDataPointList(value: List<DataPoint>): String = json.encodeToString(ListSerializer(DataPoint.serializer()), value)
     @TypeConverter
     fun toDataPointList(value: String): List<DataPoint> = json.decodeFromString(ListSerializer(DataPoint.serializer()), value)
-
-    // ❌ --- تم حذف fromEntryList و toEntryList ---
 
     @TypeConverter
     fun fromCBRDataPointList(value: List<CBRDataPoint>): String = json.encodeToString(ListSerializer(CBRDataPoint.serializer()), value)
@@ -231,12 +460,60 @@ class RoomConverters {
     @TypeConverter
     fun toPLSampleList(value: String): List<PlasticLimitSample> = json.decodeFromString(ListSerializer(PlasticLimitSample.serializer()), value)
 
-    // (إضافة)
     @TypeConverter
     fun fromConstructionRecommendationList(value: List<ConstructionRecommendation>): String = json.encodeToString(ListSerializer(ConstructionRecommendation.serializer()), value)
     @TypeConverter
     fun toConstructionRecommendationList(value: String): List<ConstructionRecommendation> = json.decodeFromString(ListSerializer(ConstructionRecommendation.serializer()), value)
 
+    @TypeConverter
+    fun fromModulusTestPointList(value: List<ModulusTestPoint>): String = json.encodeToString(ListSerializer(ModulusTestPoint.serializer()), value)
+    @TypeConverter
+    fun toModulusTestPointList(value: String): List<ModulusTestPoint> = json.decodeFromString(ListSerializer(ModulusTestPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromCalculatedMrPointList(value: List<CalculatedMrPoint>): String = json.encodeToString(ListSerializer(CalculatedMrPoint.serializer()), value)
+    @TypeConverter
+    fun toCalculatedMrPointList(value: String): List<CalculatedMrPoint> = json.decodeFromString(ListSerializer(CalculatedMrPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromDirectShearSpecimenPointList(value: List<DirectShearSpecimenPoint>): String = json.encodeToString(ListSerializer(DirectShearSpecimenPoint.serializer()), value)
+    @TypeConverter
+    fun toDirectShearSpecimenPointList(value: String): List<DirectShearSpecimenPoint> = json.decodeFromString(ListSerializer(DirectShearSpecimenPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromTriaxialSpecimenPointList(value: List<TriaxialSpecimenPoint>): String = json.encodeToString(ListSerializer(TriaxialSpecimenPoint.serializer()), value)
+    @TypeConverter
+    fun toTriaxialSpecimenPointList(value: String): List<TriaxialSpecimenPoint> = json.decodeFromString(ListSerializer(TriaxialSpecimenPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromConsolidationReadingList(value: List<ConsolidationReading>): String = json.encodeToString(ListSerializer(ConsolidationReading.serializer()), value)
+    @TypeConverter
+    fun toConsolidationReadingList(value: String): List<ConsolidationReading> = json.decodeFromString(ListSerializer(ConsolidationReading.serializer()), value)
+
+    @TypeConverter
+    fun fromHydrometerReadingPointList(value: List<HydrometerReadingPoint>): String = json.encodeToString(ListSerializer(HydrometerReadingPoint.serializer()), value)
+    @TypeConverter
+    fun toHydrometerReadingPointList(value: String): List<HydrometerReadingPoint> = json.decodeFromString(ListSerializer(HydrometerReadingPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromHydrometerResultPointList(value: List<HydrometerResultPoint>): String = json.encodeToString(ListSerializer(HydrometerResultPoint.serializer()), value)
+    @TypeConverter
+    fun toHydrometerResultPointList(value: String): List<HydrometerResultPoint> = json.decodeFromString(ListSerializer(HydrometerResultPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromDcpReadingPointList(value: List<DcpReadingPoint>): String = json.encodeToString(ListSerializer(DcpReadingPoint.serializer()), value)
+    @TypeConverter
+    fun toDcpReadingPointList(value: String): List<DcpReadingPoint> = json.decodeFromString(ListSerializer(DcpReadingPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromDcpLayerResultList(value: List<DcpLayerResult>): String = json.encodeToString(ListSerializer(DcpLayerResult.serializer()), value)
+    @TypeConverter
+    fun toDcpLayerResultList(value: String): List<DcpLayerResult> = json.decodeFromString(ListSerializer(DcpLayerResult.serializer()), value)
+
+    @TypeConverter
+    fun fromFwdSensorReadingList(value: List<FwdSensorReading>): String = json.encodeToString(ListSerializer(FwdSensorReading.serializer()), value)
+    @TypeConverter
+    fun toFwdSensorReadingList(value: String): List<FwdSensorReading> = json.decodeFromString(ListSerializer(FwdSensorReading.serializer()), value)
 
     // --- محولات التعدادات (Enums) ---
 
@@ -314,5 +591,24 @@ class RoomConverters {
     fun fromComplianceLevel(value: ComplianceLevel): String = value.name
     @TypeConverter
     fun toComplianceLevel(value: String): ComplianceLevel = ComplianceLevel.valueOf(value)
-}
 
+    @TypeConverter
+    fun fromModulusTestType(value: ModulusTestType): String = value.name
+    @TypeConverter
+    fun toModulusTestType(value: String): ModulusTestType = ModulusTestType.valueOf(value)
+
+    @TypeConverter
+    fun fromPermeabilityTestType(value: PermeabilityTestType): String = value.name
+    @TypeConverter
+    fun toPermeabilityTestType(value: String): PermeabilityTestType = PermeabilityTestType.valueOf(value)
+
+    @TypeConverter
+    fun fromStrengthTestType(value: StrengthTestType): String = value.name
+    @TypeConverter
+    fun toStrengthTestType(value: String): StrengthTestType = StrengthTestType.valueOf(value)
+
+    @TypeConverter
+    fun fromAggregateSgTestType(value: AggregateSgTestType): String = value.name
+    @TypeConverter
+    fun toAggregateSgTestType(value: String): AggregateSgTestType = AggregateSgTestType.valueOf(value)
+}

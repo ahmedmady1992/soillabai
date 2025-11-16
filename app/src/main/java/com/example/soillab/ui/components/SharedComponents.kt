@@ -1,8 +1,13 @@
 package com.example.soillab.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.*
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -27,7 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.soillab.R
-import com.example.soillab.data.TestInfo
+// ❌ (حذف) تم حذف استيراد TestInfo لأنه لم يعد مستخدماً هنا
+// import com.example.soillab.data.TestInfo
 import com.example.soillab.data.ValidationResult
 import com.example.soillab.ui.theme.Green500
 import com.example.soillab.ui.theme.Yellow500
@@ -42,6 +49,8 @@ private fun String.toEnglishNumerals(): String {
         .replace('٥', '5').replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
 }
 
+
+
 @Composable
 fun DataPanel(
     title: String,
@@ -52,16 +61,13 @@ fun DataPanel(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            // --- (تحديث) استخدام لون الخلفية الرمادي الداكن للبطاقات ---
             .background(
                 MaterialTheme.colorScheme.surfaceVariant, // (رمادي داكن)
                 RoundedCornerShape(12.dp)
             )
-            // --- نهاية التحديث ---
             .padding(16.dp), // زيادة الهامش الداخلي
         verticalArrangement = Arrangement.spacedBy(16.dp) // زيادة المسافة بين العناصر
     ) {
-        // --- (تحديث) استخدام اللون الأساسي (الأصفر) للعنوان وإزالة "//" ---
         Text(
             text = title.uppercase(), // تحويل الأحرف لكبيرة لمظهر احترافي
             color = MaterialTheme.colorScheme.primary, // (أصفر)
@@ -69,7 +75,6 @@ fun DataPanel(
             fontWeight = FontWeight.Bold, // خط عريض
             letterSpacing = 1.sp
         )
-        // --- نهاية التحديث ---
         Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)) // فاصل رمادي باهت
         content()
     }
@@ -99,7 +104,10 @@ fun NeuralInput(
     label: String,
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Decimal,
-    isError: Boolean = false
+    isError: Boolean = false,
+    isEnabled: Boolean = true, // 🟢 (إضافة)
+    infoTitleResId: Int? = null,
+    infoContentResId: Int? = null
 ) {
     // --- (تحديث) استبدال BasicTextField بـ OutlinedTextField ---
     val onFilteredValueChange: (String) -> Unit = { newText ->
@@ -117,6 +125,22 @@ fun NeuralInput(
         }
     }
 
+    // 🟢 (جديد) منطق النافذة المنبثقة للمعلومات
+    var showInfoDialog by remember { mutableStateOf(false) }
+    if (showInfoDialog && infoTitleResId != null && infoContentResId != null) {
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            title = { Text(stringResource(infoTitleResId), color = MaterialTheme.colorScheme.primary) },
+            text = { Text(stringResource(infoContentResId), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(onClick = { showInfoDialog = false }) {
+                    Text(stringResource(R.string.ok), color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        )
+    }
+
     OutlinedTextField(
         value = value,
         onValueChange = onFilteredValueChange,
@@ -125,18 +149,34 @@ fun NeuralInput(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Next),
         singleLine = true,
         isError = isError,
+        enabled = isEnabled, // 🟢 (إضافة)
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary, // (أصفر)
             focusedLabelColor = MaterialTheme.colorScheme.primary, // (أصفر)
             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), // (رمادي باهت)
             unfocusedLabelColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), // (رمادي باهت)
             cursorColor = MaterialTheme.colorScheme.primary, // (أصفر)
-            // الألوان الجديدة للثيم الداكن
             focusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             focusedContainerColor = Color.Transparent, // بدون خلفية
             unfocusedContainerColor = Color.Transparent, // بدون خلفية
-        )
+            // 🟢 (إضافة) ألوان الحالة المعطلة
+            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+            disabledLabelColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+            disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        ),
+        // 🟢 (تصحيح) إضافة أيقونة المعلومات إذا كانت المعلمات موجودة
+        trailingIcon = {
+            if (infoTitleResId != null) {
+                IconButton(onClick = { showInfoDialog = true }) {
+                    Icon(
+                        Icons.Default.HelpOutline,
+                        contentDescription = stringResource(R.string.more_info),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+            }
+        }
     )
     // --- نهاية التحديث ---
 }
@@ -146,20 +186,17 @@ fun ResultDisplay(
     title: String,
     value: String,
     isPrimary: Boolean = false,
-    // --- (تحديث) استخدام لون النص الفاتح كافتراضي للقيم غير الرئيسية ---
-    valueColor: Color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    // --- نهاية التحديث ---
+    valueColor: Color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // --- (تحديث) استخدام لون النص الفاتح (الرمادي) للعناوين ---
         Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-        // --- نهاية التحديث ---
         Text(value, color = valueColor, fontWeight = FontWeight.Bold, fontSize = if (isPrimary) 20.sp else 16.sp)
     }
 }
@@ -171,20 +208,16 @@ fun ResultDisplayWithInfo(
     infoTitleResId: Int?,
     infoContentResId: Int?,
     isPrimary: Boolean = false,
-    // --- (تحديث) استخدام لون النص الفاتح كافتراضي ---
     valueColor: Color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    // --- نهاية التحديث ---
 ) {
     var showInfoDialog by remember { mutableStateOf(false) }
 
     if (showInfoDialog && infoTitleResId != null && infoContentResId != null) {
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },
-            // --- (تحديث) ألوان النافذة المنبثقة للثيم الداكن ---
             containerColor = MaterialTheme.colorScheme.surfaceVariant, // (رمادي داكن)
             title = { Text(stringResource(infoTitleResId), color = MaterialTheme.colorScheme.primary) }, // (أصفر)
             text = { Text(stringResource(infoContentResId), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }, // (فاتح)
-            // --- نهاية التحديث ---
             confirmButton = {
                 TextButton(onClick = { showInfoDialog = false }) {
                     Text(stringResource(R.string.ok), color = MaterialTheme.colorScheme.primary) // (أصفر)
@@ -201,7 +234,6 @@ fun ResultDisplayWithInfo(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            // --- (تحديث) استخدام لون النص الفاتح (الرمادي) ---
             Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
             if (infoContentResId != null) {
                 IconButton(onClick = { showInfoDialog = true }, modifier = Modifier.size(20.dp)) {
@@ -213,7 +245,6 @@ fun ResultDisplayWithInfo(
                     )
                 }
             }
-            // --- نهاية التحديث ---
         }
         Text(value, color = valueColor, fontWeight = FontWeight.Bold, fontSize = if (isPrimary) 20.sp else 16.sp)
     }
@@ -241,26 +272,8 @@ fun InsightCard(icon: ImageVector, title: String, content: String) {
                 .size(20.dp)
         )
         Column {
-            // --- (تحديث) استخدام ألوان النص الفاتحة ---
             Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) // (فاتح)
             Text(content, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 13.sp) // (رمادي فاتح)
-            // --- نهاية التحديث ---
-        }
-    }
-}
-
-@Composable
-fun TestInfoSection(info: TestInfo, onInfoChange: (TestInfo) -> Unit) {
-    // سيتم تطبيق الثيم تلقائيًا عبر DataPanel و NeuralInput
-    DataPanel(stringResource(R.string.project_identifiers)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NeuralInput(info.boreholeNo, { onInfoChange(info.copy(boreholeNo = it)) }, stringResource(R.string.location_bh), Modifier.weight(1f), keyboardType = KeyboardType.Text)
-            NeuralInput(info.sampleNo, { onInfoChange(info.copy(sampleNo = it)) }, stringResource(R.string.sample_no), Modifier.weight(1f), keyboardType = KeyboardType.Text)
-        }
-        NeuralInput(info.sampleDescription, { onInfoChange(info.copy(sampleDescription = it)) }, stringResource(R.string.sample_description), Modifier.fillMaxWidth(), keyboardType = KeyboardType.Text)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NeuralInput(info.testedBy, { onInfoChange(info.copy(testedBy = it)) }, stringResource(R.string.tested_by), Modifier.weight(1f), keyboardType = KeyboardType.Text)
-            NeuralInput(info.checkedBy, { onInfoChange(info.copy(checkedBy = it)) }, stringResource(R.string.checked_by), Modifier.weight(1f), keyboardType = KeyboardType.Text)
         }
     }
 }
@@ -276,7 +289,6 @@ fun ActionButtons(onCompute: () -> Unit, onLoadExample: () -> Unit) {
             .padding(vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp) // زيادة المسافة
     ) {
-        // --- (تحديث) تعديل الأزرار لتتناسب مع الثيم الداكن ---
         OutlinedButton(
             onClick = onLoadExample,
             modifier = Modifier.weight(1f),
@@ -304,7 +316,6 @@ fun ActionButtons(onCompute: () -> Unit, onLoadExample: () -> Unit) {
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
             Text(stringResource(R.string.compute))
         }
-        // --- نهاية التحديث ---
     }
 }
 
@@ -319,11 +330,9 @@ fun MoistureContentCalculatorDialog(onDismiss: () -> Unit, onCalculate: (String)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        // --- (تحديث) ألوان النافذة المنبثقة للثيم الداكن ---
         containerColor = MaterialTheme.colorScheme.surfaceVariant, // (رمادي داكن)
         title = { Text(stringResource(R.string.proctor_mc_calculator_title), color = MaterialTheme.colorScheme.onSurfaceVariant) }, // (فاتح)
         text = {
-            // --- نهاية التحديث ---
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeuralInput(value = canWetSoil, onValueChange = { canWetSoil = it; result = null; error = null }, label = stringResource(R.string.proctor_mc_can_wet))
                 NeuralInput(value = canDrySoil, onValueChange = { canDrySoil = it; result = null; error = null }, label = stringResource(R.string.proctor_mc_can_dry))
@@ -351,12 +360,10 @@ fun MoistureContentCalculatorDialog(onDismiss: () -> Unit, onCalculate: (String)
                     error = errorCalculationText
                 }
             },
-                // --- (تحديث) ألوان الزر ---
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
-                // --- نهاية التحديث ---
             ) {
                 Text(stringResource(R.string.compute))
             }
@@ -366,5 +373,79 @@ fun MoistureContentCalculatorDialog(onDismiss: () -> Unit, onCalculate: (String)
                 Text(stringResource(R.string.cancel), color = MaterialTheme.colorScheme.primary) // (أصفر)
             }
         }
+    )
+}
+
+@Composable
+fun ExpandableInfoCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    initiallyExpanded: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                // 🟢 (تصحيح) تم وضع المحتوى داخل Column لضمان العرض الصحيح
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) {
+                    content()
+                }
+            }
+            if (expanded) {
+                Spacer(Modifier.height(16.dp)) // لإضافة مسافة سفلية عند الفتح
+            }
+        }
+    }
+}
+
+/**
+ * 🟢 (مكون جديد)
+ * حقل نصي للقراءة فقط لعرض النتائج.
+ */
+@Composable
+fun ReadOnlyTextField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = {},
+        label = { Text(label) },
+        modifier = modifier,
+        readOnly = true,
+        enabled = false, // لجعله يبدو للقراءة فقط
+        colors = OutlinedTextFieldDefaults.colors(
+            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            disabledTextColor = MaterialTheme.colorScheme.onSurface
+        )
     )
 }
