@@ -1,51 +1,117 @@
 package com.example.soillab.aggquality
 
-import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
-import com.example.soillab.data.*
-import kotlinx.coroutines.Dispatchers
+import com.example.soillab.aggquality.repo.AggQualityRepository
+import com.example.soillab.data.Borehole
+import com.example.soillab.data.TestInfo
+import com.example.soillab.data.repository.ProjectRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.*
+import java.util.UUID
+import javax.inject.Inject
 
-// --- حالة واجهة الوزن النوعي ---
-data class SpecificGravityUiState(
-    val testInfo: TestInfo = TestInfo(),
-    val selectedTestType: GsTestType = GsTestType.FINE_SOIL, // الافتراضي هو التربة الناعمة
-    val fineSoilData: GsFineSoilData = GsFineSoilData(),
-    val coarseSoilData: GsCoarseSoilData = GsCoarseSoilData(),
-    val result: GsResult? = null,
-    val isLoading: Boolean = false,
-    val currentReportId: String? = null
-)
-
-// --- حالة واجهة المكافئ الرملي (Sand Equivalent) ---
 data class SandEquivalentUiState(
     val testInfo: TestInfo = TestInfo(),
-    // ملاحظة: data هنا غير قابلة للـ null لأنها حالة UI
     val data: SandEquivalentData = SandEquivalentData(readings = listOf(SandEquivalentReading(id = 1))),
     val result: SandEquivalentResult? = null,
     val isLoading: Boolean = false,
-    val currentReportId: String? = null
+    val currentReportId: String? = null,
+    val selectedBorehole: Borehole? = null
 )
 
-// --- ViewModel للمكافئ الرملي ---
-class SandEquivalentViewModel(private val repository: IReportRepository) : ViewModel() {
+@HiltViewModel
+class SandEquivalentViewModel @Inject constructor(
+    private val repository: AggQualityRepository,
+    private val projectRepository: ProjectRepository,
+    savedStateHandle: SavedStateHandle
+) : ViewModel() {
+
+    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
+    private val reportIdArg: String? = savedStateHandle["reportId"]
 
     private val _uiState = MutableStateFlow(SandEquivalentUiState())
-    val uiState = _uiState.asStateFlow()
+    val uiState: StateFlow<SandEquivalentUiState> = _uiState.asStateFlow()
 
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
 
-    fun onTestInfoChange(newInfo: TestInfo) = _uiState.update { it.copy(testInfo = newInfo) }
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
+
+    init {
+        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
+            loadReportForEditing(reportIdArg)
+        } else {
+            initNewReport()
+        }
+    }
+
+    private fun initNewReport() {
+        viewModelScope.launch {
+            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole?.name ?: ""
+                    ),
+                    currentReportId = null
+                )
+            }
+        }
+    }
+
+    // 🟢 (إضافة)
+    fun loadReportForEditing(reportId: String?) {
+        if (reportId == null || reportId == "new") return
+        loadReport(reportId)
+    }
+
+    private fun loadReport(reportId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val report = repository.getSandEquivalentReport(reportId)
+            if (report != null) {
+                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
+                    projectRepository.getBoreholeById(report.boreholeId)
+                } else null
+
+                _uiState.update {
+                    it.copy(
+                        testInfo = report.testInfo,
+                        data = report.data,
+                        result = report.result,
+                        currentReportId = report.id,
+                        selectedBorehole = linkedBorehole,
+                        isLoading = false
+                    )
+                }
+            } else {
+                _userMessage.emit(R.string.error_loading_report)
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    // --- تحديث البيانات ---
+
+    fun onTestInfoChange(newInfo: TestInfo) {
+        if (_uiState.value.selectedBorehole != null) {
+            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.name ?: newInfo.boreholeNo)) }
+        } else {
+            _uiState.update { it.copy(testInfo = newInfo) }
+        }
+    }
+
     fun onDataChange(newData: SandEquivalentData) = _uiState.update { it.copy(data = newData) }
 
     fun addReading() {
@@ -76,9 +142,9 @@ class SandEquivalentViewModel(private val repository: IReportRepository) : ViewM
         }
     }
 
+    // --- الحساب ---
     fun calculate() {
         viewModelScope.launch {
-            // ملاحظة: _uiState.value.data غير قابلة للـ null في هذا السياق
             val result = AggregateQualityCalculator.calculateSandEquivalent(_uiState.value.data)
             if (result == null) {
                 _userMessage.emit(R.string.error_invalid_numbers)
@@ -89,11 +155,54 @@ class SandEquivalentViewModel(private val repository: IReportRepository) : ViewM
         }
     }
 
+    // --- الحفظ ---
+    fun saveReport() {
+        val state = _uiState.value
+
+        if (state.result == null) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
+            return
+        }
+
+        if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_borehole_link_required)
+                _onRequestBoreholeLink.emit(Unit)
+            }
+            return
+        }
+
+        val linkedBoreholeId = state.selectedBorehole?.id ?: boreholeId
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            try {
+                val report = SandEquivalentReport(
+                    id = state.currentReportId ?: UUID.randomUUID().toString(),
+                    boreholeId = linkedBoreholeId,
+                    testInfo = state.testInfo,
+                    data = state.data,
+                    result = state.result
+                )
+                repository.saveSandEquivalentReport(report)
+
+                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
+                _userMessage.emit(R.string.success_report_saved)
+            } catch (e: Exception) {
+                _userMessage.emit(R.string.error_saving_report)
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    // --- تحميل مثال ---
     fun loadExampleData() {
         viewModelScope.launch {
+            val exampleData = SandEquivalentExampleDataGenerator.generate().data
             _uiState.update {
                 it.copy(
-                    data = SandEquivalentExampleDataGenerator.generate(),
+                    testInfo = it.testInfo.copy(sampleDescription = "Example: Sand Equivalent Test"),
+                    data = exampleData,
                     result = null
                 )
             }
@@ -101,61 +210,26 @@ class SandEquivalentViewModel(private val repository: IReportRepository) : ViewM
         }
     }
 
-    fun saveReport() {
-        val state = _uiState.value
-        if (state.result == null || state.testInfo.boreholeNo.isBlank()) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
-            return
-        }
+    // --- إدارة الربط ---
+    fun requestBoreholeLink() {
+        viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) }
+    }
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val reportId = withContext(Dispatchers.IO) {
-                    val report = SandEquivalentReport(
-                        id = state.currentReportId ?: UUID.randomUUID().toString(),
-                        testInfo = state.testInfo,
-                        data = state.data,
-                        result = state.result
-                    )
-                    repository.saveSandEquivalentReport(report)
-                    report.id
-                }
-                _uiState.update { it.copy(currentReportId = reportId) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (e: Exception) {
-                Log.e("SandEqViewModel", "Error saving report", e)
-                _userMessage.emit(R.string.error_saving_report)
-            } finally {
-                _uiState.update { it.copy(isLoading = false) }
-            }
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                testInfo = it.testInfo.copy(boreholeNo = borehole.name)
+            )
         }
     }
 
-    // --- (السطر الذي كان يسبب الخطأ تم تصحيحه هنا) ---
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId == null) {
-            _uiState.value = SandEquivalentUiState(data = SandEquivalentData(readings = listOf(SandEquivalentReading(id = 1))))
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            repository.getSandEquivalentReportById(reportId)?.let { report ->
-                _uiState.update {
-                    it.copy(
-                        testInfo = report.testInfo,
-                        // 🟢 التصحيح: استخدام ?: لتوفير قيمة افتراضية غير قابلة للـ null
-                        data = report.data ?: SandEquivalentData(),
-                        result = report.result,
-                        currentReportId = report.id,
-                        isLoading = false
-                    )
-                }
-            } ?: run {
-                _userMessage.emit(R.string.error_loading_report)
-                _uiState.update { it.copy(isLoading = false) }
-            }
+    fun onBoreholeUnlink() {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = null,
+                testInfo = it.testInfo.copy(boreholeNo = "")
+            )
         }
     }
 }

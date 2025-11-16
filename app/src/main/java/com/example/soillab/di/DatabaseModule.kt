@@ -1,0 +1,28 @@
+package com.example.soillab.di
+
+import android.content.Context
+import androidx.room.Room
+import com.example.soillab.data.ReportDao
+import com.example.soillab.data.SoilLabDatabase
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class) // هذه المكونات ستعيش طوال فترة حياة التطبيق
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): SoilLabDatabase {
+        return SoilLabDatabase.getDatabase(context)
+    }
+
+    @Provides
+    fun provideReportDao(database: SoilLabDatabase): ReportDao {
+        return database.reportDao()
+    }
+}

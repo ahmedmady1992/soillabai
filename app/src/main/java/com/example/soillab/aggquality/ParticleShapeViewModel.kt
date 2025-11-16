@@ -1,165 +1,207 @@
 package com.example.soillab.aggquality
 
-// --- (تصحيح) إزالة استيراد Application و AndroidViewModel ---
-// import android.app.Application
-// import androidx.lifecycle.AndroidViewModel
-import android.content.Context // قد نحتاجه مؤقتًا لرسالة الخطأ المعقدة
-import android.util.Log // لإظهار الأخطاء في Logcat
-import androidx.lifecycle.ViewModel // العودة إلى ViewModel العادي
-// --- نهاية التصحيح ---
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
-import com.example.soillab.data.* // استيراد نماذج البيانات الجديدة
-import kotlinx.coroutines.Dispatchers
+import com.example.soillab.aggquality.repo.AggQualityRepository
+import com.example.soillab.data.Borehole
+import com.example.soillab.data.TestInfo
+import com.example.soillab.data.repository.ProjectRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.*
+import java.util.UUID
+import javax.inject.Inject
 
-// --- حالة الواجهة (UI State) لشاشة شكل الحبيبات ---
 data class ParticleShapeUiState(
-    val testInfo: TestInfo = TestInfo(), // معلومات العينة والمشروع
-    val particleShapeData: ParticleShapeData = ParticleShapeData(), // بيانات إدخال الاختبار
-    val particleShapeResult: ParticleShapeResult? = null, // نتائج الحسابات
-    val isLoading: Boolean = false, // حالة التحميل
-    val currentParticleShapeReportId: String? = null // معرف التقرير الحالي (للتعديل)
+    val testInfo: TestInfo = TestInfo(),
+    val particleShapeData: ParticleShapeData = ParticleShapeData(),
+    val particleShapeResult: ParticleShapeResult? = null,
+    val isLoading: Boolean = false,
+    val currentParticleShapeReportId: String? = null,
+    val selectedBorehole: Borehole? = null
 )
 
-// --- ViewModel لشاشة شكل الحبيبات ---
-// --- (تصحيح) العودة للوراثة من ViewModel وتمرير Repository فقط ---
-class ParticleShapeViewModel(private val repository: IReportRepository) : ViewModel() {
-// --- نهاية التصحيح ---
+@HiltViewModel
+class ParticleShapeViewModel @Inject constructor(
+    private val repository: AggQualityRepository,
+    private val projectRepository: ProjectRepository,
+    savedStateHandle: SavedStateHandle
+) : ViewModel() {
 
-    // حالة الواجهة الخاصة
+    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
+    private val reportIdArg: String? = savedStateHandle["reportId"]
+
     private val _uiState = MutableStateFlow(ParticleShapeUiState())
-    // حالة الواجهة العامة للقراءة فقط
-    val uiState = _uiState.asStateFlow()
+    val uiState: StateFlow<ParticleShapeUiState> = _uiState.asStateFlow()
 
-    // --- (تصحيح) استخدام Int? لرسائل المستخدم ---
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
-    // --- نهاية التصحيح ---
 
-    // تحديث معلومات العينة والمشروع
-    fun onTestInfoChange(newInfo: TestInfo) = _uiState.update { it.copy(testInfo = newInfo) }
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
 
-    // تحديث بيانات إدخال شكل الحبيبات
+    init {
+        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
+            loadReportForEditing(reportIdArg)
+        } else {
+            initNewReport()
+        }
+    }
+
+    private fun initNewReport() {
+        viewModelScope.launch {
+            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole?.name ?: ""
+                    ),
+                    currentParticleShapeReportId = null
+                )
+            }
+        }
+    }
+
+    // 🟢 (إضافة)
+    fun loadReportForEditing(reportId: String?) {
+        if (reportId == null || reportId == "new") return
+        loadReport(reportId)
+    }
+
+    private fun loadReport(reportId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val report = repository.getParticleShapeReport(reportId)
+            if (report != null) {
+                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
+                    projectRepository.getBoreholeById(report.boreholeId)
+                } else null
+
+                _uiState.update {
+                    it.copy(
+                        testInfo = report.testInfo,
+                        particleShapeData = report.data,
+                        particleShapeResult = report.result,
+                        currentParticleShapeReportId = report.id,
+                        selectedBorehole = linkedBorehole,
+                        isLoading = false
+                    )
+                }
+            } else {
+                _userMessage.emit(R.string.error_loading_report)
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    // --- تحديث البيانات ---
+
+    fun onTestInfoChange(newInfo: TestInfo) {
+        if (_uiState.value.selectedBorehole != null) {
+            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.name ?: newInfo.boreholeNo)) }
+        } else {
+            _uiState.update { it.copy(testInfo = newInfo) }
+        }
+    }
+
     fun onParticleShapeDataChange(newData: ParticleShapeData) = _uiState.update { it.copy(particleShapeData = newData) }
 
-    // حساب نتائج شكل الحبيبات (النسبة المئوية التي تتجاوز النسبة)
+    // --- الحساب ---
     fun calculateParticleShape() {
         viewModelScope.launch {
-            // --- (تصحيح) استخدام AggregateQualityCalculator مباشرة ---
             val result = AggregateQualityCalculator.calculateParticleShape(_uiState.value.particleShapeData)
-            // --- نهاية التصحيح ---
-
             if (result == null) {
-                // --- (تصحيح) إرسال معرف المورد للخطأ ---
                 _userMessage.emit(R.string.error_invalid_particle_shape_weights)
-                _uiState.update { it.copy(particleShapeResult = null) } // مسح النتيجة عند الخطأ
-                // --- نهاية التصحيح ---
+                _uiState.update { it.copy(particleShapeResult = null) }
             } else {
-                // تحديث النتيجة في الحالة
                 _uiState.update { it.copy(particleShapeResult = result) }
             }
         }
     }
 
-    // تحميل بيانات مثال
-    // --- (تصحيح) إزالة معامل context ---
-    fun loadExampleData() {
-        // --- نهاية التصحيح ---
-        viewModelScope.launch {
-            // --- (تصحيح جذري) تعريف متغير وسيط وتحديد نوعه ---
-            val example: ExampleParticleShapeData = ParticleShapeExampleDataGenerator.generate()
-            // --- نهاية التصحيح ---
-
-            // تحديث بيانات الإدخال ببيانات المثال ومسح النتائج السابقة
-            // استدعاء example.data الآن يجب أن يعمل
-            _uiState.update { it.copy(particleShapeData = example.data, particleShapeResult = null) }
-            // --- (تصحيح) إرسال معرف المورد للرسالة ---
-            _userMessage.emit(R.string.example_data_loaded_no_compute)
-            // --- نهاية التصحيح ---
-        }
-    }
-
-    // حفظ التقرير
-    // --- (تصحيح) إزالة معامل context ---
+    // --- الحفظ ---
     fun saveReport() {
-        // --- نهاية التصحيح ---
         val state = _uiState.value
-        // التحقق من وجود معلومات أساسية ونتائج محسوبة
-        if (state.testInfo.boreholeNo.isBlank() || state.particleShapeResult == null) {
-            // --- (تصحيح) إرسال معرف المورد ---
+
+        if (state.particleShapeResult == null) {
             viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
-            // --- نهاية التصحيح ---
             return
         }
 
+        if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_borehole_link_required)
+                _onRequestBoreholeLink.emit(Unit)
+            }
+            return
+        }
+
+        val linkedBoreholeId = state.selectedBorehole?.id ?: boreholeId
+
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) } // تفعيل مؤشر التحميل
+            _uiState.update { it.copy(isLoading = true) }
             try {
-                // إنشاء وحفظ التقرير في خيط منفصل
-                val reportId = withContext(Dispatchers.IO) {
-                    val report = ParticleShapeReport( // استخدام نموذج التقرير الجديد
-                        id = state.currentParticleShapeReportId ?: UUID.randomUUID().toString(), // استخدام المعرف الحالي أو إنشاء جديد
-                        testInfo = state.testInfo,
-                        data = state.particleShapeData, // حفظ بيانات الإدخال (بما في ذلك النسبة المستخدمة)
-                        result = state.particleShapeResult // حفظ النتيجة المحسوبة
-                    )
-                    repository.saveParticleShapeReport(report) // استدعاء دالة الحفظ الجديدة
-                    report.id // إرجاع المعرف
-                }
-                // تحديث المعرف الحالي في الحالة
-                _uiState.update { it.copy(currentParticleShapeReportId = reportId) }
-                // --- (تصحيح) إرسال معرف المورد ---
-                _userMessage.emit(R.string.success_report_saved) // رسالة نجاح
-                // --- نهاية التصحيح ---
+                val report = ParticleShapeReport(
+                    id = state.currentParticleShapeReportId ?: UUID.randomUUID().toString(),
+                    boreholeId = linkedBoreholeId,
+                    testInfo = state.testInfo,
+                    data = state.particleShapeData,
+                    result = state.particleShapeResult
+                )
+                repository.saveParticleShapeReport(report)
+
+                _uiState.update { it.copy(currentParticleShapeReportId = report.id, isLoading = false) }
+                _userMessage.emit(R.string.success_report_saved)
             } catch (e: Exception) {
-                // --- (تصحيح) إرسال معرف المورد للخطأ العام ---
-                Log.e("ParticleShapeViewModel", "Error saving report", e) // تسجيل الخطأ الفعلي للمطور
-                _userMessage.emit(R.string.error_saving_report) // رسالة خطأ عامة
-                // --- نهاية التصحيح ---
-            } finally {
-                _uiState.update { it.copy(isLoading = false) } // إيقاف مؤشر التحميل
+                _userMessage.emit(R.string.error_saving_report)
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // تحميل تقرير موجود للتعديل
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId == null) {
-            // مسح الحالة عند إنشاء تقرير جديد
-            _uiState.value = ParticleShapeUiState()
-            return
-        }
+    // --- تحميل مثال ---
+    fun loadExampleData() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) } // تفعيل التحميل
-            val report = repository.getParticleShapeReportById(reportId) // استدعاء دالة الجلب الجديدة
-            report?.let { loadedReport ->
-                // تحديث الحالة ببيانات التقرير المحمل
-                _uiState.update {
-                    it.copy(
-                        testInfo = loadedReport.testInfo,
-                        particleShapeData = loadedReport.data,
-                        particleShapeResult = loadedReport.result,
-                        currentParticleShapeReportId = loadedReport.id,
-                        isLoading = false // إيقاف التحميل
-                    )
-                }
-            } ?: run {
-                // --- (تصحيح) إرسال معرف المورد ---
-                _userMessage.emit(R.string.error_loading_report) // رسالة خطأ التحميل
-                // --- نهاية التصحيح ---
-                _uiState.update { it.copy(isLoading = false) } // إيقاف التحميل
+            val example = ParticleShapeExampleDataGenerator.generate()
+            _uiState.update {
+                it.copy(
+                    testInfo = it.testInfo.copy(sampleDescription = "Example: ${example.data.particleType.name} (${example.data.ratio})"),
+                    particleShapeData = example.data,
+                    particleShapeResult = null
+                )
             }
+            _userMessage.emit(R.string.example_data_loaded_no_compute)
         }
     }
 
-    // --- تم حذف متغير context لأنه لم يعد مطلوبًا هنا ---
-}
+    // --- إدارة الربط ---
+    fun requestBoreholeLink() {
+        viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) }
+    }
 
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                testInfo = it.testInfo.copy(boreholeNo = borehole.name)
+            )
+        }
+    }
+
+    fun onBoreholeUnlink() {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = null,
+                testInfo = it.testInfo.copy(boreholeNo = "")
+            )
+        }
+    }
+}
