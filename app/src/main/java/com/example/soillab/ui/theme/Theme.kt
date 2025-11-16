@@ -1,49 +1,81 @@
 package com.example.soillab.ui.theme
 
 import android.app.Activity
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-// --- (تحديث) لوحة الألوان الداكنة الجديدة (True Dark Mode) ---
-private val DarkAppColorScheme = darkColorScheme(
-    primary = ProfessionalYellow,           // اللون الأساسي (أصفر/ذهبي)
-    onPrimary = TextOnYellow,               // النص على الأزرار الصفراء (داكن)
-    background = AppDarkBackground,         // الخلفية الأغمق (خلف البطاقة الرئيسية)
-    onBackground = TextOnDark,              // النص على الخلفية الداكنة
-
-    surface = AppDarkSurface,               // سطح الأشرطة (العلوي والسفلي) - داكن
-    onSurface = TextOnDark,                 // النص والأيقونات على الأشرطة الداكنة
-
-    // سطح البطاقات ومناطق المحتوى
-    surfaceVariant = AppDarkSurfaceVariant,     // البطاقات (DataPanel, Report Cards)
-    onSurfaceVariant = TextOnDark,              // النص على البطاقات (أبيض فاتح)
-
-    outline = TextOnDarkMuted,              // لون الخطوط وحقول الإدخال غير النشطة
-    error = Red500,                         // لون الخطأ
-    // ... يمكن تحديد باقي الألوان (secondary, tertiary) إذا لزم الأمر
+private val DarkColorScheme = darkColorScheme(
+    primary = PrimaryDark,
+    onPrimary = OnPrimaryDark,
+    primaryContainer = PrimaryContainerDark,
+    onPrimaryContainer = OnPrimaryContainerDark,
+    secondary = SecondaryDark,
+    onSecondary = OnSecondaryDark,
+    secondaryContainer = SecondaryContainerDark,
+    onSecondaryContainer = OnSecondaryContainerDark,
+    tertiary = TertiaryDark,
+    onTertiary = OnTertiaryDark,
+    tertiaryContainer = TertiaryContainerDark,
+    onTertiaryContainer = OnTertiaryContainerDark,
+    background = BackgroundDark,
+    onBackground = OnBackgroundDark,
+    surface = SurfaceDark,
+    onSurface = OnSurfaceDark,
+    error = ErrorRed
 )
-// --- نهاية التحديث ---
+
+private val LightColorScheme = lightColorScheme(
+    primary = PrimaryLight,
+    onPrimary = OnPrimaryLight,
+    primaryContainer = PrimaryContainerLight,
+    onPrimaryContainer = OnPrimaryContainerLight,
+    secondary = SecondaryLight,
+    onSecondary = OnSecondaryLight,
+    secondaryContainer = SecondaryContainerLight,
+    onSecondaryContainer = OnSecondaryContainerLight,
+    tertiary = TertiaryLight,
+    onTertiary = OnTertiaryLight,
+    tertiaryContainer = TertiaryContainerLight,
+    onTertiaryContainer = OnTertiaryContainerLight,
+    background = BackgroundLight,
+    onBackground = OnBackgroundLight,
+    surface = SurfaceLight,
+    onSurface = OnSurfaceLight,
+    error = ErrorRed
+)
 
 @Composable
 fun SoilLabTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    // Dynamic color is available on Android 12+
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    // --- (تحديث) فرض استخدام الثيم الداكن الجديد دائمًا ---
-    val colorScheme = DarkAppColorScheme
-    // --- نهاية التحديث ---
-
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            // --- (تحديث) جعل شريط الحالة داكنًا ليتناسب مع الشريط العلوي الداكن ---
-            window.statusBarColor = colorScheme.surface.toArgb() // استخدام لون السطح الداكن
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false // الأيقونات بيضاء
+            window.statusBarColor = colorScheme.primary.toArgb()
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkTheme
         }
     }
 

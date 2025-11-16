@@ -1,19 +1,23 @@
 package com.example.soillab.proctor
 
-import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
-import com.example.soillab.data.*
-import kotlinx.coroutines.Dispatchers
+import com.example.soillab.data.Borehole
+import com.example.soillab.data.TestInfo
+import com.example.soillab.data.repository.ProjectRepository
+import com.example.soillab.proctor.repo.ProctorRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.*
+import java.util.UUID
+import javax.inject.Inject
 
 // --- حالة واجهة بروكتور ---
 data class ProctorUiState(
@@ -29,22 +33,107 @@ data class ProctorUiState(
     val fieldMoistureInput: String = "",
     val requiredCompactionInput: String = "95", // افتراضي 95%
     // حالة الحاسبة المنبثقة
-    val isCalculatorOpen: Boolean = false
+    val isCalculatorOpen: Boolean = false,
+    // 🟢 (إضافة) الجسّة المحددة
+    val selectedBorehole: Borehole? = null
 )
 
-// --- ViewModel لاختبار بروكتور ---
-class ProctorViewModel(private val repository: IReportRepository) : ViewModel() {
+@HiltViewModel
+class ProctorViewModel @Inject constructor(
+    private val proctorRepository: ProctorRepository,
+    private val projectRepository: ProjectRepository,
+    savedStateHandle: SavedStateHandle
+) : ViewModel() {
+
+    // استقبال المعاملات من الـ Navigation
+    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
+    private val reportIdArg: String? = savedStateHandle["reportId"]
 
     private val _uiState = MutableStateFlow(ProctorUiState())
-    val uiState = _uiState.asStateFlow()
+    val uiState: StateFlow<ProctorUiState> = _uiState.asStateFlow()
 
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
 
+    // 🟢 (إضافة) Event لطلب فتح نافذة اختيار الجسّة
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
+
+    init {
+        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
+            loadReportForEditing(reportIdArg)
+        } else {
+            initNewReport()
+        }
+    }
+
+    private fun initNewReport() {
+        viewModelScope.launch {
+            // محاولة جلب بيانات الجسة لتعبئة الهيدر تلقائياً
+            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
+
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole, // 🟢 (إضافة) تعيين الجسّة
+                    parameters = it.parameters.copy(
+                        testInfo = TestInfo(
+                            boreholeNo = borehole?.name ?: "",
+                            // يمكن إضافة اسم المشروع هنا إذا كان متاحاً في TestInfo
+                        )
+                    ),
+                    currentReportId = null // 🟢 (إضافة) تعيين ID التقرير كـ null للجديد
+                )
+            }
+        }
+    }
+
+    // 🟢 (إضافة) دالة التحميل العامة (للتوافق مع الشاشة)
+    fun loadReportForEditing(reportId: String?) {
+        if (reportId == null || reportId == "new") return
+        loadReport(reportId)
+    }
+
+    private fun loadReport(reportId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val report = proctorRepository.getReportById(reportId)
+            if (report != null) {
+                // 🟢 (إضافة) جلب الجسّة المرتبطة
+                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
+                    projectRepository.getBoreholeById(report.boreholeId)
+                } else null
+
+                _uiState.update {
+                    it.copy(
+                        parameters = report.parameters,
+                        points = report.result?.points ?: emptyList(),
+                        result = report.result,
+                        currentReportId = report.id,
+                        selectedBorehole = linkedBorehole, // 🟢 (إضافة)
+                        isLoading = false
+                    )
+                }
+            } else {
+                _userMessage.emit(R.string.error_loading_report)
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
     // --- دوال تحديث الحالة ---
     fun onParamsChange(newParams: ProctorTestParameters) {
-        _uiState.update { it.copy(parameters = newParams) }
-        // إعادة الحساب إذا كانت النتائج موجودة (لتحديث منحنى ZAV)
+        // 🟢 (تعديل) منع تغيير رقم الجسّة يدوياً إذا كانت مربوطة
+        if (_uiState.value.selectedBorehole != null) {
+            _uiState.update {
+                it.copy(parameters = newParams.copy(
+                    testInfo = newParams.testInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.name ?: "")
+                ))
+            }
+        } else {
+            _uiState.update { it.copy(parameters = newParams) }
+        }
+
+        // إعادة الحساب إذا كانت النتائج موجودة (لتحديث منحنى ZAV مثلاً عند تغيير Gs)
         if (_uiState.value.result != null) calculateProctor()
     }
 
@@ -52,24 +141,29 @@ class ProctorViewModel(private val repository: IReportRepository) : ViewModel() 
         _uiState.update { it.copy(parameters = it.parameters.copy(testType = testType)) }
     }
 
-    fun onWetSoilMoldChange(input: String) { _uiState.update { it.copy(currentWetSoilMold = input) } }
-    fun onMoistureChange(input: String) { _uiState.update { it.copy(currentMoisture = input) } }
+    fun onWetSoilMoldChange(input: String) {
+        _uiState.update { it.copy(currentWetSoilMold = input) }
+    }
+
+    fun onMoistureChange(input: String) {
+        _uiState.update { it.copy(currentMoisture = input) }
+    }
 
     fun onFieldMoistureChange(input: String) {
         _uiState.update { it.copy(fieldMoistureInput = input) }
-        // استدعاء الدالة بعد التحديث باستخدام .value للوصول للحالة المحدثة
         val currentState = _uiState.value
         updateFieldSimulation(currentState.result, input, currentState.requiredCompactionInput)
     }
 
     fun onRequiredCompactionChange(input: String) {
         _uiState.update { it.copy(requiredCompactionInput = input) }
-        // استدعاء الدالة بعد التحديث باستخدام .value للوصول للحالة المحدثة
         val currentState = _uiState.value
         updateFieldSimulation(currentState.result, currentState.fieldMoistureInput, input)
     }
 
-    fun showMoistureCalculator(show: Boolean) { _uiState.update { it.copy(isCalculatorOpen = show) } }
+    fun showMoistureCalculator(show: Boolean) {
+        _uiState.update { it.copy(isCalculatorOpen = show) }
+    }
 
     // --- إضافة وحذف النقاط ---
     fun addPoint() {
@@ -83,10 +177,9 @@ class ProctorViewModel(private val repository: IReportRepository) : ViewModel() 
             viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
             return
         }
-
         val wetSoil = wetSoilMold - moldWeight
         if (wetSoil <= 0) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) } // خطأ منطقي
+            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
             return
         }
 
@@ -102,9 +195,9 @@ class ProctorViewModel(private val repository: IReportRepository) : ViewModel() 
         _uiState.update {
             it.copy(
                 points = (it.points + newPoint).sortedBy { p -> p.moistureContent },
-                currentWetSoilMold = "", // مسح الحقول
+                currentWetSoilMold = "", // مسح الحقول بعد الإضافة
                 currentMoisture = "",
-                result = null // مسح النتائج القديمة عند إضافة نقطة
+                result = null // مسح النتائج القديمة عند إضافة نقطة جديدة
             )
         }
     }
@@ -140,25 +233,25 @@ class ProctorViewModel(private val repository: IReportRepository) : ViewModel() 
 
     // --- تحديث المحاكاة الميدانية ---
     private fun updateFieldSimulation(result: ProctorResult?, fieldMc: String, reqComp: String) {
-        if (result == null) return // لا يمكن التحديث بدون نتائج
+        if (result == null) return
 
         val mc = fieldMc.toDoubleOrNull()
         val req = reqComp.toDoubleOrNull()
 
         val achievableDensity = mc?.let {
             ProctorCalculator.getDensityAtMoisture(result.fittedCurvePoints, it)
-        }
+        }?.toFloat()
 
-        // (تعديل) استدعاء الدالة المحدثة التي ترجع MoistureRange?
         val compactionBand = req?.let {
-            ProctorCalculator.getMoistureRangeForCompaction(result.fittedCurvePoints, result.maxDryDensity, it)
+            val targetDensity = (result.maxDryDensity * (it / 100.0)).toFloat()
+            ProctorCalculator.getMoistureRangeForCompaction(result.fittedCurvePoints, targetDensity)
         }
 
         _uiState.update {
             it.copy(
                 result = it.result?.copy(
                     achievableDryDensity = achievableDensity,
-                    compactionBand = compactionBand // (تعديل) تعيين MoistureRange?
+                    compactionBand = compactionBand
                 )
             )
         }
@@ -168,11 +261,13 @@ class ProctorViewModel(private val repository: IReportRepository) : ViewModel() 
     fun loadExampleData() {
         viewModelScope.launch {
             val example = ProctorExampleDataGenerator.generate()
+            val description = "Example Data Loaded"
+
             _uiState.update {
                 it.copy(
                     parameters = example.parameters.copy(
                         testInfo = it.parameters.testInfo.copy(
-                            sampleDescription = "Example: ${example.parameters.testType.name}"
+                            sampleDescription = description
                         )
                     ),
                     points = example.points,
@@ -187,61 +282,66 @@ class ProctorViewModel(private val repository: IReportRepository) : ViewModel() 
 
     fun saveReport() {
         val state = _uiState.value
-        if (state.result == null || state.parameters.testInfo.boreholeNo.isBlank()) {
+        if (state.result == null) {
             viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
             return
         }
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val reportId = withContext(Dispatchers.IO) {
-                    val report = ProctorReport(
-                        id = state.currentReportId ?: UUID.randomUUID().toString(),
-                        parameters = state.parameters,
-                        result = state.result
-                    )
-                    repository.saveProctorReport(report)
-                    report.id
-                }
-                _uiState.update { it.copy(currentReportId = reportId) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (e: Exception) {
-                Log.e("ProctorViewModel", "Error saving report", e)
-                _userMessage.emit(R.string.error_saving_report)
-            } finally {
-                _uiState.update { it.copy(isLoading = false) }
+        // 🟢 (تعديل) التحقق من الربط بدلاً من boreholeId فقط
+        if (state.parameters.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_borehole_link_required)
+                _onRequestBoreholeLink.emit(Unit)
             }
-        }
-    }
-
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId == null) {
-            _uiState.value = ProctorUiState()
             return
         }
 
+        val linkedBoreholeId = state.selectedBorehole?.id ?: boreholeId
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            repository.getProctorReportById(reportId)?.let { report ->
-                _uiState.update {
-                    it.copy(
-                        parameters = report.parameters,
-                        points = report.result?.points ?: emptyList(), // استعادة النقاط
-                        result = report.result, // استعادة النتائج
-                        currentReportId = report.id,
-                        isLoading = false,
-                        currentWetSoilMold = "",
-                        currentMoisture = "",
-                        fieldMoistureInput = "",
-                        requiredCompactionInput = "95"
-                    )
-                }
-            } ?: run {
-                _userMessage.emit(R.string.error_loading_report)
+            try {
+                val report = ProctorReport(
+                    id = state.currentReportId ?: UUID.randomUUID().toString(),
+                    boreholeId = linkedBoreholeId,
+                    parameters = state.parameters,
+                    result = state.result
+                )
+                proctorRepository.saveReport(report)
+
+                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
+                _userMessage.emit(R.string.success_report_saved)
+            } catch (e: Exception) {
+                _userMessage.emit(R.string.error_saving_report)
                 _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
-}
 
+    // 🟢 (إضافة) دوال إدارة الربط المفقودة
+    fun requestBoreholeLink() {
+        viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) }
+    }
+
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                parameters = it.parameters.copy(
+                    testInfo = it.parameters.testInfo.copy(boreholeNo = borehole.name)
+                )
+            )
+        }
+    }
+
+    fun onBoreholeUnlink() {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = null,
+                parameters = it.parameters.copy(
+                    testInfo = it.parameters.testInfo.copy(boreholeNo = "")
+                )
+            )
+        }
+    }
+}
