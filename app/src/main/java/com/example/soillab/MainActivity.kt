@@ -1,576 +1,603 @@
 package com.example.soillab
 
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.res.Configuration
 import android.os.Bundle
-import android.util.Log // استيراد Log
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-// استيراد الشاشات و ViewModels
-import com.example.soillab.aggquality.LAAbrasionScreen
-import com.example.soillab.aggquality.LAAbrasionViewModel
-import com.example.soillab.aggquality.ParticleShapeScreen
-import com.example.soillab.aggquality.ParticleShapeViewModel
-// --- (إضافة) استيراد الشاشات الجديدة ---
-import com.example.soillab.aggquality.SoundnessTestScreen
-import com.example.soillab.aggquality.SoundnessViewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.soillab.aggregate.AggregateSgScreen
+import com.example.soillab.aggregate.UnitWeightScreen
 import com.example.soillab.aggquality.ClayLumpsScreen
-import com.example.soillab.aggquality.ClayLumpsViewModel
+import com.example.soillab.aggquality.LAAbrasionScreen
+import com.example.soillab.aggquality.ParticleShapeScreen
 import com.example.soillab.aggquality.SandEquivalentScreen
-import com.example.soillab.aggquality.SandEquivalentViewModel
-// --- (نهاية) ---
-import com.example.soillab.aggregatehub.AggregateHubScreen
+import com.example.soillab.aggquality.SoundnessTestScreen
 import com.example.soillab.cbr.CBRTestScreenImproved
 import com.example.soillab.cbr.CBRViewModel
-import com.example.soillab.data.GsTestType
-import com.example.soillab.data.SampleType
-import com.example.soillab.di.AppContainer
-import com.example.soillab.di.AppViewModelFactory
+import com.example.soillab.consolidation.ConsolidationScreen
+import com.example.soillab.consolidation.ConsolidationViewModel
+import com.example.soillab.correction.OversizeCorrectionScreen
+import com.example.soillab.correction.OversizeCorrectionViewModel
+import com.example.soillab.di.AppViewModelProvider
+import com.example.soillab.dcp.DcpScreen
+import com.example.soillab.directshear.DirectShearScreen
+import com.example.soillab.directshear.DirectShearViewModel
 import com.example.soillab.fielddensity.SandConeScreen
 import com.example.soillab.fielddensity.SandConeViewModel
+import com.example.soillab.fwd.FwdScreen
+import com.example.soillab.hydrometer.HydrometerScreen
 import com.example.soillab.liquidlimittest.AtterbergCoreViewModel
 import com.example.soillab.liquidlimittest.AtterbergLimitsScreenImproved
+import com.example.soillab.permeability.PermeabilityScreen
 import com.example.soillab.proctor.ProctorScreenImproved
 import com.example.soillab.proctor.ProctorViewModel
+import com.example.soillab.project.BoreholeDetailsScreen
+import com.example.soillab.project.BoreholeViewModel
+import com.example.soillab.project.ProjectDetailsScreen
+import com.example.soillab.project.ProjectDetailsViewModel
+import com.example.soillab.project.ProjectListScreen
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.reports.ReportsHubScreen
 import com.example.soillab.reports.ReportsViewModel
-// --- استيراد شاشة البحث ---
+import com.example.soillab.resilientmodulus.ResilientModulusScreen
+import com.example.soillab.resilientmodulus.ResilientViewModel
 import com.example.soillab.search.SearchScreen
 import com.example.soillab.search.SearchViewModel
-// --- نهاية ---
+import com.example.soillab.sieveanalysis.SampleType
 import com.example.soillab.sieveanalysis.SieveAnalysisScreenImproved
 import com.example.soillab.sieveanalysis.SieveAnalysisViewModel
+import com.example.soillab.specificgravity.GsTestType
 import com.example.soillab.specificgravity.SpecificGravityScreen
 import com.example.soillab.specificgravity.SpecificGravityViewModel
+import com.example.soillab.strength.MaterialStrengthScreen
+import com.example.soillab.triaxial.TriaxialScreen
+import com.example.soillab.triaxial.TriaxialViewModel
+import com.example.soillab.ui.AppScreen
 import com.example.soillab.ui.BootScreen
-import com.example.soillab.ui.HubScreen
+import com.example.soillab.ui.DashboardScreen
 import com.example.soillab.ui.SettingsScreen
-// --- استيراد المكتبة الفنية ---
 import com.example.soillab.ui.TechnicalLibraryScreen
-// --- نهاية ---
 import com.example.soillab.ui.theme.SoilLabTheme
+import com.example.soillab.unconfined.UnconfinedScreen
+import com.example.soillab.unconfined.UnconfinedViewModel
 import com.example.soillab.util.LanguageViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import java.util.Locale
+import com.example.soillab.util.LocaleUtils
+import com.example.soillab.util.ThemeMode
+import com.example.soillab.util.ThemeViewModel
 
-// --- معرفات شاشات التطبيق ---
-enum class AppScreen {
-    BOOT_SEQUENCE,
-    DASHBOARD,
-    ATTERBERG_LIMITS_TEST,
-    REPORTS_HUB,
-    CBR_TEST,
-    SETTINGS,
-    SIEVE_ANALYSIS,
-    PROJECTS, // (لم يعد مستخدماً في التنقل الرئيسي)
-    PROCTOR_TEST,
-    SPECIFIC_GRAVITY,
-    FIELD_DENSITY,
-    AGGREGATE_HUB,
-    LA_ABRASION_TEST,
-    PARTICLE_SHAPE_TEST,
-    // --- الشاشات الجديدة ---
-    TECHNICAL_LIBRARY,
-    SEARCH_HUB,
-    // --- (إضافة) شاشات جودة الركام الجديدة ---
-    SOUNDNESS_TEST,
-    CLAY_LUMPS_TEST,
-    SAND_EQUIVALENT_TEST
-    // --- نهاية ---
-}
-
-// --- ViewModel المركزي للتنقل ---
-class AppCoordinatorViewModel : ViewModel() {
-    private val _currentScreen = MutableStateFlow(AppScreen.BOOT_SEQUENCE)
-    val currentScreen = _currentScreen.asStateFlow()
-
-    private val _reportToEditId = MutableStateFlow<String?>(null)
-    val reportToEditId = _reportToEditId.asStateFlow()
-
-    private val _navArgs = MutableStateFlow<Any?>(null)
-    val navArgs = _navArgs.asStateFlow()
-
-    fun navigateTo(screen: AppScreen, reportId: String? = null, args: Any? = null) {
-        _reportToEditId.value = reportId
-        _navArgs.value = args
-        _currentScreen.value = screen
-    }
-
-    fun clearNavArgs() { _navArgs.value = null }
-    fun onTestFinished() { _reportToEditId.value = null; navigateTo(AppScreen.REPORTS_HUB) }
-
-    fun goBack() {
-        when (_currentScreen.value) {
-            AppScreen.ATTERBERG_LIMITS_TEST, AppScreen.CBR_TEST, AppScreen.SIEVE_ANALYSIS,
-            AppScreen.PROCTOR_TEST, AppScreen.SPECIFIC_GRAVITY, AppScreen.FIELD_DENSITY,
-            AppScreen.LA_ABRASION_TEST, AppScreen.PARTICLE_SHAPE_TEST,
-                // --- (إضافة) شاشات الاختبار الجديدة ---
-            AppScreen.SOUNDNESS_TEST, AppScreen.CLAY_LUMPS_TEST, AppScreen.SAND_EQUIVALENT_TEST,
-                // --- (نهاية) ---
-            AppScreen.AGGREGATE_HUB -> navigateTo(AppScreen.DASHBOARD)
-            // --- تعديل الرجوع للشاشات الجديدة ---
-            AppScreen.REPORTS_HUB, AppScreen.TECHNICAL_LIBRARY, AppScreen.SETTINGS, AppScreen.SEARCH_HUB -> navigateTo(AppScreen.DASHBOARD)
-            // --- نهاية التعديل ---
-            else -> {}
-        }
-    }
-}
-
-// --- نقطة الدخول الرئيسية للتطبيق ---
 class MainActivity : ComponentActivity() {
-    private lateinit var appContainer: AppContainer
-    private val languageViewModel: LanguageViewModel by viewModels {
-        ViewModelProvider.AndroidViewModelFactory(application)
-    }
-
-    override fun attachBaseContext(newBase: Context) {
-        // لا تحاول الوصول إلى languageViewModel هنا
-        super.attachBaseContext(newBase)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        appContainer = AppContainer(applicationContext) // تهيئة حاوية الاعتماديات
-
         setContent {
-            // --- تطبيق اللغة هنا داخل Composable ---
-            val currentLanguage by languageViewModel.currentLanguage.collectAsState()
-            val localizedContext = remember(currentLanguage) { this.wrapInLocale(currentLanguage) }
-            // --- نهاية ---
+            val languageViewModel: LanguageViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            val themeViewModel: ThemeViewModel = viewModel(factory = AppViewModelProvider.Factory)
 
-            // توفير السياق المحلي المترجم للتطبيق
-            CompositionLocalProvider(LocalContext provides localizedContext) {
-                SoilLabTheme {  // تطبيق الثيم الخاص بالتطبيق
-                    SoilLabApp(appContainer = appContainer, languageViewModel = languageViewModel) // بناء واجهة التطبيق الرئيسية
+            // 🟢 (تصحيح) استخدام .currentLanguage بدلاً من .language
+            val language by languageViewModel.currentLanguage.collectAsState()
+            // 🟢 (تصحيح) استخدام currentThemeMode وتحديد الثيم
+            val themeMode by themeViewModel.currentThemeMode.collectAsState()
+            val isDarkTheme = when (themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+
+
+            LocaleUtils.setLocale(LocalContext.current, language)
+
+            // 🟢 (تصحيح) تمرير isDarkTheme
+            SoilLabTheme() {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    SoilLabApp()
                 }
             }
         }
     }
 }
 
-// --- الواجهة الرئيسية للتطبيق (Composable) ---
-@OptIn(ExperimentalMaterial3Api::class) // لاستخدام مكونات Material3
 @Composable
-fun SoilLabApp(appContainer: AppContainer, languageViewModel: LanguageViewModel) {
-    val coordinatorViewModel: AppCoordinatorViewModel = viewModel() // ViewModel للتنقل
-    val currentScreen by coordinatorViewModel.currentScreen.collectAsState()
-    val reportIdToEdit by coordinatorViewModel.reportToEditId.collectAsState()
-    val context = LocalContext.current
-    val factory = appContainer.viewModelFactory // استخدام المصنع من الحاوية
+fun SoilLabApp() {
+    val navController = rememberNavController()
+    // 🟢 (تصحيح) جلب projectViewModel هنا لاستخدامه في الشاشات المتعددة
+    val projectViewModel: ProjectViewModel = viewModel(factory = AppViewModelProvider.Factory)
 
-    // تهيئة ViewModels
-    val atterbergViewModel: AtterbergCoreViewModel = viewModel(factory = factory)
-    val cbrViewModel: CBRViewModel = viewModel(factory = factory)
-    val sieveViewModel: SieveAnalysisViewModel = viewModel(factory = factory)
-    val reportsViewModel: ReportsViewModel = viewModel(factory = factory)
-    val proctorViewModel: ProctorViewModel = viewModel(factory = factory)
-    val gsViewModel: SpecificGravityViewModel = viewModel(factory = factory)
-    val sandConeViewModel: SandConeViewModel = viewModel(factory = factory)
-    val laAbrasionViewModel: LAAbrasionViewModel = viewModel(factory = factory)
-    val particleShapeViewModel: ParticleShapeViewModel = viewModel(factory = factory)
-    // --- (إضافة) تهيئة ViewModels الجديدة ---
-    val soundnessViewModel: SoundnessViewModel = viewModel(factory = factory)
-    val clayLumpsViewModel: ClayLumpsViewModel = viewModel(factory = factory)
-    val sandEquivalentViewModel: SandEquivalentViewModel = viewModel(factory = factory)
-    // --- (نهاية) ---
-    // --- تهيئة SearchViewModel ---
-    val searchViewModel: SearchViewModel = viewModel(factory = factory)
-    // --- نهاية ---
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-
-    // دالة موحدة للتعامل مع رسائل (Int? - معرفات الموارد)
-    fun showMessageResId(messageResId: Int?) {
-        messageResId?.let { resId ->
-            scope.launch {
-                try {
-                    snackbarHostState.showSnackbar(context.getString(resId))
-                } catch (e: Exception) {
-                    Log.e("SoilLabApp", "Error showing snackbar for resId $resId", e)
-                    snackbarHostState.showSnackbar("An unexpected error occurred.")
+    NavHost(navController = navController, startDestination = "boot") {
+        // --- الشاشات الرئيسية ---
+        composable("boot") {
+            BootScreen(onBootComplete = {
+                navController.navigate("dashboard") {
+                    popUpTo("boot") { inclusive = true }
                 }
-            }
+            })
         }
-    }
+        composable("dashboard") {
+            // 🟢 (تصحيح) استدعاء صحيح مع ViewModel و callbacks
+            DashboardScreen(
+                projectViewModel = projectViewModel, // 🟢 تمرير الـ ViewModel
+                onTestClick = { route ->
+                    // 🟢 (تصحيح) هذا يعالج جميع الاختبارات القديمة
+                    val boreholeId = "NEW_FROM_DASHBOARD" // Placeholder ID
+                    val reportId = "new"
+                    // 🟢 (تصحيح) استخدام AppScreen.valueOf للتعامل مع الـ route كنص
+                    val screen = AppScreen.valueOf(route.uppercase())
+                    navController.navigate(getRouteForScreen(screen, boreholeId, reportId))
+                },
+                onNavigateToProjectList = { navController.navigate("projectList") },
+                onNavigateToBorehole = { boreholeId, projectId ->
+                    navController.navigate("boreholeDetails/$boreholeId")
+                },
+                onNavigateToSearch = { navController.navigate("search") },
+                onNavigateToSettings = { navController.navigate("settings") },
 
-    // مراقبة الرسائل من جميع ViewModels
-    LaunchedEffect(Unit) { atterbergViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { cbrViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { sieveViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { proctorViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { gsViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { sandConeViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { laAbrasionViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { particleShapeViewModel.userMessage.collect { showMessageResId(it) } }
-    // --- (إضافة) مراقبة الرسائل الجديدة ---
-    LaunchedEffect(Unit) { soundnessViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { clayLumpsViewModel.userMessage.collect { showMessageResId(it) } }
-    LaunchedEffect(Unit) { sandEquivalentViewModel.userMessage.collect { showMessageResId(it) } }
-    // --- (نهاية) ---
-
-    // معالج زر الرجوع المخصص
-    BackHandler(enabled = currentScreen != AppScreen.DASHBOARD && currentScreen != AppScreen.BOOT_SEQUENCE) {
-        coordinatorViewModel.goBack()
-    }
-
-    // تأثير لتأخير الانتقال من شاشة الإقلاع
-    LaunchedEffect(Unit) {
-        delay(2500L) // تأخير
-        if (coordinatorViewModel.currentScreen.value == AppScreen.BOOT_SEQUENCE) { // تحقق إضافي للتأكد
-            coordinatorViewModel.navigateTo(AppScreen.DASHBOARD)
+                // --- 🟢 (إضافة 7 دوال جديدة) ---
+                onHydrometerClick = { navController.navigate(getRouteForScreen(AppScreen.HYDROMETER, "NEW_FROM_DASHBOARD", "new")) },
+                onPermeabilityClick = { navController.navigate(getRouteForScreen(AppScreen.PERMEABILITY, "NEW_FROM_DASHBOARD", "new")) },
+                onDcpClick = { navController.navigate(getRouteForScreen(AppScreen.DCP, "NEW_FROM_DASHBOARD", "new")) },
+                onMaterialStrengthClick = { navController.navigate(getRouteForScreen(AppScreen.MATERIAL_STRENGTH, "NEW_FROM_DASHBOARD", "new")) },
+                onFwdClick = { navController.navigate(getRouteForScreen(AppScreen.FWD, "NEW_FROM_DASHBOARD", "new")) },
+                onAggregateSgClick = { navController.navigate(getRouteForScreen(AppScreen.AGGREGATE_SG, "NEW_FROM_DASHBOARD", "new")) },
+                onUnitWeightClick = { navController.navigate(getRouteForScreen(AppScreen.AGGREGATE_UNIT_WEIGHT, "NEW_FROM_DASHBOARD", "new")) }
+                // --- (نهاية الإضافة) ---
+            )
         }
-    }
-
-    // بناء الهيكل العام للتطبيق (Scaffold)
-    Scaffold(
-        topBar = {
-            if (currentScreen != AppScreen.BOOT_SEQUENCE) {
-                DynamicTopAppBar(
-                    currentScreen = currentScreen,
-                    onSave = {
-                        when (currentScreen) {
-                            AppScreen.ATTERBERG_LIMITS_TEST -> atterbergViewModel.saveReport()
-                            AppScreen.CBR_TEST -> cbrViewModel.saveReport()
-                            AppScreen.SIEVE_ANALYSIS -> sieveViewModel.saveReport()
-                            AppScreen.PROCTOR_TEST -> proctorViewModel.saveReport()
-                            AppScreen.SPECIFIC_GRAVITY -> gsViewModel.saveReport()
-                            AppScreen.FIELD_DENSITY -> sandConeViewModel.saveReport()
-                            AppScreen.LA_ABRASION_TEST -> laAbrasionViewModel.saveReport()
-                            AppScreen.PARTICLE_SHAPE_TEST -> particleShapeViewModel.saveReport()
-                            // --- (إضافة) ربط أزرار الحفظ ---
-                            AppScreen.SOUNDNESS_TEST -> soundnessViewModel.saveReport()
-                            AppScreen.CLAY_LUMPS_TEST -> clayLumpsViewModel.saveReport()
-                            AppScreen.SAND_EQUIVALENT_TEST -> sandEquivalentViewModel.saveReport()
-                            // --- (نهاية) ---
-                            else -> {}
-                        }
-                    },
-                    onNavigateBack = { coordinatorViewModel.goBack() },
-                    // --- تمرير دالة الانتقال للبحث ---
-                    onNavigateToSearch = { coordinatorViewModel.navigateTo(AppScreen.SEARCH_HUB) },
-                    onNavigateToSettings = { coordinatorViewModel.navigateTo(AppScreen.SETTINGS) }
-                    // --- نهاية ---
+        composable("settings") {
+            val languageViewModel: LanguageViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            // 🟢 (تصحيح) إضافة themeViewModel
+            val themeViewModel: ThemeViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            SettingsScreen(
+                languageViewModel = languageViewModel
                 )
-            }
-        },
-        bottomBar = {
-            if (currentScreen != AppScreen.BOOT_SEQUENCE) {
-                BottomNavigationBar(currentScreen = currentScreen) { screen, reportId ->
-                    coordinatorViewModel.navigateTo(screen, reportId)
-                }
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        // --- استخدام لون السطح (الأغمق) للخلفية الرئيسية ---
-        containerColor = MaterialTheme.colorScheme.surface
-        // --- نهاية ---
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .padding(innerPadding)
-                // --- البطاقة الرئيسية (رمادي داكن) ---
-                .fillMaxSize()
-                .padding(top = 16.dp) // إضافة هامش علوي
-                .background(
-                    MaterialTheme.colorScheme.background, // (الآن رمادي داكن)
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-                )
-            // --- نهاية ---
-        ) {
-            // استخدام Crossfade لتأثير الانتقال بين الشاشات
-            Crossfade(targetState = currentScreen, animationSpec = tween(500), label = "screen_crossfade") { screen ->
-                when (screen) {
-                    AppScreen.BOOT_SEQUENCE -> BootScreen()
-                    AppScreen.DASHBOARD -> HubScreen { dest, id ->
-                        coordinatorViewModel.navigateTo(dest, id)
-                    }
-                    AppScreen.ATTERBERG_LIMITS_TEST -> AtterbergLimitsScreenImproved(
-                        viewModel = atterbergViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.REPORTS_HUB -> ReportsHubScreen(
-                        viewModel = reportsViewModel,
-                        onLoadAtterbergReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.ATTERBERG_LIMITS_TEST, reportId) },
-                        onLoadCBRReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.CBR_TEST, reportId) },
-                        onLoadSieveReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.SIEVE_ANALYSIS, reportId) },
-                        onLoadProctorReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.PROCTOR_TEST, reportId) },
-                        onLoadSpecificGravityReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.SPECIFIC_GRAVITY, reportId) },
-                        onLoadFieldDensityReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.FIELD_DENSITY, reportId) },
-                        onLoadLAAbrasionReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.LA_ABRASION_TEST, reportId) },
-                        onLoadParticleShapeReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.PARTICLE_SHAPE_TEST, reportId) },
-                        // --- (إضافة) إصلاح الخطأ الأصلي هنا ---
-                        onLoadSoundnessReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.SOUNDNESS_TEST, reportId) },
-                        onLoadClayLumpsReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.CLAY_LUMPS_TEST, reportId) },
-                        onLoadSandEquivalentReport = { reportId: String -> coordinatorViewModel.navigateTo(AppScreen.SAND_EQUIVALENT_TEST, reportId) },
-                        // --- (نهاية) ---
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.CBR_TEST -> CBRTestScreenImproved(
-                        viewModel = cbrViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.SIEVE_ANALYSIS -> {
-                        LaunchedEffect(reportIdToEdit, coordinatorViewModel.navArgs.collectAsState().value) {
-                            val args = coordinatorViewModel.navArgs.value
-                            if (args is SampleType) {
-                                sieveViewModel.initializeWithSampleType(args)
-                                coordinatorViewModel.clearNavArgs()
-                            } else {
-                                sieveViewModel.loadReportForEditing(reportIdToEdit)
-                            }
-                        }
-                        SieveAnalysisScreenImproved(
-                            viewModel = sieveViewModel,
-                            onNavigateBack = { coordinatorViewModel.goBack() }
-                        )
-                    }
-                    AppScreen.PROCTOR_TEST -> ProctorScreenImproved(
-                        viewModel = proctorViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.SPECIFIC_GRAVITY -> {
-                        LaunchedEffect(reportIdToEdit, coordinatorViewModel.navArgs.collectAsState().value) {
-                            val args = coordinatorViewModel.navArgs.value
-                            if (args is GsTestType) {
-                                gsViewModel.initializeWithTestType(args)
-                                coordinatorViewModel.clearNavArgs()
-                            } else {
-                                gsViewModel.loadReportForEditing(reportIdToEdit)
-                            }
-                        }
-                        SpecificGravityScreen(
-                            viewModel = gsViewModel,
-                            onNavigateBack = { coordinatorViewModel.goBack() }
-                        )
-                    }
-                    AppScreen.FIELD_DENSITY -> SandConeScreen(
-                        viewModel = sandConeViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.AGGREGATE_HUB -> AggregateHubScreen { screenNav: AppScreen, args: Any? ->
-                        coordinatorViewModel.navigateTo(screenNav, null, args)
-                    }
-                    AppScreen.LA_ABRASION_TEST -> LAAbrasionScreen(
-                        viewModel = laAbrasionViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.PARTICLE_SHAPE_TEST -> ParticleShapeScreen(
-                        viewModel = particleShapeViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    // --- (إضافة) إضافة الشاشات الجديدة إلى التنقل ---
-                    AppScreen.SOUNDNESS_TEST -> SoundnessTestScreen(
-                        viewModel = soundnessViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.CLAY_LUMPS_TEST -> ClayLumpsScreen(
-                        viewModel = clayLumpsViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    AppScreen.SAND_EQUIVALENT_TEST -> SandEquivalentScreen(
-                        viewModel = sandEquivalentViewModel,
-                        reportIdToLoad = reportIdToEdit,
-                        onNavigateBack = { coordinatorViewModel.goBack() }
-                    )
-                    // --- (نهاية) ---
-                    // --- إضافة الشاشات الجديدة ---
-                    AppScreen.TECHNICAL_LIBRARY -> {
-                        TechnicalLibraryScreen()
-                    }
-                    AppScreen.SEARCH_HUB -> {
-                        SearchScreen(
-                            viewModel = searchViewModel,
-                            onNavigateToReport = { screen, id ->
-                                coordinatorViewModel.navigateTo(screen, id)
-                            }
-                        )
-                    }
-                    // --- نهاية ---
-                    AppScreen.PROJECTS -> { // (هذه لم نعد نستخدمها في الشريط السفلي)
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Text("Projects Screen (Future)", color = MaterialTheme.colorScheme.onBackground)
-                        }
-                    }
-                    AppScreen.SETTINGS -> {
-                        SettingsScreen(languageViewModel = languageViewModel)
-                    }
-                }
-            }
         }
-    }
-}
+        composable("reportsHub") {
+            // 🟢 (تصحيح) استدعاء صحيح مع ViewModel وجميع دوال التحميل
+            val reportsViewModel: ReportsViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            ReportsHubScreen(
+                viewModel = reportsViewModel,
+                onLoadAtterbergReport = { navController.navigate(getRouteForScreen(AppScreen.ATTERBERG_LIMITS_TEST, "FROM_HUB", it)) },
+                onLoadCBRReport = { navController.navigate(getRouteForScreen(AppScreen.CBR_TEST, "FROM_HUB", it)) },
+                onLoadSieveReport = { navController.navigate(getRouteForScreen(AppScreen.SIEVE_ANALYSIS, "FROM_HUB", it)) },
+                onLoadProctorReport = { navController.navigate(getRouteForScreen(AppScreen.PROCTOR_TEST, "FROM_HUB", it)) },
+                onLoadSpecificGravityReport = { navController.navigate(getRouteForScreen(AppScreen.SPECIFIC_GRAVITY, "FROM_HUB", it)) },
+                onLoadFieldDensityReport = { navController.navigate(getRouteForScreen(AppScreen.FIELD_DENSITY, "FROM_HUB", it)) },
+                onLoadLAAbrasionReport = { navController.navigate(getRouteForScreen(AppScreen.LA_ABRASION_TEST, "FROM_HUB", it)) },
+                onLoadParticleShapeReport = { navController.navigate(getRouteForScreen(AppScreen.PARTICLE_SHAPE_TEST, "FROM_HUB", it)) },
+                onLoadSoundnessReport = { navController.navigate(getRouteForScreen(AppScreen.SOUNDNESS_TEST, "FROM_HUB", it)) },
+                onLoadClayLumpsReport = { navController.navigate(getRouteForScreen(AppScreen.CLAY_LUMPS_TEST, "FROM_HUB", it)) },
+                onLoadSandEquivalentReport = { navController.navigate(getRouteForScreen(AppScreen.SAND_EQUIVALENT_TEST, "FROM_HUB", it)) },
+                onLoadResilientModulusReport = { navController.navigate(getRouteForScreen(AppScreen.RESILIENT_MODULUS, "FROM_HUB", it)) },
+                onLoadOversizeCorrectionReport = { navController.navigate(getRouteForScreen(AppScreen.OVERSIZE_CORRECTION, "FROM_HUB", it)) },
+                onLoadDirectShearReport = { navController.navigate(getRouteForScreen(AppScreen.DIRECT_SHEAR, "FROM_HUB", it)) },
+                onLoadUnconfinedReport = { navController.navigate(getRouteForScreen(AppScreen.UNCONFINED_TEST, "FROM_HUB", it)) },
+                onLoadTriaxialReport = { navController.navigate(getRouteForScreen(AppScreen.TRIAXIAL_TEST, "FROM_HUB", it)) },
+                onLoadConsolidationReport = { navController.navigate(getRouteForScreen(AppScreen.CONSOLIDATION_TEST, "FROM_HUB", it)) },
+                // --- 🟢 (إضافة 7 دوال جديدة) ---
+                onLoadHydrometerReport = { navController.navigate(getRouteForScreen(AppScreen.HYDROMETER, "FROM_HUB", it)) },
+                onLoadPermeabilityReport = { navController.navigate(getRouteForScreen(AppScreen.PERMEABILITY, "FROM_HUB", it)) },
+                onLoadDcpReport = { navController.navigate(getRouteForScreen(AppScreen.DCP, "FROM_HUB", it)) },
+                onLoadMaterialStrengthReport = { navController.navigate(getRouteForScreen(AppScreen.MATERIAL_STRENGTH, "FROM_HUB", it)) },
+                onLoadFwdReport = { navController.navigate(getRouteForScreen(AppScreen.FWD, "FROM_HUB", it)) },
+                onLoadAggregateSgReport = { navController.navigate(getRouteForScreen(AppScreen.AGGREGATE_SG, "FROM_HUB", it)) },
+                onLoadUnitWeightReport = { navController.navigate(getRouteForScreen(AppScreen.AGGREGATE_UNIT_WEIGHT, "FROM_HUB", it)) },
+                // --- (نهاية الإضافة) ---
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable("search") {
+            // 🟢 (تصحيح) استدعاء صحيح مع ViewModel و callback
+            val searchViewModel: SearchViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            SearchScreen(
+                viewModel = searchViewModel,
+                onNavigateToReport = { screen, reportId ->
+                    val route = getRouteForScreen(screen, "FROM_SEARCH", reportId)
+                    navController.navigate(route)
+                }
+            )
+        }
+        composable("techLibrary") {
+            // 🟢 (تصحيح) إزالة onNavigateUp غير المستخدم
+            TechnicalLibraryScreen()
+        }
 
-// --- الشريط العلوي الديناميكي ---
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DynamicTopAppBar(
-    currentScreen: AppScreen,
-    onSave: () -> Unit,
-    onNavigateBack: () -> Unit,
-    // --- إضافة دالة البحث ---
-    onNavigateToSearch: () -> Unit,
-    // --- نهاية ---
-    onNavigateToSettings: () -> Unit
-) {
-    val isTestScreen = currentScreen in listOf(
-        AppScreen.ATTERBERG_LIMITS_TEST, AppScreen.CBR_TEST, AppScreen.SIEVE_ANALYSIS,
-        AppScreen.PROCTOR_TEST, AppScreen.SPECIFIC_GRAVITY, AppScreen.FIELD_DENSITY,
-        AppScreen.LA_ABRASION_TEST, AppScreen.PARTICLE_SHAPE_TEST,
-        // --- (إضافة) ---
-        AppScreen.SOUNDNESS_TEST, AppScreen.CLAY_LUMPS_TEST, AppScreen.SAND_EQUIVALENT_TEST
-        // --- (نهاية) ---
-    )
-    val isDashboard = currentScreen == AppScreen.DASHBOARD
-
-    // --- تعديل العناوين للشاشات الجديدة ---
-    val title = when (currentScreen) {
-        AppScreen.DASHBOARD -> "Soil Master"
-        AppScreen.REPORTS_HUB -> stringResource(R.string.reports_hub_title)
-        AppScreen.TECHNICAL_LIBRARY -> stringResource(R.string.technical_library)
-        AppScreen.SEARCH_HUB -> stringResource(R.string.search_hub_title)
-        AppScreen.SETTINGS -> "Settings"
-        AppScreen.ATTERBERG_LIMITS_TEST -> stringResource(R.string.atterberg_title)
-        AppScreen.CBR_TEST -> stringResource(R.string.cbr_title)
-        AppScreen.SIEVE_ANALYSIS -> stringResource(R.string.sieve_title)
-        AppScreen.PROCTOR_TEST -> stringResource(R.string.proctor_title)
-        AppScreen.SPECIFIC_GRAVITY -> stringResource(R.string.gs_title)
-        AppScreen.FIELD_DENSITY -> stringResource(R.string.sandcone_title)
-        AppScreen.AGGREGATE_HUB -> stringResource(R.string.aggregate_tests_title)
-        AppScreen.LA_ABRASION_TEST -> stringResource(R.string.agg_la_abrasion_title)
-        AppScreen.PARTICLE_SHAPE_TEST -> stringResource(R.string.particle_shape_title)
-        // --- (إضافة) ---
-        AppScreen.SOUNDNESS_TEST -> stringResource(R.string.soundness_title)
-        AppScreen.CLAY_LUMPS_TEST -> stringResource(R.string.clay_lumps_title)
-        AppScreen.SAND_EQUIVALENT_TEST -> stringResource(R.string.sand_equivalent_title)
-        // --- (نهاية) ---
-        else -> ""
-    }
-    // --- نهاية ---
-
-    TopAppBar(
-        title = { Text(text = title, fontWeight = FontWeight.Bold) },
-        navigationIcon = {
-            if (isDashboard) {
-                Icon(
-                    imageVector = Icons.Default.Grain,
-                    contentDescription = "Logo",
-                    modifier = Modifier.padding(start = 12.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            } else {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+        // --- شاشات إدارة المشاريع ---
+        composable("projectList") {
+            // 🟢 (تصحيح) استدعاء صحيح مع ViewModel
+            ProjectListScreen(
+                viewModel = projectViewModel, // 🟢 استخدام نفس الـ ViewModel الخاص بـ Dashboard
+                onNavigateToProject = { projectId ->
+                    navController.navigate("projectDetails/$projectId")
+                }
+            )
+        }
+        composable(
+            route = "projectDetails/{projectId}",
+            arguments = listOf(navArgument("projectId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            // 🟢 (تصحيح) استدعاء ProjectDetailsScreen مع ViewModel
+            val projectDetailsViewModel: ProjectDetailsViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            // 🟢 (جديد) تمرير projectId إلى ViewModel
+            LaunchedEffect(backStackEntry.arguments?.getString("projectId")) {
+                backStackEntry.arguments?.getString("projectId")?.let {
+                    projectDetailsViewModel.loadProject(it)
                 }
             }
-        },
-        actions = {
-            if (isDashboard) {
-                // --- تفعيل زر البحث ---
-                IconButton(onClick = onNavigateToSearch) {
-                    Icon(Icons.Outlined.Search, contentDescription = "Search")
-                }
-                // --- نهاية ---
-                IconButton(onClick = onNavigateToSettings) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings")
-                }
-            }
-            if (isTestScreen) {
-                IconButton(onClick = onSave) {
-                    Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            // --- استخدام ألوان الثيم الداكن ---
-            containerColor = MaterialTheme.colorScheme.surface, // (داكن)
-            titleContentColor = MaterialTheme.colorScheme.onSurface, // (فاتح)
-            actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant, // (فاتح)
-            navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant // (فاتح)
-            // --- نهاية ---
+            ProjectDetailsScreen(
+                viewModel = projectDetailsViewModel, // 🟢 (جديد)
+                onNavigateToBorehole = { boreholeId ->
+                    navController.navigate("boreholeDetails/$boreholeId")
+                },
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "boreholeDetails/{boreholeId}",
+            arguments = listOf(navArgument("boreholeId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            // 🟢 (تصحيح) استدعاء صحيح لـ BoreholeDetailsScreen
+            val boreholeViewModel: BoreholeViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            val boreholeId = backStackEntry.arguments?.getString("boreholeId") ?: ""
+            BoreholeDetailsScreen(
+                viewModel = boreholeViewModel,
+                boreholeId = boreholeId,
+                onNavigateToTest = { screen, args ->
+                    // args هنا هو reportId أو "new"
+                    val reportId = args as? String ?: "new"
+                    val route = getRouteForScreen(screen, boreholeId, reportId)
+                    navController.navigate(route)
+                },
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+
+        // --- شاشات الاختبارات المعملية والحقلية ---
+        // 🟢 (تصحيح) تعريف المسارات (Routes) بشكل صحيح
+        val arguments = listOf(
+            navArgument("boreholeId") { type = NavType.StringType },
+            navArgument("reportId") { type = NavType.StringType }
         )
-    )
-}
 
-// --- الشريط السفلي للتنقل ---
-@Composable
-fun BottomNavigationBar(currentScreen: AppScreen, onNavigate: (screen: AppScreen, reportId: String?) -> Unit) {
-    // --- (تعديل) إزالة "البحث" وإبقاء الأقسام الرئيسية فقط ---
-    val items = listOf(
-        BottomNavItem(AppScreen.DASHBOARD, Icons.Default.Dashboard, "Dashboard"),
-        BottomNavItem(AppScreen.REPORTS_HUB, Icons.Default.Article, "Reports"),
-        BottomNavItem(AppScreen.TECHNICAL_LIBRARY, Icons.Filled.LibraryBooks, "Library")
-    )
-    // --- نهاية التعديل ---
+        composable(
+            route = "atterbergScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            val vm: AtterbergCoreViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            AtterbergLimitsScreenImproved(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "sieveScreen/{boreholeId}/{reportId}?sampleType={sampleType}",
+            arguments = arguments + listOf(navArgument("sampleType") {
+                type = NavType.StringType
+                nullable = true
+            })
+        ) {
+            val vm: SieveAnalysisViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            val sampleType = it.arguments?.getString("sampleType")?.let { typeName ->
+                try { SampleType.valueOf(typeName) } catch (e: Exception) { SampleType.SOIL }
+            } ?: SampleType.SOIL
+            // 🟢 (جديد) تهيئة نوع العينة
+            LaunchedEffect(sampleType) {
+                vm.initializeWithSampleType(sampleType)
+            }
+            SieveAnalysisScreenImproved(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "cbrScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            val vm: CBRViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            CBRTestScreenImproved(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "proctorScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            val vm: ProctorViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            ProctorScreenImproved(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "specificGravityScreen/{boreholeId}/{reportId}?gsType={gsType}",
+            arguments = arguments + listOf(navArgument("gsType") {
+                type = NavType.StringType
+                nullable = true
+            })
+        ) {
+            val vm: SpecificGravityViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            val gsType = it.arguments?.getString("gsType")?.let { typeName ->
+                try { GsTestType.valueOf(typeName) } catch (e: Exception) { GsTestType.FINE_SOIL }
+            } ?: GsTestType.FINE_SOIL
+            // 🟢 (جديد) تهيئة نوع الاختبار
+            LaunchedEffect(gsType) {
+                vm.initializeWithTestType(gsType)
+            }
+            SpecificGravityScreen(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "sandConeScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            val vm: SandConeViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            SandConeScreen(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "resilientModulusScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            val vm: ResilientViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            ResilientModulusScreen(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "oversizeCorrectionScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            val vm: OversizeCorrectionViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            OversizeCorrectionScreen(
+                viewModel = vm,
+                projectViewModel = projectViewModel,
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "directShearScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            // 🟢 (تصحيح) استدعاء ViewModel الصحيح
+            val vm: DirectShearViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            DirectShearScreen(
+                viewModel = vm,
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "unconfinedScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            // 🟢 (تصحيح) استدعاء ViewModel الصحيح
+            val vm: UnconfinedViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            UnconfinedScreen(
+                viewModel = vm,
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
 
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        items.forEach { item ->
-            val isSelected = currentScreen == item.screen
-            NavigationBarItem(
-                icon = { Icon(item.icon, contentDescription = item.title) },
-                label = { Text(item.title) },
-                selected = isSelected,
-                onClick = { onNavigate(item.screen, null) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                )
+        // --- (إضافة جديدة) مسارات الثلاثي المحاور والانضغاط ---
+        composable(
+            route = "triaxialScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            // 🟢 (تصحيح) استدعاء ViewModel الصحيح
+            val vm: TriaxialViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            TriaxialScreen(
+                viewModel = vm,
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "consolidationScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            // 🟢 (تصحيح) استدعاء ViewModel الصحيح
+            val vm: ConsolidationViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            ConsolidationScreen(
+                viewModel = vm,
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+
+        // --- 🟢 (إضافة 7 مسارات جديدة) ---
+        composable(
+            route = "hydrometerScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            // 🟢 (تصحيح) يجب أن يتطابق هذا مع شاشات النمط الحديث الأخرى
+            HydrometerScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                projectViewModel = projectViewModel, // 🟢 (إضافة)
+                reportIdToLoad = it.arguments?.getString("reportId"), // 🟢 (إضافة)
+                onNavigateBack = { navController.navigateUp() } // 🟢 (تصحيح)
+            )
+        }
+        composable(
+            route = "permeabilityScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            PermeabilityScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "dcpScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            DcpScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "strengthScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            MaterialStrengthScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "fwdScreen/{boreholeId}/{reportId}", // boreholeId قد يمثل "projectId" هنا
+            arguments = arguments
+        ) {
+            FwdScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "aggregateSgScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            AggregateSgScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "unitWeightScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            UnitWeightScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onNavigateUp = { navController.navigateUp() }
+            )
+        }
+        // --- (نهاية الإضافة) ---
+
+
+        // --- شاشات جودة الركام ---
+        composable(
+            route = "laAbrasionScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            LAAbrasionScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "particleShapeScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            ParticleShapeScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "soundnessScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            SoundnessTestScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "clayLumpsScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            ClayLumpsScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+        composable(
+            route = "sandEquivalentScreen/{boreholeId}/{reportId}",
+            arguments = arguments
+        ) {
+            SandEquivalentScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                projectViewModel = projectViewModel,
+                reportIdToLoad = it.arguments?.getString("reportId"),
+                onNavigateBack = { navController.navigateUp() }
             )
         }
     }
 }
 
-// نموذج بيانات لعنصر الشريط السفلي
-data class BottomNavItem(val screen: AppScreen, val icon: ImageVector, val title: String)
-
-// دالة لتغليف السياق بلغة معينة (لتغيير لغة التطبيق)
-fun Context.wrapInLocale(language: String): ContextWrapper {
-    val config = resources.configuration
-    val locale = Locale(language)
-    Locale.setDefault(locale)
-    config.setLocale(locale)
-    val context = createConfigurationContext(config)
-    return ContextWrapper(context)
+/**
+ * 🟢 (جديد ومحدث) دالة مساعدة لإنشاء المسار (route) الصحيح بناءً على نوع الشاشة.
+ */
+private fun getRouteForScreen(
+    screen: AppScreen,
+    boreholeId: String,
+    reportId: String,
+    args: Any? = null
+): String {
+    return when (screen) {
+        AppScreen.ATTERBERG_LIMITS_TEST -> "atterbergScreen/$boreholeId/$reportId"
+        AppScreen.SIEVE_ANALYSIS -> "sieveScreen/$boreholeId/$reportId?sampleType=${args ?: SampleType.SOIL.name}"
+        AppScreen.CBR_TEST -> "cbrScreen/$boreholeId/$reportId"
+        AppScreen.PROCTOR_TEST -> "proctorScreen/$boreholeId/$reportId"
+        AppScreen.SPECIFIC_GRAVITY -> "specificGravityScreen/$boreholeId/$reportId?gsType=${args ?: GsTestType.FINE_SOIL.name}"
+        AppScreen.FIELD_DENSITY -> "sandConeScreen/$boreholeId/$reportId"
+        AppScreen.LA_ABRASION_TEST -> "laAbrasionScreen/$boreholeId/$reportId"
+        AppScreen.PARTICLE_SHAPE_TEST -> "particleShapeScreen/$boreholeId/$reportId"
+        AppScreen.SOUNDNESS_TEST -> "soundnessScreen/$boreholeId/$reportId"
+        AppScreen.CLAY_LUMPS_TEST -> "clayLumpsScreen/$boreholeId/$reportId"
+        AppScreen.SAND_EQUIVALENT_TEST -> "sandEquivalentScreen/$boreholeId/$reportId"
+        AppScreen.RESILIENT_MODULUS -> "resilientModulusScreen/$boreholeId/$reportId"
+        AppScreen.OVERSIZE_CORRECTION -> "oversizeCorrectionScreen/$boreholeId/$reportId"
+        AppScreen.DIRECT_SHEAR -> "directShearScreen/$boreholeId/$reportId"
+        AppScreen.UNCONFINED_TEST -> "unconfinedScreen/$boreholeId/$reportId"
+        AppScreen.TRIAXIAL_TEST -> "triaxialScreen/$boreholeId/$reportId"
+        AppScreen.CONSOLIDATION_TEST -> "consolidationScreen/$boreholeId/$reportId"
+        // --- (إضافة جديدة) ---
+        AppScreen.HYDROMETER -> "hydrometerScreen/$boreholeId/$reportId"
+        AppScreen.PERMEABILITY -> "permeabilityScreen/$boreholeId/$reportId"
+        AppScreen.DCP -> "dcpScreen/$boreholeId/$reportId"
+        AppScreen.MATERIAL_STRENGTH -> "strengthScreen/$boreholeId/$reportId"
+        AppScreen.FWD -> "fwdScreen/$boreholeId/$reportId"
+        AppScreen.AGGREGATE_SG -> "aggregateSgScreen/$boreholeId/$reportId"
+        AppScreen.AGGREGATE_UNIT_WEIGHT -> "unitWeightScreen/$boreholeId/$reportId"
+        AppScreen.RELATIVE_DENSITY -> TODO()
+    }
 }

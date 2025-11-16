@@ -21,7 +21,9 @@ import com.example.soillab.R
 import kotlinx.coroutines.delay
 
 @Composable
-fun BootScreen() {
+fun BootScreen(
+    onBootComplete: () -> Unit // 🟢 (إضافة) دالة للنداء عند الانتهاء
+) {
     var currentStep by remember { mutableStateOf(0) }
     val bootSteps = listOf(
         R.string.boot_os,
@@ -41,6 +43,8 @@ fun BootScreen() {
             delay(500) // Total time 5 * 500 = 2500ms
             currentStep = i
         }
+        delay(300) // تأخير بسيط بعد "System Ready"
+        onBootComplete() // 🟢 (إضافة) استدعاء الدالة
     }
 
     Column(
