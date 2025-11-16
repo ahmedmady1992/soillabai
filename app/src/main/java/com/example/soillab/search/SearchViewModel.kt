@@ -102,14 +102,34 @@ class SearchViewModel(private val repository: IReportRepository) : ViewModel() {
             .filter { it.matches(term) }
             .forEach { results.add(it.toSearchResult(term)) }
 
+        // 9. البحث في Soundness
+        repository.soundnessReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 10. البحث في Clay Lumps
+        repository.clayLumpsReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 11. البحث في Sand Equivalent
+        repository.sandEquivalentReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
+        // 12. البحث في Resilient Modulus (الإضافة الجديدة)
+        repository.resilientModulusReports.first()
+            .filter { it.matches(term) }
+            .forEach { results.add(it.toSearchResult(term)) }
+
         // تحديث الواجهة بالنتائج
-        _uiState.update { it.copy(isLoading = false, results = results) }
+        _uiState.update { it.copy(isLoading = false, results = results.sortedBy { it.title }) } // (فرز أبجدي بسيط للنتائج المدمجة)
     }
 }
 
 // --- دوال مساعدة للبحث (تُضاف خارج الكلاس) ---
 
-// دالة للتحقق من وجود تطابق
+// Atterberg
 private fun AtterbergReport.matches(term: String): Boolean {
     val result = this.calculationResult ?: return false
     return testInfo.boreholeNo.contains(term, true) ||
@@ -120,10 +140,9 @@ private fun AtterbergReport.matches(term: String): Boolean {
             result.plasticityIndex?.toString()?.contains(term, true) == true
 }
 
-// دالة لتحويل التقرير إلى نتيجة بحث
 private fun AtterbergReport.toSearchResult(term: String): SearchResult {
     val info = testInfo
-    val result = calculationResult!! // هذا آمن لأن دالة matches تتحقق من أنه ليس null
+    val result = calculationResult!! // آمن بسبب 'matches'
     val match = when {
         info.boreholeNo.contains(term, true) -> info.boreholeNo
         info.sampleNo.contains(term, true) -> info.sampleNo
@@ -142,16 +161,13 @@ private fun AtterbergReport.toSearchResult(term: String): SearchResult {
     )
 }
 
-// (يجب إضافة دوال matches و toSearchResult لباقي أنواع التقارير: CBR, Sieve, Proctor, Gs, SandCone, LA, ParticleShape)
-// ... (للاختصار، سأضيف دالة CBR كمثال آخر)
-
+// CBR
 private fun CBRReport.matches(term: String): Boolean {
     val info = testParameters.testInfo
     val result = this.result
     return info.boreholeNo.contains(term, true) ||
             info.sampleNo.contains(term, true) ||
-            result?.finalCbrValue?.toString()?.contains(term, true) == true ||
-            result?.insights?.qualityRatingResId?.toString()?.contains(term, true) == true // (البحث بالـ ID حالياً، يحتاج تحويل لـ String Resource)
+            result?.finalCbrValue?.toString()?.contains(term, true) == true
 }
 
 private fun CBRReport.toSearchResult(term: String): SearchResult {
@@ -159,7 +175,6 @@ private fun CBRReport.toSearchResult(term: String): SearchResult {
     val result = this.result
     val match = when {
         info.boreholeNo.contains(term, true) -> info.boreholeNo
-        // --- (تم التصحيح هنا) ---
         result?.finalCbrValue?.toString()?.contains(term, true) == true -> "CBR: ${result?.finalCbrValue}"
         else -> info.sampleDescription.take(30)
     }
@@ -173,7 +188,6 @@ private fun CBRReport.toSearchResult(term: String): SearchResult {
     )
 }
 
-// --- (يجب إضافة باقي الدوال المساعدة هنا) ---
 // Sieve
 private fun SieveAnalysisReport.matches(term: String): Boolean {
     return testInfo.boreholeNo.contains(term, true) ||
@@ -186,7 +200,6 @@ private fun SieveAnalysisReport.toSearchResult(term: String): SearchResult {
     val result = this.result
     val match = when {
         info.boreholeNo.contains(term, true) -> info.boreholeNo
-        // --- (تم التصحيح هنا) ---
         result?.classification?.uscs?.groupName?.contains(term, true) == true -> "USCS: ${result?.classification?.uscs?.groupName}"
         else -> "AASHTO: ${result?.classification?.aashto?.groupName}"
     }
@@ -195,18 +208,26 @@ private fun SieveAnalysisReport.toSearchResult(term: String): SearchResult {
 
 // Proctor
 private fun ProctorReport.matches(term: String): Boolean {
+    val result = this.result
     return parameters.testInfo.boreholeNo.contains(term, true) ||
             parameters.testInfo.sampleNo.contains(term, true) ||
-            result?.maxDryDensity.toString().contains(term, true) ||
-            result?.optimumMoistureContent.toString().contains(term, true)
+            result?.let {
+                it.maxDryDensity.toString().contains(term, true) ||
+                        it.optimumMoistureContent.toString().contains(term, true)
+            } ?: false
 }
 private fun ProctorReport.toSearchResult(term: String): SearchResult {
     val info = parameters.testInfo
     val result = this.result
-    val match = when {
-        result?.maxDryDensity.toString().contains(term, true) -> "MDD: ${result?.maxDryDensity}"
-        else -> "OMC: ${result?.optimumMoistureContent}"
-    }
+    val match = result?.let {
+        when {
+            it.maxDryDensity.toString().contains(term, true) -> "MDD: ${it.maxDryDensity}"
+            it.optimumMoistureContent.toString().contains(term, true) -> "OMC: ${it.optimumMoistureContent}"
+            info.boreholeNo.contains(term, true) -> info.boreholeNo
+            else -> info.sampleDescription.take(30)
+        }
+    } ?: info.sampleDescription.take(30)
+
     return SearchResult(id = id, screen = AppScreen.PROCTOR_TEST, icon = Icons.Default.LineWeight, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Proctor Test", matchInfo = match)
 }
 
@@ -254,4 +275,61 @@ private fun ParticleShapeReport.matches(term: String): Boolean {
 private fun ParticleShapeReport.toSearchResult(term: String): SearchResult {
     val info = testInfo
     return SearchResult(id = id, screen = AppScreen.PARTICLE_SHAPE_TEST, icon = Icons.Default.AspectRatio, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Particle Shape", matchInfo = "Exceeding: ${result?.percentExceedingRatio}%")
+}
+
+// Soundness
+private fun SoundnessReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.weightedAverageLoss?.toString()?.contains(term, true) == true
+}
+private fun SoundnessReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    val match = "Loss: ${result?.weightedAverageLoss}%"
+    return SearchResult(id = id, screen = AppScreen.SOUNDNESS_TEST, icon = Icons.Default.AcUnit, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Soundness Test", matchInfo = match)
+}
+
+// Clay Lumps
+private fun ClayLumpsReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.percentLoss?.toString()?.contains(term, true) == true
+}
+private fun ClayLumpsReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    val match = "Loss: ${result?.percentLoss}%"
+    return SearchResult(id = id, screen = AppScreen.CLAY_LUMPS_TEST, icon = Icons.Default.BubbleChart, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Clay Lumps", matchInfo = match)
+}
+
+// Sand Equivalent
+private fun SandEquivalentReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.averageResult?.toString()?.contains(term, true) == true
+}
+private fun SandEquivalentReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    val match = "SE: ${result?.averageResult}%"
+    return SearchResult(id = id, screen = AppScreen.SAND_EQUIVALENT_TEST, icon = Icons.Default.Science, title = "${info.boreholeNo} / ${info.sampleNo}", subtitle = "Sand Equivalent", matchInfo = match)
+}
+
+// --- (الإضافة الجديدة) Resilient Modulus ---
+private fun ResilientModulusReport.matches(term: String): Boolean {
+    return testInfo.boreholeNo.contains(term, true) ||
+            testInfo.sampleNo.contains(term, true) ||
+            result?.k1?.toString()?.contains(term, true) == true ||
+            result?.k2?.toString()?.contains(term, true) == true
+}
+
+private fun ResilientModulusReport.toSearchResult(term: String): SearchResult {
+    val info = testInfo
+    val match = result?.let { "K1: ${it.k1}, K2: ${it.k2}" } ?: "N/A"
+    return SearchResult(
+        id = id,
+        screen = AppScreen.RESILIENT_MODULUS, // <-- ⚠️ ملاحظة: تأكد من إضافة هذا إلى enum class AppScreen
+        icon = Icons.Default.Analytics, // أيقونة مناسبة
+        title = "${info.boreholeNo} / ${info.sampleNo}",
+        subtitle = "Resilient Modulus (Mr)",
+        matchInfo = match
+    )
 }

@@ -477,7 +477,7 @@ object SieveAnalysisCalculator {
         val totalWeight = if (initialWeight != null && initialWeight > 0) initialWeight else sumOfRetained
 
         if (totalWeight == 0.0) {
-            return SieveAnalysisResult(sieves = sieves, 0f, 0f, 0f, null, null, null, null, null, 0f, null, null, null, null, null)
+            return SieveAnalysisResult(sieves = sieves, 0f, 0f, 0f, null, null, null, null, null, 0f, null, null, null, null)
         }
 
         // حساب نسبة فاقد المواد
@@ -526,7 +526,7 @@ object SieveAnalysisCalculator {
         }
 
         return SieveAnalysisResult(
-            sieves = emptyList(), // (إصلاح) تم وضع @Ignore على هذا الحقل، لذا نمرر قائمة فارغة
+            sieves = calculatedSieves, // 🟢 التصحيح هنا
             percentGravel = percentGravel,
             percentSand = percentSand,
             percentFines = percentFines,
@@ -1258,3 +1258,170 @@ object SandEquivalentExampleDataGenerator {
     }
 }
 
+
+// --- (إضافة) منطق حساب معامل المرونة ---
+object ResilientModulusCalculator {
+
+    /**
+     * الدالة الرئيسية لحساب معامل المرونة (Mr) ومعاملات نموذج K-Theta.
+     */
+    fun calculate(
+        sequences: List<ModulusTestPoint>,
+        sampleHeightMm: Double,
+        sampleDiameterMm: Double
+    ): ResilientModulusResult? {
+
+        // 1. حساب مساحة المقطع (Area)
+        val area_mm2 = (Math.PI / 4.0) * sampleDiameterMm.pow(2)
+        if (area_mm2 <= 0 || sampleHeightMm <= 0) return null
+
+        // 2. حساب Mr لكل نقطة صالحة
+        val calculatedPoints = sequences.mapNotNull { point ->
+            val deformation_m = point.resilientDeformation_mm.toDoubleOrNull()?.div(1000.0)
+            if (deformation_m == null || deformation_m <= 0.0) return@mapNotNull null
+
+            // الإجهادات (من kPa إلى Pa)
+            val cyclicStress_Pa = point.cyclicStress * 1000.0
+            val confiningStress_Pa = point.confiningStress * 1000.0
+
+            // حسابات هندسية
+            val load_N = cyclicStress_Pa * (area_mm2 / 1_000_000.0) // P_cyclic
+            val resilientStrain = deformation_m / (sampleHeightMm / 1000.0) // ε_r
+
+            if (resilientStrain <= 0.0) return@mapNotNull null
+
+            val mr_Pa = cyclicStress_Pa / resilientStrain
+            val mr_MPa = mr_Pa / 1_000_000.0 // التحويل إلى MPa
+
+            val bulkStress_kPa = (3 * confiningStress_Pa + cyclicStress_Pa) / 1000.0 // (Theta)
+
+            if (bulkStress_kPa <= 0.0) return@mapNotNull null
+
+            CalculatedMrPoint(
+                bulkStress_kPa = bulkStress_kPa,
+                mr_MPa = mr_MPa
+            )
+        }
+
+        if (calculatedPoints.size < 5) return null // نحتاج عدد كافي من النقاط للانحدار
+
+        // 3. إجراء انحدار خطي (Log-Log)
+        // Log(Mr) = Log(K1) + K2 * Log(Theta)
+        // Y = A + B * X
+        // Y = Log(Mr), X = Log(Theta), A = Log(K1), B = K2
+
+        val logPoints = calculatedPoints.map { Pair(log10(it.bulkStress_kPa), log10(it.mr_MPa)) }
+
+        val n = logPoints.size.toDouble()
+        val sumX = logPoints.sumOf { it.first }
+        val sumY = logPoints.sumOf { it.second }
+        val sumXY = logPoints.sumOf { it.first * it.second }
+        val sumX2 = logPoints.sumOf { it.first.pow(2) }
+        val sumY2 = logPoints.sumOf { it.second.pow(2) }
+
+        val denominator = (n * sumX2 - sumX.pow(2))
+        if (abs(denominator) < 1e-9) return null // تجنب القسمة على صفر
+
+        val k2 = (n * sumXY - sumX * sumY) / denominator // K2 (Slope B)
+        val logK1 = (sumY - k2 * sumX) / n // Log(K1) (Intercept A)
+
+        val k1 = 10.0.pow(logK1) // K1
+
+        // 4. حساب R² (معامل التحديد)
+        val ssr = logPoints.sumOf { (x, y) -> (y - (logK1 + k2 * x)).pow(2) }
+        val sst = sumY2 - (sumY.pow(2) / n)
+        val rSquared = if (sst <= 0.0) 1.0 else (1.0 - (ssr / sst))
+
+        return ResilientModulusResult(
+            k1 = k1,
+            k2 = k2,
+            rSquared = rSquared,
+            calculatedPoints = calculatedPoints
+        )
+    }
+}
+
+// --- (إضافة) مولد بيانات مثال لمعامل المرونة ---
+object ResilientModulusExampleDataGenerator {
+
+    // 🟢 التصحيح: إضافة الدالة المساعدة المفقودة
+    fun getStandardSequences(type: ModulusTestType): List<ModulusTestPoint> {
+        return if (type == ModulusTestType.SUBGRADE) {
+            // تسلسل التربة الناعمة (15 تسلسل)
+            listOf(
+                ModulusTestPoint(1, 20.7, 13.8),
+                ModulusTestPoint(2, 20.7, 27.6),
+                ModulusTestPoint(3, 20.7, 41.4),
+                ModulusTestPoint(4, 20.7, 55.2),
+                ModulusTestPoint(5, 20.7, 69.0),
+                ModulusTestPoint(6, 13.8, 13.8),
+                ModulusTestPoint(7, 13.8, 27.6),
+                ModulusTestPoint(8, 13.8, 41.4),
+                ModulusTestPoint(9, 13.8, 55.2),
+                ModulusTestPoint(10, 13.8, 69.0),
+                ModulusTestPoint(11, 6.9, 13.8),
+                ModulusTestPoint(12, 6.9, 27.6),
+                ModulusTestPoint(13, 6.9, 41.4),
+                ModulusTestPoint(14, 6.9, 55.2),
+                ModulusTestPoint(15, 6.9, 69.0)
+            )
+        } else {
+            // تسلسل مواد الأساس/تحت الأساس (30 تسلسل، هذا مثال مختصر)
+            listOf(
+                ModulusTestPoint(1, 20.7, 20.7),
+                ModulusTestPoint(2, 34.5, 34.5),
+                ModulusTestPoint(3, 69.0, 69.0),
+                ModulusTestPoint(4, 103.4, 103.4),
+                ModulusTestPoint(5, 137.9, 137.9),
+                ModulusTestPoint(6, 20.7, 41.4),
+                ModulusTestPoint(7, 34.5, 69.0),
+                ModulusTestPoint(8, 69.0, 137.9),
+                ModulusTestPoint(9, 103.4, 206.8),
+                ModulusTestPoint(10, 137.9, 275.8),
+                ModulusTestPoint(11, 20.7, 62.1),
+                ModulusTestPoint(12, 34.5, 103.4),
+                ModulusTestPoint(13, 69.0, 206.8),
+                ModulusTestPoint(14, 103.4, 310.3),
+                ModulusTestPoint(15, 137.9, 413.7)
+                // ... (AASHTO T-307 يكمل حتى 30)
+            )
+        }
+    }
+
+    fun generate(type: ModulusTestType): List<ModulusTestPoint> {
+        val random = Random.Default
+        // معاملات K-Theta واقعية (مثال لتربة CL-ML)
+        val k1 = 150.0 + random.nextDouble(-20.0, 20.0) // (MPa)
+        val k2 = 0.6 + random.nextDouble(-0.05, 0.05)
+
+        // 🟢 التصحيح: استدعاء الدالة المساعدة
+        val sequences = getStandardSequences(type)
+
+        return sequences.map {
+            // حساب الإجهاد الكلي (Theta)
+            val bulkStress_kPa = (3 * it.confiningStress + it.cyclicStress)
+            if (bulkStress_kPa <= 0) return@map it // تجنب Log(0)
+
+            // حساب Mr المستهدف (MPa)
+            val targetMr_MPa = k1 * (bulkStress_kPa.pow(k2))
+
+            // حساب التشوه (deformation) بالمليمتر
+            val sampleHeight_mm = 152.4 // 6 inches
+            val sampleDiameter_mm = 71.1 // 2.8 inches
+            val area_mm2 = (Math.PI / 4.0) * sampleDiameter_mm.pow(2)
+
+            val cyclicStress_Pa = it.cyclicStress * 1000.0
+            val mr_Pa = targetMr_MPa * 1_000_000.0 // 🟢 التصحيح: استخدام .0
+
+            val resilientStrain = cyclicStress_Pa / mr_Pa
+            val deformation_m = resilientStrain * (sampleHeight_mm / 1000.0) // 🟢 التصحيح: استخدام .0
+            val deformation_mm = deformation_m * 1000.0 // 🟢 التصحيح: استخدام .0
+
+            // إضافة تشويش بسيط
+            val noise = deformation_mm * random.nextDouble(-0.03, 0.03)
+            val finalDeformation = deformation_mm + noise
+
+            it.copy(resilientDeformation_mm = String.format(Locale.US, "%.5f", finalDeformation))
+        }
+    }
+}

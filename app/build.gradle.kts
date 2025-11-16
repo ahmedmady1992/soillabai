@@ -52,6 +52,19 @@ android {
 }
 
 dependencies {
+    // --- (تعديل لتصحيح مكتبة Heatmaps فقط) ---
+    // المكتبات الأساسية للخريطة
+    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    implementation("com.google.maps.android:maps-compose:4.3.3")
+
+    // 1. مكتبة التجميع (Clustering)
+    implementation(libs.androidx.maps.compose.utils)
+
+    implementation("com.google.maps.android:maps-utils-ktx:4.0.0")
+
+    // 2. ❌ (تم الحذف) المكتبة القديمة التي تسبب التعارض
+    // --- (نهاية التعديل) ---
+
     val lifecycle_version = "2.6.2"
     val coroutines_version = "1.8.1"
     val mpandroidchart_version = "3.1.0"
@@ -73,7 +86,9 @@ dependencies {
     kapt("androidx.room:room-compiler:$room_version")
     implementation("androidx.room:room-ktx:$room_version")
     implementation("androidx.compose.material:material-icons-extended:1.6.8")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    implementation("org.jsoup:jsoup:1.16.2")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
-
+    implementation("com.google.android.gms:play-services-location:21.3.0")
 }
