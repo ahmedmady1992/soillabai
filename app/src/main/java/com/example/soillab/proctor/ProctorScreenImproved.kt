@@ -1,5 +1,6 @@
 package com.example.soillab.proctor
 
+import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-// (تصحيح) تغيير الاستيراد إلى .filled
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
@@ -20,11 +20,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.soillab.R
 import com.example.soillab.data.*
+// 🟢 (إضافة) استيرادات جديدة
+import com.example.soillab.project.BoreholeContextSelector
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import com.github.mikephil.charting.components.Legend
 import com.github.mikephil.charting.components.LimitLine
@@ -36,18 +40,49 @@ import com.github.mikephil.charting.data.LineDataSet
 import com.github.mikephil.charting.interfaces.datasets.ILineDataSet
 import java.util.*
 
-// --- شاشة بروكتور الرئيسية (تصميم مدمج) ---
+// --- 🟢 (تعديل) الدالة (Signature) ---
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProctorScreenImproved(
     viewModel: ProctorViewModel,
+    projectViewModel: ProjectViewModel, // 🟢 (إضافة)
     reportIdToLoad: String?,
+    // ❌ (حذف) boreholeId: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
+    // 🟢 (إضافة) حالة لعرض نافذة اختيار الجسّة
+    var showBoreholeSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 🟢 (إضافة) الاستماع لطلب الـ ViewModel لفتح النافذة
+    LaunchedEffect(Unit) {
+        viewModel.onRequestBoreholeLink.collect {
+            showBoreholeSelector = true
+        }
+    }
+
+    // 🟢 (إضافة) عرض النافذة المنبثقة عند الحاجة
+    if (showBoreholeSelector) {
+        BoreholeContextSelector(
+            viewModel = projectViewModel,
+            sheetState = sheetState,
+            onDismiss = { showBoreholeSelector = false },
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            },
+            onBoreholeCreated = { borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            }
+        )
+    }
+
     // تحميل التقرير عند فتح الشاشة
     LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
+        viewModel.loadReportForEditing(reportIdToLoad) // 🟢 (تعديل)
     }
 
     // عرض حاسبة الرطوبة المنبثقة إذا كانت مفتوحة
@@ -69,11 +104,22 @@ fun ProctorScreenImproved(
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()) // تمكين التمرير العمودي
         ) {
+            // 🟢 (إضافة) قسم ربط الجسّة الجديد
+            BoreholeLinker(
+                selectedBorehole = uiState.selectedBorehole,
+                onLinkClick = { showBoreholeSelector = true },
+                onUnlinkClick = { viewModel.onBoreholeUnlink() }
+            )
 
             // 1. معلومات العينة والمشروع
-            TestInfoSection(uiState.parameters.testInfo) { newInfo ->
-                viewModel.onParamsChange(uiState.parameters.copy(testInfo = newInfo))
-            }
+            // 🟢 (تعديل) تمرير `isEnabled`
+            TestInfoSection(
+                info = uiState.parameters.testInfo,
+                onInfoChange = { newInfo ->
+                    viewModel.onParamsChange(uiState.parameters.copy(testInfo = newInfo))
+                },
+                isEnabled = uiState.selectedBorehole == null // تعطيل إذا تم الربط
+            )
 
             // 2. إعدادات الاختبار (نوع الاختبار، القالب، Gs)
             ProctorSetupPanel(
@@ -95,7 +141,7 @@ fun ProctorScreenImproved(
             // 4. أزرار الإجراءات (حساب / تحميل مثال)
             ActionButtons(
                 onCompute = viewModel::calculateProctor,
-                onLoadExample = viewModel::loadExampleData
+                onLoadExample = viewModel::loadExampleData // 🟢 (تصحيح)
             )
 
             // 5. رسالة إرشادية عند عدم وجود نتائج
@@ -125,7 +171,7 @@ fun ProctorScreenImproved(
             visible = uiState.isLoading,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center)
+            modifier = Modifier.align(Alignment.Center) // توسيط
         ) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
@@ -192,14 +238,13 @@ fun ProctorSetupPanel(
                 modifier = Modifier.weight(1f)
             )
         }
+
         NeuralInput(
             value = parameters.specificGravity,
             onValueChange = { onParamsChange(parameters.copy(specificGravity = it)) },
-            label = stringResource(R.string.proctor_specific_gravity)
-            // --- (تصحيح) تم حذف الأسطر المسببة للخطأ ---
-            // infoTitleResId = R.string.info_gs_title,
-            // infoContentResId = R.string.info_gs_content
-            // --- (نهاية التصحيح) ---
+            label = stringResource(R.string.proctor_specific_gravity),
+            infoTitleResId = R.string.info_gs_title, // 🟢 (تصحيح)
+            infoContentResId = R.string.info_gs_content // 🟢 (تصحيح)
         )
     }
 }
@@ -230,9 +275,9 @@ fun ProctorDataEntryPanel(
                     label = stringResource(R.string.proctor_moisture_content_percent),
                     modifier = Modifier.weight(1f)
                 )
-                // (تصحيح) استخدام Icons.Filled.Calculate
+                // زر لفتح حاسبة الرطوبة
                 IconButton(onClick = onShowCalculator, modifier = Modifier.padding(top = 16.dp)) {
-                    Icon(Icons.Filled.Calculate, contentDescription = stringResource(R.string.proctor_mc_calculator_title))
+                    Icon(Icons.Default.Calculate, contentDescription = stringResource(R.string.proctor_mc_calculator_title))
                 }
             }
         }
@@ -319,6 +364,26 @@ fun ProctorResultsSection(
             requiredCompactionInput = requiredCompactionInput,
             onRequiredCompactionChange = onRequiredCompactionChange
         )
+
+        // 4. (جديد) لوحة التنبؤات
+        DataPanel(title = stringResource(R.string.prediction_panel_title)) {
+            result.predictedSoakedCBR?.let {
+                ResultDisplayWithInfo(
+                    title = stringResource(R.string.proctor_predicted_cbr),
+                    value = "~ ${String.format(Locale.US, "%.0f", it)}%",
+                    infoTitleResId = R.string.info_prediction_title,
+                    infoContentResId = R.string.info_prediction_content
+                )
+            }
+            result.swellPotential?.let {
+                ResultDisplayWithInfo(
+                    title = stringResource(R.string.proctor_swell_potential),
+                    value = it.name, // (يمكن تحويلها إلى نص من strings.xml)
+                    infoTitleResId = R.string.info_swell_title,
+                    infoContentResId = R.string.info_swell_content
+                )
+            }
+        }
     }
 }
 
@@ -338,7 +403,6 @@ fun FieldCompactionPanel(
             onValueChange = onFieldMoistureChange,
             label = stringResource(R.string.proctor_field_mc_percent)
         )
-
         // عرض الكثافة الجافة الممكن تحقيقها عند هذا المحتوى المائي
         result.achievableDryDensity?.let {
             ResultDisplay(
@@ -356,12 +420,11 @@ fun FieldCompactionPanel(
             onValueChange = onRequiredCompactionChange,
             label = stringResource(R.string.proctor_required_compaction)
         )
-
-        // (تعديل) استخدام MoistureRange (range.minMc و range.maxMc)
-        result.compactionBand?.let { range ->
+        // عرض نطاق المحتوى المائي المقبول لتحقيق هذه النسبة
+        result.compactionBand?.let { (min, max) ->
             ResultDisplay(
                 title = stringResource(R.string.proctor_acceptable_mc_range),
-                value = "${String.format(Locale.US, "%.1f", range.minMc)}% - ${String.format(Locale.US, "%.1f", range.maxMc)}%",
+                value = "${String.format(Locale.US, "%.1f", min)}% - ${String.format(Locale.US, "%.1f", max)}%",
                 valueColor = MaterialTheme.colorScheme.secondary
             )
         }
@@ -383,7 +446,7 @@ fun ProctorChart(
     AndroidView(
         factory = {
             LineChart(context).apply {
-                description.text = "Compaction Curve" // نص جديد مطلوب
+                description.text = "Compaction Curve"
                 description.textColor = onSurfaceVariant.toArgb()
                 setBackgroundColor(Color.Transparent.toArgb())
                 setNoDataText("No data for chart.")
@@ -394,20 +457,25 @@ fun ProctorChart(
                     position = XAxis.XAxisPosition.BOTTOM
                     isGranularityEnabled = true
                 }
+
                 axisLeft.apply {
                     textColor = onSurfaceVariant.toArgb()
-                    // تحديد الحد الأدنى والأقصى بناءً على البيانات
                 }
+
                 axisRight.isEnabled = false
-                legend.textColor = onSurfaceVariant.toArgb()
-                legend.verticalAlignment = Legend.LegendVerticalAlignment.TOP
-                legend.horizontalAlignment = Legend.LegendHorizontalAlignment.CENTER
-                legend.orientation = Legend.LegendOrientation.HORIZONTAL
-                legend.setDrawInside(false)
+
+                legend.apply {
+                    textColor = onSurfaceVariant.toArgb()
+                    verticalAlignment = Legend.LegendVerticalAlignment.TOP
+                    horizontalAlignment = Legend.LegendHorizontalAlignment.CENTER
+                    orientation = Legend.LegendOrientation.HORIZONTAL
+                    setDrawInside(false)
+                }
             }
         },
         update = { chart ->
-            // (تعديل) استخدام .mc و .dd من FloatPair
+            // 1. منحنى الدمك المُلائم
+            // 🟢 (تصحيح) استخدام FloatPair
             val curveEntries = result.fittedCurvePoints.map { Entry(it.mc, it.dd) }
             val curveDataSet = LineDataSet(curveEntries, "Compaction Curve").apply {
                 color = primaryColor.toArgb()
@@ -416,6 +484,7 @@ fun ProctorChart(
                 setDrawValues(false)
             }
 
+            // 2. نقاط البيانات الأصلية
             val pointEntries = result.points.map { Entry(it.moistureContent.toFloat(), it.dryDensity.toFloat()) }
             val pointDataSet = LineDataSet(pointEntries, "Data Points").apply {
                 color = primaryColor.toArgb()
@@ -425,7 +494,8 @@ fun ProctorChart(
                 lineWidth = 0f // نقاط فقط
             }
 
-            // (تعديل) استخدام .mc و .dd من FloatPair
+            // 3. منحنى ZAV (نسبة الفراغات الهوائية الصفرية)
+            // 🟢 (تصحيح) استخدام FloatPair
             val zavEntries = result.zavCurvePoints.map { Entry(it.mc, it.dd) }
             val zavDataSet = LineDataSet(zavEntries, "ZAV Curve (Gs=%.2f)".format(gs)).apply {
                 color = secondaryColor.toArgb()
@@ -462,6 +532,7 @@ fun ProctorChart(
 
             // تحديد حدود المحاور تلقائيًا بناءً على البيانات
             val minY = (result.points.minOfOrNull { it.dryDensity } ?: 1.5).toFloat() * 0.95f
+            // 🟢 (تصحيح) استخدام FloatPair
             val maxY = (result.zavCurvePoints.maxOfOrNull { it.dd } ?: 2.4f) * 1.05f
             chart.axisLeft.axisMinimum = minY
             chart.axisLeft.axisMaximum = maxY
@@ -471,4 +542,3 @@ fun ProctorChart(
         modifier = modifier
     )
 }
-
