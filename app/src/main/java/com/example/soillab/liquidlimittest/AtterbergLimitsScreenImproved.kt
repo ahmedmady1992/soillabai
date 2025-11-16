@@ -6,7 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+// ❌ (حذف) تم حذف استيراد KeyboardOptions
+// import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.* // Import all filled icons
@@ -19,45 +20,76 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-// --- (إضافة) استيراد ImeAction ---
 import androidx.compose.ui.text.input.ImeAction
-// --- (إضافة) استيراد دالة key ---
 import androidx.compose.runtime.key
-// --- نهاية الإضافة ---
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.soillab.R
 import com.example.soillab.data.*
+// 🟢 (إضافة) استيراد المكونات الجديدة
+import com.example.soillab.project.BoreholeContextSelector
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
-// --- (إضافة) استيراد لدوال displayString ---
 import com.example.soillab.data.displayString
-// --- نهاية الإضافة ---
 import com.github.mikephil.charting.charts.LineChart
-import com.github.mikephil.charting.data.Entry // 👈 نحتاج Entry هنا (في الـ UI فقط)
+// ... (imports) ...
 import com.github.mikephil.charting.data.LineData
 import com.github.mikephil.charting.data.LineDataSet
 import com.github.mikephil.charting.components.LimitLine
 import com.github.mikephil.charting.components.XAxis
+import com.github.mikephil.charting.data.Entry
 import com.github.mikephil.charting.interfaces.datasets.ILineDataSet
-import com.github.mikephil.charting.formatter.ValueFormatter // Keep this specific import
+import com.github.mikephil.charting.formatter.ValueFormatter
 import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
 
-// --- Main Screen Composable (تصميم مدمج بدون تبويبات) ---
+// --- 🟢 (تعديل) الدالة (Signature) ---
+@OptIn(ExperimentalMaterial3Api::class) // 🟢 (إضافة) للسماح بـ ModalBottomSheet
 @Composable
 fun AtterbergLimitsScreenImproved(
     viewModel: AtterbergCoreViewModel,
+    projectViewModel: ProjectViewModel, // 🟢 (إضافة)
     reportIdToLoad: String?,
+    // ❌ (حذف) boreholeId: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
+    // 🟢 (إضافة) حالة لعرض نافذة اختيار الجسّة
+    var showBoreholeSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 🟢 (إضافة) الاستماع لطلب الـ ViewModel لفتح النافذة
+    LaunchedEffect(Unit) {
+        viewModel.onRequestBoreholeLink.collect {
+            showBoreholeSelector = true
+        }
+    }
+
+    // 🟢 (إضافة) عرض النافذة المنبثقة عند الحاجة
+    if (showBoreholeSelector) {
+        BoreholeContextSelector(
+            viewModel = projectViewModel,
+            sheetState = sheetState,
+            onDismiss = { showBoreholeSelector = false },
+            onBoreholeSelected = { project, borehole -> // 🟢 (تعديل) استقبال الكائن
+                viewModel.onBoreholeSelected(borehole) // 🟢 إرسال الكائن للـ ViewModel
+                showBoreholeSelector = false
+            },
+            onBoreholeCreated = { borehole -> // 🟢 (تعديل) استقبال الكائن
+                viewModel.onBoreholeSelected(borehole) // 🟢 إرسال الكائن للـ ViewModel
+                showBoreholeSelector = false
+            }
+        )
+    }
+
     // Load report when reportIdToLoad changes (passed from navigation)
     LaunchedEffect(reportIdToLoad) {
+        // ❌ (حذف) لم نعد بحاجة لتمرير boreholeId
         viewModel.loadReportForEditing(reportIdToLoad)
     }
 
@@ -69,8 +101,20 @@ fun AtterbergLimitsScreenImproved(
                 .verticalScroll(rememberScrollState()) // جعل الشاشة قابلة للتمرير
                 .padding(horizontal = 16.dp)
         ) {
+            // 🟢 (إضافة) قسم ربط الجسّة الجديد
+            BoreholeLinker(
+                selectedBorehole = uiState.selectedBorehole,
+                onLinkClick = { showBoreholeSelector = true },
+                onUnlinkClick = { viewModel.onBoreholeUnlink() }
+            )
+
             // 1. معلومات المشروع والعينة
-            TestInfoSection(uiState.testInfo, viewModel::onTestInfoChange)
+            // 🟢 (تعديل) تمرير `isEnabled` بناءً على حالة الربط
+            TestInfoSection(
+                info = uiState.testInfo,
+                onInfoChange = viewModel::onTestInfoChange,
+                isEnabled = uiState.selectedBorehole == null // تعطيل إذا تم الربط
+            )
 
             // 2. أقسام إدخال البيانات (سيولة ولدونة)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -94,27 +138,24 @@ fun AtterbergLimitsScreenImproved(
             // 3. أزرار الإجراءات
             ActionButtons(
                 onCompute = viewModel::computeResults,
-                onLoadExample = { viewModel.loadExampleData(context) } // تمرير context هنا
+                onLoadExample = viewModel::loadExampleData // 🟢 (تصحيح) إزالة context
             )
 
             // 4. عرض لوحة المعلومات (إما رسالة إرشادية أو النتائج)
             AnimatedContent(
-                targetState = uiState.calculationResult, // <-- استخدام الكائن مباشرة
+                targetState = uiState.calculationResult,
                 transitionSpec = { fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300)) },
                 label = "ResultPanelAnimation"
-            ) { result -> // <-- 'result' هو الكائن الذي يتم تمريره
+            ) { result ->
                 if (result == null) {
-                    // عرض رسالة إرشادية فقط إذا لم يكن التحميل جاريًا
                     if (!uiState.isLoading) {
-                        InfoPanel(stringResource(R.string.info_awaiting_data_atterberg)) // رسالة إرشادية
+                        InfoPanel(stringResource(R.string.info_awaiting_data_atterberg))
                     }
                 } else {
-                    // عرض النتائج الكاملة (اللوحة + الرسوم البيانية + التحليل)
-                    // (result) هنا لن يكون null أبداً
                     ResultDashboard(result)
                 }
             }
-            // --- نهاية إصلاح الانهيار ---
+
             Spacer(Modifier.height(32.dp)) // Add some padding at the bottom
         }
 
@@ -154,28 +195,22 @@ fun LiquidLimitInput(
 
     DataPanel(title = stringResource(R.string.liquid_limit_input)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            // 🟢 (تصحيح) استبدال OutlinedTextField بـ NeuralInput
+            NeuralInput(
                 value = sampleInput.blows,
                 onValueChange = onBlowsChange,
-                label = { Text(stringResource(R.string.blows)) },
+                label = stringResource(R.string.blows),
                 modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Next
-                ),
-                singleLine = true
+                keyboardType = KeyboardType.Number
             )
             Row(modifier = Modifier.weight(1.5f), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                // 🟢 (تصحيح) استبدال OutlinedTextField بـ NeuralInput
+                NeuralInput(
                     value = sampleInput.waterContent,
                     onValueChange = onWaterContentChange,
-                    label = { Text(stringResource(R.string.water_content_percent)) },
+                    label = stringResource(R.string.water_content_percent),
                     modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done
-                    ),
-                    singleLine = true
+                    keyboardType = KeyboardType.Decimal
                 )
                 IconButton(onClick = { showMoistureCalculator = true }, modifier = Modifier.padding(top = 0.dp)) {
                     Icon(Icons.Default.Calculate, contentDescription = "Calculate Moisture Content")
@@ -192,6 +227,7 @@ fun LiquidLimitInput(
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
             Text(stringResource(R.string.add_ll_sample))
         }
+
         Spacer(Modifier.height(8.dp))
 
         Column(modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
@@ -201,7 +237,7 @@ fun LiquidLimitInput(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("N=${sample.blows}, w=${sample.waterContent}%", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f)) // <-- (تحديث) استخدام onSurface
+                        Text("N=${sample.blows}, w=${sample.waterContent}%", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                         IconButton(onClick = { onRemoveSample(sample) }) {
                             Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
                         }
@@ -235,16 +271,13 @@ fun PlasticLimitInput(
 
     DataPanel(title = stringResource(R.string.plastic_limit_input)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            // 🟢 (تصحيح) استبدال OutlinedTextField بـ NeuralInput
+            NeuralInput(
                 value = sampleInput.waterContent,
                 onValueChange = onWaterContentChange,
-                label = { Text(stringResource(R.string.water_content_percent)) },
+                label = stringResource(R.string.water_content_percent),
                 modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Decimal,
-                    imeAction = ImeAction.Done
-                ),
-                singleLine = true
+                keyboardType = KeyboardType.Decimal
             )
             IconButton(onClick = { showMoistureCalculator = true }, modifier = Modifier.padding(top = 0.dp)) {
                 Icon(Icons.Default.Calculate, contentDescription = "Calculate Moisture Content")
@@ -260,6 +293,7 @@ fun PlasticLimitInput(
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
             Text(stringResource(R.string.add_pl_sample))
         }
+
         Spacer(Modifier.height(8.dp))
 
         Column(modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
@@ -269,7 +303,7 @@ fun PlasticLimitInput(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("w=${sample.waterContent}%", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f)) // <-- (تحديث) استخدام onSurface
+                        Text("w=${sample.waterContent}%", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                         IconButton(onClick = { onRemoveSample(sample) }) {
                             Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
                         }
@@ -284,30 +318,30 @@ fun PlasticLimitInput(
 @Composable
 fun ResultDashboard(result: CalculationResult) {
     var selectedTabIndex by remember { mutableStateOf(0) }
-
     val tabs = listOf(
         stringResource(R.string.flow_curve_analysis),
         stringResource(R.string.plasticity_chart_analysis)
     )
 
-    Column { // Wrap results in a Column
+    Column {
         DataPanel(title = stringResource(R.string.analysis_results)) {
             ResultDisplay(stringResource(R.string.liquid_limit), result.liquidLimit?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A", isPrimary = true)
             ResultDisplay(stringResource(R.string.plastic_limit), result.plasticLimit?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A", isPrimary = true)
             ResultDisplay(stringResource(R.string.plasticity_index), result.plasticityIndex?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A", isPrimary = true)
             ResultDisplay(stringResource(R.string.soil_classification), result.soilClassification, isPrimary = true)
             Divider(modifier = Modifier.padding(vertical = 8.dp))
-
-            ResultDisplay(stringResource(R.string.calculation_method), result.calculationMethod) // <-- استخدام R.string
+            ResultDisplay(stringResource(R.string.calculation_method), result.calculationMethod)
             result.correlationCoefficient?.let {
-                ResultDisplay(stringResource(R.string.correlation_r2), String.format(Locale.US, "%.3f", it)) // <-- استخدام R.string
+                ResultDisplay(stringResource(R.string.correlation_r2), String.format(Locale.US, "%.3f", it))
             }
         }
+
         Spacer(modifier = Modifier.height(16.dp))
-        DataPanel(title = stringResource(R.string.graphical_analysis)) { // <-- استخدام R.string
+
+        DataPanel(title = stringResource(R.string.graphical_analysis)) {
             TabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = Color.Transparent, // جعل خلفية TabRow شفافة
+                containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.primary
             ) {
                 tabs.forEachIndexed { index, title ->
@@ -318,14 +352,14 @@ fun ResultDashboard(result: CalculationResult) {
                     )
                 }
             }
-
             Spacer(modifier = Modifier.height(16.dp))
             when (selectedTabIndex) {
-                // 🟢 1. تمرير bestFitLine (وهو List<DataPoint>)
+                // 🟢 (تصحيح) تمرير List<DataPoint>
                 0 -> FlowCurveChart(points = result.points, bestFitLine = result.bestFitLine)
                 1 -> PlasticityChart(result.liquidLimit, result.plasticityIndex)
             }
         }
+
         result.advancedAnalysis?.let {
             Spacer(modifier = Modifier.height(16.dp))
             AdvancedInsightsPanel(it)
@@ -343,20 +377,18 @@ fun AdvancedInsightsPanel(analysis: AdvancedClassificationResult) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(bottom = 8.dp)
         )
-
         Row(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.swell_potential_label) + ": ", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // استدعاء دالة الملحق (extension function)
             Text(analysis.behaviorAnalysis.swellPotential.displayString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.compressibility_label) + ": ", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // استدعاء دالة الملحق (extension function)
             Text(analysis.behaviorAnalysis.compressibility.displayString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         Divider(Modifier.padding(vertical = 12.dp))
+
         // --- قسم التوصيات ---
         Text(
             text = stringResource(R.string.recommendations),
@@ -365,7 +397,6 @@ fun AdvancedInsightsPanel(analysis: AdvancedClassificationResult) {
             modifier = Modifier.padding(bottom = 8.dp)
         )
         analysis.constructionRecommendations.forEachIndexed { index, recommendation ->
-            // استخدام key لضمان إعادة تركيب صحيح
             key(recommendation.categoryResId, recommendation.recommendationResId, index) {
                 InsightCard(
                     icon = Icons.Default.Checklist,
@@ -379,14 +410,12 @@ fun AdvancedInsightsPanel(analysis: AdvancedClassificationResult) {
 }
 
 @Composable
-// 🟢 2. التصحيح: تغيير نوع bestFitLine هنا إلى List<DataPoint>
+// 🟢 (تصحيح) تغيير نوع bestFitLine هنا ليتوافق مع البيانات
 fun FlowCurveChart(points: List<DataPoint>, bestFitLine: List<DataPoint>) {
-
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
     val onSurfaceVariantArgb = onSurfaceVariant.toArgb()
     val primaryColorArgb = primaryColor.toArgb()
-
     val context = LocalContext.current
 
     AndroidView(
@@ -430,10 +459,9 @@ fun FlowCurveChart(points: List<DataPoint>, bestFitLine: List<DataPoint>) {
             val dataSets = mutableListOf<ILineDataSet>(pointDataSet)
 
             if (bestFitLine.isNotEmpty()) {
-                // 🟢 3. التصحيح: تحويل DataPoint إلى Entry هنا (داخل الـ UI)
-                val bestFitLineEntries = bestFitLine.map { Entry(it.blows, it.waterContent) }
-
-                val lineDataSet = LineDataSet(bestFitLineEntries, "Flow Curve (Fit)").apply {
+                // 🟢 (تصحيح) تحويل DataPoint إلى Entry هنا
+                val lineEntries = bestFitLine.map { Entry(it.blows, it.waterContent) }
+                val lineDataSet = LineDataSet(lineEntries, "Flow Curve (Fit)").apply {
                     color = primaryColorArgb
                     lineWidth = 2f
                     setDrawCircles(false)
@@ -450,9 +478,9 @@ fun FlowCurveChart(points: List<DataPoint>, bestFitLine: List<DataPoint>) {
                 textColor = onSurfaceVariantArgb
                 labelPosition = LimitLine.LimitLabelPosition.RIGHT_TOP
             }
-
             chart.xAxis.removeAllLimitLines()
             chart.xAxis.addLimitLine(llLine)
+
             chart.data = LineData(dataSets)
             chart.invalidate() // تحديث الرسم البياني
         },
@@ -463,21 +491,12 @@ fun FlowCurveChart(points: List<DataPoint>, bestFitLine: List<DataPoint>) {
     )
 }
 
-// Custom formatter for log axis (if needed, currently using linear for blows on chart)
-class LogAxisValueFormatter : ValueFormatter() {
-    override fun getAxisLabel(value: Float, axis: com.github.mikephil.charting.components.AxisBase?): String {
-        // Format blows count appropriately
-        return "%.0f".format(value) // Show blows as integers
-    }
-}
-
 @Composable
 fun PlasticityChart(ll: Float?, pi: Float?) {
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
     val onSurfaceVariantArgb = onSurfaceVariant.toArgb()
     val primaryColorArgb = primaryColor.toArgb()
-
     val context = LocalContext.current
 
     AndroidView(
@@ -489,7 +508,7 @@ fun PlasticityChart(ll: Float?, pi: Float?) {
                 setNoDataText("No data for plasticity chart.")
                 setNoDataTextColor(onSurfaceVariantArgb)
 
-                xAxis.apply { // Liquid Limit Axis
+                xAxis.apply {   // Liquid Limit Axis
                     textColor = onSurfaceVariantArgb
                     position = XAxis.XAxisPosition.BOTTOM
                     axisMinimum = 0f
@@ -502,18 +521,19 @@ fun PlasticityChart(ll: Float?, pi: Float?) {
                         textColor = onSurfaceVariantArgb
                     })
                 }
-                axisLeft.apply { // Plasticity Index Axis
+
+                axisLeft.apply {   // Plasticity Index Axis
                     textColor = onSurfaceVariantArgb
                     axisMinimum = 0f
                     axisMaximum = 60f // Typical range for PI
                 }
+
                 axisRight.isEnabled = false
                 legend.textColor = onSurfaceVariantArgb
             }
         },
         update = { chart ->
             // --- A-Line Calculation ---
-            // A-Line: PI = 0.73 * (LL - 20)
             val aLineEntries = (20..100).map {
                 val ll_val = it.toFloat()
                 val pi_val = 0.73f * (ll_val - 20)
@@ -527,7 +547,6 @@ fun PlasticityChart(ll: Float?, pi: Float?) {
             }
 
             // --- U-Line Calculation (Optional Upper Bound) ---
-            // U-Line: PI = 0.9 * (LL - 8)
             val uLineEntries = (8..100).map {
                 val ll_val = it.toFloat()
                 val pi_val = 0.9f * (ll_val - 8)
@@ -558,6 +577,7 @@ fun PlasticityChart(ll: Float?, pi: Float?) {
                 }
                 dataSets.add(pointDataSet)
             }
+
             chart.data = LineData(dataSets)
             chart.invalidate() // Refresh chart
         },
@@ -567,4 +587,3 @@ fun PlasticityChart(ll: Float?, pi: Float?) {
             .padding(vertical = 16.dp)
     )
 }
-

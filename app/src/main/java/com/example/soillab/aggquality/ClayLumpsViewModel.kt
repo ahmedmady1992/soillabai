@@ -20,7 +20,8 @@ data class ClayLumpsUiState(
     val data: ClayLumpsData = ClayLumpsData(),
     val result: ClayLumpsResult? = null,
     val isLoading: Boolean = false,
-    val currentReportId: String? = null
+    val currentReportId: String? = null,
+    val selectedBorehole: Borehole? = null // 🟢 (إضافة)
 )
 
 class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel() {
@@ -31,7 +32,25 @@ class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel(
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
 
-    fun onTestInfoChange(newInfo: TestInfo) = _uiState.update { it.copy(testInfo = newInfo) }
+    // 🟢 (إضافة) Event لطلب فتح نافذة اختيار الجسّة
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
+
+    // 🟢 (تعديل) تحديث معلومات العينة
+    fun onTestInfoChange(newInfo: TestInfo) {
+        // لا تسمح بالتعديل اليدوي لحقول الجسّة إذا كانت مرتبطة
+        if (_uiState.value.selectedBorehole != null) {
+            _uiState.update {
+                it.copy(
+                    testInfo = newInfo.copy(
+                        boreholeNo = _uiState.value.selectedBorehole?.name ?: newInfo.boreholeNo
+                    )
+                )
+            }
+        } else {
+            _uiState.update { it.copy(testInfo = newInfo) }
+        }
+    }
 
     fun onDataChange(newData: ClayLumpsData) {
         _uiState.update { it.copy(data = newData) }
@@ -39,7 +58,7 @@ class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel(
 
     fun calculate() {
         viewModelScope.launch {
-            val result = AggregateQualityCalculator.calculateClayLumps(_uiState.value.data)
+            val result = SoilLogic.AggregateQualityCalculator.calculateClayLumps(_uiState.value.data)
             if (result == null) {
                 _userMessage.emit(R.string.error_invalid_numbers)
                 _uiState.update { it.copy(result = null) }
@@ -49,11 +68,16 @@ class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel(
         }
     }
 
+    // 🟢 (تصحيح) إزالة Context
     fun loadExampleData() {
         viewModelScope.launch {
+            // 🟢 (تصحيح) قمنا بالوصول إلى خاصية .data
+            val exampleData = SoilLogic.ClayLumpsExampleDataGenerator.generate().data
             _uiState.update {
                 it.copy(
-                    data = ClayLumpsExampleDataGenerator.generate(),
+                    // 🟢 (تصحيح) استخدام نص عام
+                    testInfo = it.testInfo.copy(sampleDescription = "Example: Clay Lumps Test"),
+                    data = exampleData, // 🟢 (تصحيح)
                     result = null
                 )
             }
@@ -61,12 +85,25 @@ class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel(
         }
     }
 
+    /**
+     * 🟢 (تعديل) دالة الحفظ لم تعد تستقبل boreholeId.
+     */
     fun saveReport() {
         val state = _uiState.value
-        if (state.result == null || state.testInfo.boreholeNo.isBlank()) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
+        // 🟢 (تعديل) التحقق من الربط أو الإدخال اليدوي
+        if (state.result == null || (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null)) {
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_fill_info_and_compute)
+                // 🟢 (جديد) إذا لم يتم إدخال بيانات يدوية ولم يتم الربط، اطلب الربط
+                if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
+                    _onRequestBoreholeLink.emit(Unit)
+                }
+            }
             return
         }
+
+        // 🟢 (جديد) تحديد الـ ID للجسّة
+        val linkedBoreholeId = state.selectedBorehole?.id ?: ""
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
@@ -74,6 +111,7 @@ class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel(
                 val reportId = withContext(Dispatchers.IO) {
                     val report = ClayLumpsReport(
                         id = state.currentReportId ?: UUID.randomUUID().toString(),
+                        boreholeId = linkedBoreholeId, // 🟢 ربط التقرير بالجسّة
                         testInfo = state.testInfo,
                         data = state.data,
                         result = state.result
@@ -81,7 +119,7 @@ class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel(
                     repository.saveClayLumpsReport(report)
                     report.id
                 }
-                _uiState.update { it.copy(currentReportId = reportId) }
+                _uiState.update { it.copy(currentReportId = reportId, isLoading = false) }
                 _userMessage.emit(R.string.success_report_saved)
             } catch (e: Exception) {
                 Log.e("ClayLumpsViewModel", "Error saving report", e)
@@ -92,28 +130,69 @@ class ClayLumpsViewModel(private val repository: IReportRepository) : ViewModel(
         }
     }
 
+    /**
+     * 🟢 (تعديل) تم تغيير الدالة. لم تعد تستقبل boreholeId.
+     */
     fun loadReportForEditing(reportId: String?) {
         if (reportId == null) {
             _uiState.value = ClayLumpsUiState()
             return
         }
-
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            repository.getClayLumpsReportById(reportId)?.let { report ->
+            val report = repository.getClayLumpsReportById(reportId)
+            if (report != null) {
+                // 🟢 (إضافة) جلب الجسّة المرتبطة
+                var linkedBorehole: Borehole? = null
+                if (report.boreholeId.isNotBlank()) {
+                    linkedBorehole = repository.getBoreholeById(report.boreholeId)
+                }
+
                 _uiState.update {
                     it.copy(
                         testInfo = report.testInfo,
                         data = report.data,
                         result = report.result,
                         currentReportId = report.id,
+                        selectedBorehole = linkedBorehole, // 🟢 تحديث الحالة
                         isLoading = false
                     )
                 }
-            } ?: run {
+            } else {
                 _userMessage.emit(R.string.error_loading_report)
                 _uiState.update { it.copy(isLoading = false) }
             }
+        }
+    }
+
+    // 🟢 (إضافة) دوال جديدة لإدارة ربط الجسّة
+    fun requestBoreholeLink() {
+        viewModelScope.launch {
+            _onRequestBoreholeLink.emit(Unit)
+        }
+    }
+
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                testInfo = it.testInfo.copy(
+                    boreholeNo = borehole.name,
+                    sampleNo = ""
+                )
+            )
+        }
+    }
+
+    fun onBoreholeUnlink() {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = null,
+                testInfo = it.testInfo.copy(
+                    boreholeNo = "",
+                    sampleNo = ""
+                )
+            )
         }
     }
 }

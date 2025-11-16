@@ -1,0 +1,31 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "soil_type": "طينية",
+        "color": "#8B4513"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [50.05, 26.40], [50.10, 26.40], [50.10, 26.45], [50.05, 26.45], [50.05, 26.40]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "soil_type": "رملية",
+        "color": "#FFD700"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [50.11, 26.41], [50.15, 26.41], [50.15, 26.44], [50.11, 26.44], [50.11, 26.41]
+        ]]
+      }
+    }
+  ]
+}
