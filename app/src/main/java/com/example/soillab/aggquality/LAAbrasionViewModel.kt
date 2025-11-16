@@ -1,7 +1,6 @@
 package com.example.soillab.aggquality
 
-import android.content.Context
-import android.util.Log // استيراد Log
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
@@ -22,23 +21,38 @@ data class LAAbrasionUiState(
     val laAbrasionData: LAAbrasionData = LAAbrasionData(), // بيانات إدخال الاختبار
     val laAbrasionResult: LAAbrasionResult? = null, // نتيجة الاختبار المحسوبة
     val isLoading: Boolean = false, // حالة التحميل
-    val currentLaReportId: String? = null // معرف التقرير الحالي (إذا تم تحميله)
+    val currentLaReportId: String? = null, // معرف التقرير الحالي (إذا تم تحميله)
+    val selectedBorehole: Borehole? = null // 🟢 (إضافة)
 )
 
 // --- ViewModel لاختبار لوس أنجلوس ---
 class LAAbrasionViewModel(private val repository: IReportRepository) : ViewModel() {
-    // حالة الواجهة الخاصة القابلة للتعديل
+
     private val _uiState = MutableStateFlow(LAAbrasionUiState())
-    // حالة الواجهة العامة للقراءة فقط
     val uiState = _uiState.asStateFlow()
 
-    // --- (تصحيح) استخدام Int? لمعرفات الموارد ---
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
-    // --- نهاية التصحيح ---
 
-    // دالة لتحديث معلومات العينة والمشروع
-    fun onTestInfoChange(newInfo: TestInfo) = _uiState.update { it.copy(testInfo = newInfo) }
+    // 🟢 (إضافة) Event لطلب فتح نافذة اختيار الجسّة
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
+
+    // 🟢 (تعديل) تحديث معلومات العينة
+    fun onTestInfoChange(newInfo: TestInfo) {
+        // لا تسمح بالتعديل اليدوي لحقول الجسّة إذا كانت مرتبطة
+        if (_uiState.value.selectedBorehole != null) {
+            _uiState.update {
+                it.copy(
+                    testInfo = newInfo.copy(
+                        boreholeNo = _uiState.value.selectedBorehole?.name ?: newInfo.boreholeNo
+                    )
+                )
+            }
+        } else {
+            _uiState.update { it.copy(testInfo = newInfo) }
+        }
+    }
 
     // دالة لتحديث بيانات إدخال اختبار لوس أنجلوس
     fun onLaDataChange(newData: LAAbrasionData) = _uiState.update { it.copy(laAbrasionData = newData) }
@@ -46,103 +60,141 @@ class LAAbrasionViewModel(private val repository: IReportRepository) : ViewModel
     // دالة لحساب نتيجة اختبار لوس أنجلوس
     fun calculateLAAbrasion() {
         viewModelScope.launch {
-            // استدعاء دالة الحساب من SoilLogic.kt
             val result = AggregateQualityCalculator.calculateLAAbrasion(_uiState.value.laAbrasionData)
             if (result == null) {
-                // --- (تصحيح) إرسال معرف المورد للخطأ ---
-                _userMessage.emit(R.string.error_invalid_numbers) // معرف نص عام للبيانات غير الصالحة
-                // --- نهاية التصحيح ---
+                _userMessage.emit(R.string.error_invalid_numbers)
             } else {
-                // تحديث حالة الواجهة بالنتيجة المحسوبة
                 _uiState.update { it.copy(laAbrasionResult = result) }
             }
         }
     }
 
     // دالة لتحميل بيانات مثال
-    // --- (تصحيح) إزالة معامل context ---
+    // 🟢 (تصحيح) إزالة Context
     fun loadExampleData() {
-        // --- نهاية التصحيح ---
         viewModelScope.launch {
-            // تحديث بيانات الإدخال ببيانات المثال ومسح النتيجة السابقة
-            _uiState.update { it.copy(laAbrasionData = LAAbrasionExampleDataGenerator.generate(), laAbrasionResult = null) }
-            // --- (تصحيح) إرسال معرف المورد للرسالة ---
+            val exampleData = LAAbrasionExampleDataGenerator.generate()
+            _uiState.update {
+                it.copy(
+                    // 🟢 (تصحيح) استخدام نص عام
+                    testInfo = it.testInfo.copy(sampleDescription = "Example: L.A. Abrasion (Grading ${exampleData.grading})"),
+                    laAbrasionData = exampleData,
+                    laAbrasionResult = null
+                )
+            }
             _userMessage.emit(R.string.example_data_loaded_no_compute)
-            // --- نهاية التصحيح ---
         }
     }
 
-    // دالة لحفظ التقرير
-    // --- (تصحيح) إزالة معامل context ---
+    /**
+     * 🟢 (تعديل) دالة الحفظ لم تعد تستقبل boreholeId.
+     */
     fun saveReport() {
-        // --- نهاية التصحيح ---
         val state = _uiState.value
-        // التحقق من إدخال معلومات العينة وحساب النتيجة قبل الحفظ
-        if (state.laAbrasionResult == null || state.testInfo.boreholeNo.isBlank()) {
-            // --- (تصحيح) إرسال معرف المورد ---
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
-            // --- نهاية التصحيح ---
+        // 🟢 (تعديل) التحقق من الربط أو الإدخال اليدوي
+        if (state.laAbrasionResult == null || (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null)) {
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_fill_info_and_compute)
+                // 🟢 (جديد) إذا لم يتم إدخال بيانات يدوية ولم يتم الربط، اطلب الربط
+                if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
+                    _onRequestBoreholeLink.emit(Unit)
+                }
+            }
             return
         }
 
+        // 🟢 (جديد) تحديد الـ ID للجسّة
+        val linkedBoreholeId = state.selectedBorehole?.id ?: ""
+
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) } // بدء التحميل
+            _uiState.update { it.copy(isLoading = true) }
             try {
-                // حفظ التقرير في thread منفصل (IO)
+                // حفظ التقرير في خيط منفصل (IO)
                 val reportId = withContext(Dispatchers.IO) {
                     val report = LAAbrasionReport(
-                        id = state.currentLaReportId ?: UUID.randomUUID().toString(), // استخدام المعرف الحالي أو إنشاء جديد
+                        id = state.currentLaReportId ?: UUID.randomUUID().toString(),
+                        boreholeId = linkedBoreholeId, // 🟢 ربط التقرير بالجسّة
                         testInfo = state.testInfo,
                         data = state.laAbrasionData,
-                        result = state.laAbrasionResult // تأكدنا أنه ليس null
+                        result = state.laAbrasionResult
                     )
-                    repository.saveLAAbrasionReport(report) // استدعاء دالة الحفظ في Repository
-                    report.id // إرجاع معرف التقرير المحفوظ
+                    repository.saveLAAbrasionReport(report)
+                    report.id
                 }
-                // تحديث حالة الواجهة بمعرف التقرير المحفوظ
-                _uiState.update { it.copy(currentLaReportId = reportId) }
-                // --- (تصحيح) إرسال معرف المورد ---
+                _uiState.update { it.copy(currentLaReportId = reportId, isLoading = false) }
                 _userMessage.emit(R.string.success_report_saved)
-                // --- نهاية التصحيح ---
             } catch (e: Exception) {
-                // --- (تصحيح) إرسال معرف المورد للخطأ العام ---
                 Log.e("LAAbrasionViewModel", "Error saving report", e)
                 _userMessage.emit(R.string.error_saving_report)
-                // --- نهاية التصحيح ---
-            } finally {
-                _uiState.update { it.copy(isLoading = false) } // إيقاف التحميل
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // دالة لتحميل تقرير موجود للتعديل
+    /**
+     * 🟢 (تعديل) تم تغيير الدالة. لم تعد تستقبل boreholeId.
+     */
     fun loadReportForEditing(reportId: String?) {
         if (reportId == null) {
-            // إذا كان المعرف فارغًا، إعادة تعيين الحالة إلى الافتراضية
+            // هذا يعني إنشاء تقرير جديد
             _uiState.value = LAAbrasionUiState()
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) } // بدء التحميل
-            // جلب التقرير من Repository
-            repository.getLAAbrasionReportById(reportId)?.let { report ->
-                // تحديث حالة الواجهة ببيانات التقرير المحمل
+            _uiState.update { it.copy(isLoading = true) }
+            val report = repository.getLAAbrasionReportById(reportId)
+            if (report != null) {
+                // 🟢 (إضافة) جلب الجسّة المرتبطة
+                var linkedBorehole: Borehole? = null
+                if (report.boreholeId.isNotBlank()) {
+                    linkedBorehole = repository.getBoreholeById(report.boreholeId)
+                }
+
                 _uiState.update {
                     it.copy(
                         testInfo = report.testInfo,
                         laAbrasionData = report.data,
                         laAbrasionResult = report.result,
                         currentLaReportId = report.id,
-                        isLoading = false // إيقاف التحميل
+                        selectedBorehole = linkedBorehole, // 🟢 تحديث الحالة
+                        isLoading = false
                     )
                 }
-            } ?: run {
-                // --- (تصحيح) إرسال معرف المورد ---
+            } else {
                 _userMessage.emit(R.string.error_loading_report)
-                // --- نهاية التصحيح ---
                 _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
-}
 
+    // 🟢 (إضافة) دوال جديدة لإدارة ربط الجسّة
+    fun requestBoreholeLink() {
+        viewModelScope.launch {
+            _onRequestBoreholeLink.emit(Unit)
+        }
+    }
+
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                testInfo = it.testInfo.copy(
+                    boreholeNo = borehole.name,
+                    sampleNo = "" // يمكن تركه فارغاً أو إضافة منطق لاحقاً
+                )
+            )
+        }
+    }
+
+    fun onBoreholeUnlink() {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = null,
+                testInfo = it.testInfo.copy(
+                    boreholeNo = "",
+                    sampleNo = ""
+                )
+            )
+        }
+    }
+}

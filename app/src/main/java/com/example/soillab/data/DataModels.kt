@@ -1,17 +1,15 @@
 package com.example.soillab.data
 
-// --- استيرادات Room ---
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Ignore
+import androidx.room.Index
 import androidx.room.PrimaryKey
-// --- نهاية استيرادات Room ---
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.example.soillab.R
-// ❌ تم حذف استيراد Entry لأنه لم يعد مستخدماً في نماذج البيانات
-// import com.github.mikephil.charting.data.Entry
-import kotlinx.serialization.Contextual // 👈 ما زال مطلوباً لـ ClosedRange
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -23,10 +21,55 @@ import kotlinx.serialization.encoding.Encoder
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.serialization.InternalSerializationApi
-import kotlinx.serialization.builtins.ListSerializer
+
+// ---  🟢  (إضافة جديدة) جداول المشاريع والجسّات ---
+/**
+ * يمثل المشروع الرئيسي (مستوى أعلى)
+ */
+@OptIn(InternalSerializationApi::class)
+@Entity(tableName = "projects")
+@Serializable
+data class Project(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    var name: String = "",
+    var client: String = "",
+    var location: String = "",
+    var dateCreated: String = SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date())
+)
+
+/**
+ * يمثل الجسّة أو نقطة الاختبار (Borehole / Test Pit)
+ * مرتبط بمشروع واحد.
+ */
+@OptIn(InternalSerializationApi::class)
+@Entity(
+    tableName = "boreholes",
+    // فهرس لـ projectId لتسريع عمليات البحث
+    indices = [Index(value = ["projectId"])],
+    // مفتاح خارجي لضمان سلامة البيانات (اختياري ولكنه موصى به)
+    foreignKeys = [
+        ForeignKey(
+            entity = Project::class,
+            parentColumns = ["id"],
+            childColumns = ["projectId"],
+            onDelete = ForeignKey.CASCADE // إذا تم حذف المشروع، احذف الجسّات
+        )
+    ]
+)
+@Serializable
+data class Borehole(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val projectId: String, // المفتاح الخارجي للربط بـ Project
+    var name: String = "", // (مثل BH-01)
+    var depth: Double = 0.0,
+    // 🟢 (إضافة جديدة) إحداثيات الموقع
+    var latitude: Double? = 0.0,
+    var longitude: Double? = 0.0,
+    var dateCreated: String = SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date())
+)
+// --- (نهاية الإضافة) ---
 
 // --- مسلسلات (Serializers) لأنواع بيانات مخصصة ---
-
 @OptIn(InternalSerializationApi::class)
 object ClosedFloatRangeSerializer : KSerializer<ClosedRange<Float>> {
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("ClosedFloatRange") {
@@ -36,7 +79,7 @@ object ClosedFloatRangeSerializer : KSerializer<ClosedRange<Float>> {
         encoder.beginStructure(descriptor).apply {
             encodeFloatElement(descriptor, 0, value.start)
             encodeFloatElement(descriptor, 1, value.endInclusive)
-            endStructure(descriptor) // 🟢 تصحيح
+            endStructure(descriptor)
         }
     }
     override fun deserialize(decoder: Decoder): ClosedRange<Float> {
@@ -50,13 +93,11 @@ object ClosedFloatRangeSerializer : KSerializer<ClosedRange<Float>> {
                     else -> error("Unexpected index: $index")
                 }
             }
-            endStructure(descriptor) // 🟢 تصحيح
+            endStructure(descriptor)
         }
         return start..end
     }
 }
-
-// ❌ --- تم حذف EntrySerializer و EntryListSerializer ---
 
 // --- نماذج البيانات العامة (تستخدم في معظم الاختبارات) ---
 @OptIn(InternalSerializationApi::class)
@@ -70,15 +111,13 @@ data class TestInfo(
     var checkedBy: String = ""
 )
 
-// --- (إضافة جديدة) كائن مخصص ليحل محل Pair<Float, Float> ---
 @OptIn(InternalSerializationApi::class)
 @Serializable
 data class FloatPair(
-    var mc: Float = 0f, // (تعديل) Moisture Content
-    var dd: Float = 0f  // (تعديل) Dry Density
+    var mc: Float = 0f, // Moisture Content
+    var dd: Float = 0f  // Dry Density
 )
 
-// --- (إضافة جديدة) كائن مخصص لنطاق الرطوبة ---
 @OptIn(InternalSerializationApi::class)
 @Serializable
 data class MoistureRange(
@@ -86,13 +125,13 @@ data class MoistureRange(
     var maxMc: Float = 0f
 )
 
-
 // --- نماذج بيانات حدود أتربرج ---
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "atterberg_reports")
+@Entity(tableName = "atterberg_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class AtterbergReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
     var llSamples: List<LiquidLimitSample> = emptyList(),
     var plSamples: List<PlasticLimitSample> = emptyList(),
@@ -140,11 +179,8 @@ data class CalculationResult(
     var plasticLimit: Float? = null,
     var plasticityIndex: Float? = null,
     var points: List<DataPoint> = emptyList(),
-
-    // 🟢 1. التصحيح: تغيير النوع من List<Entry> إلى List<DataPoint>
-    // 🟢 2. التصحيح: إزالة @Contextual (لم نعد بحاجة إليه)
+    // 🟢 (التصحيح) استخدام DataPoint بدلاً من Entry
     var bestFitLine: List<DataPoint> = emptyList(),
-
     var isNonPlastic: Boolean = false,
     var soilClassification: String = "N/A",
     var advancedAnalysis: AdvancedClassificationResult? = null,
@@ -178,10 +214,11 @@ enum class TestPurpose(val displayNameResId: Int) {
 }
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "cbr_reports")
+@Entity(tableName = "cbr_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class CBRReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testParameters: CBRTestParameters = CBRTestParameters(),
     var points: List<CBRDataPoint> = emptyList(),
     var correctedPoints: List<CBRDataPoint>? = null,
@@ -238,12 +275,13 @@ data class ExampleCBRData(val points: List<CBRDataPoint>, val descriptionResId: 
 
 // --- نماذج بيانات التحليل المنخلي ---
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "sieve_reports")
+@Entity(tableName = "sieve_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class SieveAnalysisReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var parameters: ClassificationParameters = ClassificationParameters(),
+    @Embedded var testInfo: TestInfo = TestInfo(),
     var sieves: List<Sieve> = emptyList(),
     var result: SieveAnalysisResult? = null
 )
@@ -521,6 +559,7 @@ object SpecificationRepository {
             SpecificationLimit(0.075, 5f, 12f)   // No. 200
         )
     )
+
     private val saudiSubbase = Specification(
         nameResId = R.string.spec_saudi_subbase,
         limits = listOf(
@@ -531,6 +570,7 @@ object SpecificationRepository {
             SpecificationLimit(0.075, 5f, 15f)   // No. 200
         )
     )
+
     private val astmC33Fine = Specification(
         nameResId = R.string.spec_astm_c33_fine,
         limits = listOf(
@@ -543,6 +583,7 @@ object SpecificationRepository {
             SpecificationLimit(0.150, 0f, 10f)    // No. 100
         )
     )
+
     private val astmC33Size57 = Specification(
         nameResId = R.string.spec_astm_c33_57,
         limits = listOf(
@@ -553,6 +594,7 @@ object SpecificationRepository {
             SpecificationLimit(2.36, 0f, 5f)     // No. 8
         )
     )
+
     private val astmC33Size67 = Specification(
         nameResId = R.string.spec_astm_c33_67,
         limits = listOf(
@@ -563,6 +605,7 @@ object SpecificationRepository {
             SpecificationLimit(2.36, 0f, 5f)     // No. 8
         )
     )
+
     private val superpave19 = Specification(
         nameResId = R.string.spec_superpave_19,
         limits = listOf(
@@ -582,10 +625,11 @@ enum class ProctorTestType(val displayNameResId: Int) {
 }
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "proctor_reports")
+@Entity(tableName = "proctor_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class ProctorReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var parameters: ProctorTestParameters = ProctorTestParameters(),
     var result: ProctorResult? = null
 )
@@ -660,10 +704,11 @@ data class GsResult(
 )
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "gs_reports")
+@Entity(tableName = "gs_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class SpecificGravityReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
     var testType: GsTestType = GsTestType.FINE_SOIL,
     var fineSoilData: GsFineSoilData? = null,
@@ -675,6 +720,7 @@ data class ExampleGsFineData(
     val data: GsFineSoilData,
     val descriptionResId: Int
 )
+
 data class ExampleGsCoarseData(
     val data: GsCoarseSoilData,
     val descriptionResId: Int
@@ -711,10 +757,11 @@ data class SandConeResult(
 )
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "sand_cone_reports")
+@Entity(tableName = "sand_cone_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class SandConeReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
     @Embedded var calibrationData: SandConeCalibrationData = SandConeCalibrationData(),
     @Embedded var fieldTestData: SandConeFieldData = SandConeFieldData(),
@@ -727,7 +774,6 @@ data class ExampleSandConeData(
     val fieldTestData: SandConeFieldData,
     val descriptionResId: Int
 )
-
 
 // --- نماذج جودة الركام (Aggregate Quality) ---
 // --- LA Abrasion ---
@@ -748,10 +794,11 @@ data class LAAbrasionResult(
 )
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "la_abrasion_reports")
+@Entity(tableName = "la_abrasion_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class LAAbrasionReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
     @Embedded var data: LAAbrasionData = LAAbrasionData(),
     var result: LAAbrasionResult? = null
@@ -784,10 +831,11 @@ data class ParticleShapeResult(
 )
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "particle_shape_reports")
+@Entity(tableName = "particle_shape_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class ParticleShapeReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
     @Embedded var data: ParticleShapeData = ParticleShapeData(),
     var result: ParticleShapeResult? = null
@@ -795,7 +843,7 @@ data class ParticleShapeReport(
 
 data class ExampleParticleShapeData(val data: ParticleShapeData, val descriptionResId: Int)
 
-// --- (إضافة جديدة) نماذج الكتل الطينية (Clay Lumps) ---
+// --- نماذج الكتل الطينية (Clay Lumps) ---
 @OptIn(InternalSerializationApi::class)
 @Serializable
 data class ClayLumpsData(
@@ -812,10 +860,11 @@ data class ClayLumpsResult(
 )
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "clay_lumps_reports")
+@Entity(tableName = "clay_lumps_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class ClayLumpsReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
     @Embedded var data: ClayLumpsData = ClayLumpsData(),
     var result: ClayLumpsResult? = null
@@ -823,7 +872,7 @@ data class ClayLumpsReport(
 
 data class ClayLumpsExampleData(val data: ClayLumpsData, val descriptionResId: Int)
 
-// --- (إضافة جديدة) نماذج المكافئ الرملي (Sand Equivalent) ---
+// --- نماذج المكافئ الرملي (Sand Equivalent) ---
 @OptIn(InternalSerializationApi::class)
 @Serializable
 data class SandEquivalentReading(
@@ -847,22 +896,21 @@ data class SandEquivalentResult(
 )
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "sand_equivalent_reports")
+@Entity(tableName = "sand_equivalent_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class SandEquivalentReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
-    // 🟢 4. التصحيح: تغيير data إلى @Embedded وغير قابلة للـ null
     @Embedded var data: SandEquivalentData = SandEquivalentData(),
     var result: SandEquivalentResult? = null
 )
 
 data class SandEquivalentExampleData(val data: SandEquivalentData, val descriptionResId: Int)
 
-// --- (إضافة جديدة) نماذج الأصالة (Soundness) ---
+// --- نماذج الأصالة (Soundness) ---
 @Serializable
 enum class SoundnessSolutionType(val displayResId: Int) {
-    // 🟢 5. تصحيح خطأ إملائي (كان sufate)
     SODIUM_SULFATE(R.string.soundness_sodium_sulfate),
     MAGNESIUM_SULFATE(R.string.soundness_magnesium_sulfate)
 }
@@ -902,17 +950,95 @@ data class SoundnessTestResult(
 )
 
 @OptIn(InternalSerializationApi::class)
-@Entity(tableName = "soundness_reports")
+@Entity(tableName = "soundness_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
 @Serializable
 data class SoundnessReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
     @Embedded var testInfo: TestInfo = TestInfo(),
-    // 🟢 4. التصحيح: تغيير data إلى @Embedded وغير قابلة للـ null
     @Embedded var data: SoundnessData = SoundnessData(),
     var result: SoundnessTestResult? = null
 )
 
 data class SoundnessExampleData(val data: SoundnessData, val descriptionResId: Int)
 
+// --- نماذج معامل المرونة (Resilient Modulus) ---
+@Serializable
+enum class ModulusTestType { SUBGRADE, BASE_AGGREGATE }
+
+@OptIn(InternalSerializationApi::class)
+@Serializable
+data class ModulusTestPoint(
+    val sequenceNo: Int, // رقم التسلسل (1-15)
+    val confiningStress: Double, // (kPa) الإجهاد الحاصر
+    val cyclicStress: Double, // (kPa) الإجهاد الدوري
+    var resilientDeformation_mm: String = "" // (mm) التشوه المرن (مدخل من المستخدم)
+)
+
+@OptIn(InternalSerializationApi::class)
+@Serializable
+data class CalculatedMrPoint(
+    val bulkStress_kPa: Double, // الإجهاد الكلي (Theta = 3*σ_c + σ_d)
+    val mr_MPa: Double // معامل المرونة المحسوب (Mr)
+)
+
+@OptIn(InternalSerializationApi::class)
+@Serializable
+data class ResilientModulusResult(
+    val calculatedPoints: List<CalculatedMrPoint>, // النقاط المحسوبة (لرسم Log-Log)
+    val k1: Double, // معامل K1 (من الانحدار)
+    val k2: Double, // معامل K2 (من الانحدار)
+    val rSquared: Double // معامل التحديد R²)
+)
+
+@OptIn(InternalSerializationApi::class)
+@Entity(
+    tableName = "resilient_modulus_reports",
+    indices = [Index(value = ["boreholeId"])] // 🟢 إضافة فهرس
+)
+@Serializable
+data class ResilientModulusReport(
+    @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
+    @Embedded var testInfo: TestInfo = TestInfo(),
+    var sampleHeight: Double = 0.0,
+    var sampleDiameter: Double = 0.0,
+    var testType: ModulusTestType = ModulusTestType.SUBGRADE,
+    var sequences: List<ModulusTestPoint> = emptyList(), // بيانات الإدخال
+    var result: ResilientModulusResult? = null // النتائج
+)
 // --- نهاية الإضافات الجديدة ---
 
+// --- (إضافة جديدة) نماذج تصحيح الحجم الزائد (ASTM D4718) ---
+@Serializable
+data class OversizeCorrectionData(
+    var percentFine: String = "",       // Pf (e.g., "70")
+    var fineDryDensity: String = "",    // γd,f
+    var fineWaterContent: String = "",  // wf %
+    var coarseSpecGravity: String = "2.65", // Gs,c
+    var coarseWaterContent: String = "1.0",   // wc %
+    var unitWeightWater: String = "1.0" // γw (g/cm³)
+    // percentCoarse (Pc) will be calculated as (100 - percentFine)
+)
+
+@Serializable
+data class OversizeCorrectionResult(
+    val percentFine: Double,
+    val percentCoarse: Double,
+    val correctedDryDensity: Double,    // γd,T
+    val correctedWaterContent: Double // wT %
+)
+
+@Entity(
+    tableName = "oversize_correction_reports",
+    indices = [Index(value = ["boreholeId"])]
+)
+@Serializable
+data class OversizeCorrectionReport(
+    @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "",
+    @Embedded var testInfo: TestInfo = TestInfo(),
+    var data: OversizeCorrectionData = OversizeCorrectionData(), // لا نستخدم @Embedded هنا، سنستخدم TypeConverter
+    var result: OversizeCorrectionResult? = null
+)
+// --- (نهاية الإضافة) ---

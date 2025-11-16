@@ -31,7 +31,8 @@ data class SieveUiState(
     val currentReportId: String? = null,
     val selectedSpec: Specification? = null, // المواصفة المحددة للمقارنة
     val customSpecs: List<Specification> = emptyList(), // قائمة المواصفات المخصصة
-    val showingCustomSpecDialog: Boolean = false // حالة عرض نافذة المواصفة المخصصة
+    val showingCustomSpecDialog: Boolean = false, // حالة عرض نافذة المواصفة المخصصة
+    val selectedBorehole: Borehole? = null // 🟢 (إضافة)
 )
 
 // --- ViewModel للتحليل المنخلي ---
@@ -40,10 +41,12 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
     private val _uiState = MutableStateFlow(SieveUiState())
     val uiState = _uiState.asStateFlow()
 
-    // --- (تصحيح) استخدام Int? لمعرفات الموارد ---
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
-    // --- نهاية التصحيح ---
+
+    // 🟢 (إضافة) Event لطلب فتح نافذة اختيار الجسّة
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
 
     init {
         // تحميل المواصفات المخصصة عند بدء التشغيل
@@ -54,29 +57,38 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
         }
     }
 
-    // تهيئة الشاشة بنوع العينة
+    // 🟢 (تعديل) إزالة boreholeId
     fun initializeWithSampleType(sampleType: SampleType) {
         _uiState.update {
             val newSieves = if (sampleType == SampleType.AGGREGATE) Sieve.aggregateSet() else Sieve.standardSet()
-            it.copy(
+            // 🟢 (تعديل) التأكد من الحفاظ على customSpecs
+            val currentCustomSpecs = it.customSpecs
+            SieveUiState( // 🟢 (تعديل) إعادة تعيين كامل للحالة
                 sampleType = sampleType,
                 sieves = newSieves,
-                result = null,
-                parameters = ClassificationParameters(),
-                testInfo = TestInfo()
+                customSpecs = currentCustomSpecs
             )
         }
     }
 
-    // تحميل تقرير موجود للتعديل
+    // 🟢 (تعديل) إزالة boreholeId، وإضافة جلب الجسّة
     fun loadReportForEditing(reportId: String?) {
         if (reportId == null) {
-            _uiState.value = SieveUiState(sieves = Sieve.standardSet(), sampleType = SampleType.SOIL, customSpecs = _uiState.value.customSpecs)
+            // هذا يعني إنشاء تقرير جديد
+            // التأكد من الحفاظ على customSpecs
+            val currentCustomSpecs = _uiState.value.customSpecs
+            _uiState.value = SieveUiState(sieves = Sieve.standardSet(), sampleType = SampleType.SOIL, customSpecs = currentCustomSpecs)
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            repository.getSieveAnalysisReportById(reportId)?.let { report ->
+            val report = repository.getSieveAnalysisReportById(reportId) // 🟢 (جديد) جلب التقرير
+            if (report != null) {
+                var linkedBorehole: Borehole? = null
+                if (report.boreholeId.isNotBlank()) { // 🟢 (جديد) التحقق من الربط
+                    linkedBorehole = repository.getBoreholeById(report.boreholeId)
+                }
+
                 val sampleType = if (report.sieves.any { s -> abs(s.opening - 2.36) < 0.001 }) SampleType.AGGREGATE else SampleType.SOIL
                 _uiState.update {
                     it.copy(
@@ -86,24 +98,37 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
                         result = report.result,
                         sampleType = sampleType,
                         currentReportId = report.id,
+                        selectedBorehole = linkedBorehole, // 🟢 (جديد) تحديث الحالة
                         isLoading = false
                     )
                 }
-            } ?: run {
-                _userMessage.emit(R.string.error_loading_report) // إرسال معرف المورد
+            } else {
+                _userMessage.emit(R.string.error_loading_report)
                 _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // --- (تصحيح) إزالة معامل context ---
+    /**
+     * 🟢 (تعديل) دالة الحفظ لم تعد تستقبل boreholeId.
+     * ستستخدم الـ boreholeId من الحالة (State) إذا كان موجوداً.
+     */
     fun saveReport() {
-        // --- نهاية التصحيح ---
         val currentState = _uiState.value
-        if (currentState.result == null || currentState.testInfo.boreholeNo.isBlank()) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
+        // 🟢 (تعديل) التحقق من الربط أو الإدخال اليدوي
+        if (currentState.result == null || (currentState.testInfo.boreholeNo.isBlank() && currentState.selectedBorehole == null)) {
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_fill_info_and_compute)
+                // 🟢 (جديد) إذا لم يتم إدخال بيانات يدوية ولم يتم الربط، اطلب الربط
+                if (currentState.testInfo.boreholeNo.isBlank() && currentState.selectedBorehole == null) {
+                    _onRequestBoreholeLink.emit(Unit)
+                }
+            }
             return
         }
+
+        // 🟢 (جديد) تحديد الـ ID للجسّة
+        val linkedBoreholeId = currentState.selectedBorehole?.id ?: ""
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
@@ -111,6 +136,7 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
                 val reportId = withContext(Dispatchers.IO) {
                     val report = SieveAnalysisReport(
                         id = currentState.currentReportId ?: UUID.randomUUID().toString(),
+                        boreholeId = linkedBoreholeId, // 🟢 استخدام الـ ID من الحالة
                         testInfo = currentState.testInfo,
                         parameters = currentState.parameters,
                         sieves = currentState.result.sieves, // حفظ المناخل مع النتائج
@@ -119,7 +145,7 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
                     repository.saveSieveAnalysisReport(report)
                     report.id
                 }
-                _uiState.update { it.copy(currentReportId = reportId) }
+                _uiState.update { it.copy(currentReportId = reportId, isLoading = false) }
                 _userMessage.emit(R.string.success_report_saved)
             } catch (e: Exception) {
                 Log.e("SieveVM", "Error saving report", e)
@@ -130,9 +156,51 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
         }
     }
 
-    // تحديث معلومات العينة
+    // 🟢 (إضافة) دوال جديدة لإدارة ربط الجسّة
+    fun requestBoreholeLink() {
+        viewModelScope.launch {
+            _onRequestBoreholeLink.emit(Unit)
+        }
+    }
+
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                testInfo = it.testInfo.copy(
+                    boreholeNo = borehole.name,
+                    sampleNo = "" // يمكن تركه فارغاً أو إضافة منطق لاحقاً
+                )
+            )
+        }
+    }
+
+    fun onBoreholeUnlink() {
+        _uiState.update {
+            it.copy(
+                selectedBorehole = null,
+                testInfo = it.testInfo.copy(
+                    boreholeNo = "",
+                    sampleNo = ""
+                )
+            )
+        }
+    }
+
+    // 🟢 (تعديل) تحديث معلومات العينة
     fun onTestInfoChange(newInfo: TestInfo) {
-        _uiState.update { it.copy(testInfo = newInfo) }
+        // لا تسمح بالتعديل اليدوي لحقول الجسّة إذا كانت مرتبطة
+        if (_uiState.value.selectedBorehole != null) {
+            _uiState.update {
+                it.copy(
+                    testInfo = newInfo.copy(
+                        boreholeNo = _uiState.value.selectedBorehole?.name ?: newInfo.boreholeNo
+                    )
+                )
+            }
+        } else {
+            _uiState.update { it.copy(testInfo = newInfo) }
+        }
     }
 
     // تحديث معلمات التصنيف (LL, PL, Initial Weight)
@@ -190,12 +258,37 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
         }
     }
 
-    // --- (تصحيح) إزالة معامل context ---
+    // 🟢 (تصحيح) إزالة Context
     fun loadExampleData() {
-        // --- نهاية التصحيح ---
         viewModelScope.launch {
-            _userMessage.emit(R.string.example_data_loaded)
-            // TODO: إضافة منطق تحميل بيانات مثال حقيقية
+            val sieves = Sieve.standardSet().map {
+                val retained = when (it.name) {
+                    "3/4\"" -> "0.0"
+                    "1/2\"" -> "120.5"
+                    "3/8\"" -> "230.2"
+                    "No. 4" -> "550.8"
+                    "No. 10" -> "890.3"
+                    "No. 20" -> "1250.6"
+                    "No. 40" -> "1880.1"
+                    "No. 60" -> "2100.4"
+                    "No. 100" -> "2250.7"
+                    "No. 200" -> "2400.9"
+                    "Pan" -> "2500.0"
+                    else -> "0.0"
+                }
+                it.copy(retainedWeight = retained)
+            }
+
+            _uiState.update {
+                it.copy(
+                    testInfo = it.testInfo.copy(sampleDescription = "Example: Well-Graded Sand (SW)"),
+                    parameters = ClassificationParameters(liquidLimit = "0", plasticLimit = "0", initialWeight = "2500.0"),
+                    sieves = sieves,
+                    sampleType = SampleType.SOIL,
+                    result = null
+                )
+            }
+            _userMessage.emit(R.string.example_data_loaded_no_compute)
         }
     }
 
@@ -204,9 +297,8 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
         _uiState.update { it.copy(selectedSpec = spec) }
     }
 
-    // --- (تصحيح) إزالة معامل context ---
+    // 🟢 (تصحيح) إزالة Context
     fun saveCustomSpec(name: String, limits: List<SpecificationLimit>) {
-        // --- نهاية التصحيح ---
         viewModelScope.launch {
             if (name.isBlank()) {
                 _userMessage.emit(R.string.error_spec_name_empty)
@@ -241,4 +333,3 @@ class SieveAnalysisViewModel(private val repository: IReportRepository) : ViewMo
         _uiState.update { it.copy(showingCustomSpecDialog = show) }
     }
 }
-

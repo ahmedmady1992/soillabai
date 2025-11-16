@@ -1,7 +1,7 @@
 package com.example.soillab.data
 
 import androidx.room.TypeConverter
-// ❌ تم حذف استيراد Entry
+// ❌ تم حذف استيراد com.github.mikephil.charting.data.Entry
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.contextual
 import kotlinx.serialization.serializer
+// 🟢 (إضافة) استيراد الكلاس المفقود
+import com.example.soillab.data.SoundnessFraction
 
 /**
  * ملف يحتوي على جميع محولات الأنواع (TypeConverters) التي يحتاجها Room
@@ -32,9 +34,9 @@ class RoomConverters {
         serializersModule = SerializersModule {
             // كيفية التعامل مع ClosedRange<Float> (لنطاقات الخصائص الهندسية)
             contextual(ClosedFloatRangeSerializer)
-            // ❌ تم حذف EntrySerializer لأنه لم يعد مستخدماً في طبقة البيانات
             // كيفية التعامل مع FloatPair (الذي أنشأناه)
             contextual(FloatPair.serializer())
+            // ❌ تم حذف contextual(EntrySerializer) لأنه لم نعد نحفظ Entry
         }
     }
 
@@ -97,7 +99,7 @@ class RoomConverters {
     @TypeConverter
     fun toSoundnessTestResult(value: String): SoundnessTestResult? = json.decodeFromString(SoundnessTestResult.serializer().nullable, value)
 
-    // --- (إضافة جديدة) المحولات المفقودة لـ SoundnessData و SandEquivalentData ---
+    // --- (إضافة) المحولات المفقودة لـ SoundnessData و SandEquivalentData ---
     @TypeConverter
     fun fromSoundnessData(value: SoundnessData?): String = json.encodeToString(SoundnessData.serializer().nullable, value)
     @TypeConverter
@@ -107,6 +109,25 @@ class RoomConverters {
     fun fromSandEquivalentData(value: SandEquivalentData?): String = json.encodeToString(SandEquivalentData.serializer().nullable, value)
     @TypeConverter
     fun toSandEquivalentData(value: String): SandEquivalentData? = json.decodeFromString(SandEquivalentData.serializer().nullable, value)
+    // --- (نهاية الإضافة) ---
+
+    // 🟢 (إضافة) محولات لمعامل المرونة
+    @TypeConverter
+    fun fromResilientModulusResult(value: ResilientModulusResult?): String = json.encodeToString(ResilientModulusResult.serializer().nullable, value)
+    @TypeConverter
+    fun toResilientModulusResult(value: String): ResilientModulusResult? = json.decodeFromString(ResilientModulusResult.serializer().nullable, value)
+    // --- (نهاية الإضافة) ---
+
+    // --- (إضافة جديدة) محولات لـ ASTM D4718 ---
+    @TypeConverter
+    fun fromOversizeCorrectionData(value: OversizeCorrectionData?): String = json.encodeToString(OversizeCorrectionData.serializer().nullable, value)
+    @TypeConverter
+    fun toOversizeCorrectionData(value: String): OversizeCorrectionData? = json.decodeFromString(OversizeCorrectionData.serializer().nullable, value)
+
+    @TypeConverter
+    fun fromOversizeCorrectionResult(value: OversizeCorrectionResult?): String = json.encodeToString(OversizeCorrectionResult.serializer().nullable, value)
+    @TypeConverter
+    fun toOversizeCorrectionResult(value: String): OversizeCorrectionResult? = json.decodeFromString(OversizeCorrectionResult.serializer().nullable, value)
     // --- (نهاية الإضافة) ---
 
 
@@ -147,7 +168,7 @@ class RoomConverters {
     @TypeConverter
     fun toClosedFloatRange(value: String): ClosedRange<Float>? = json.decodeFromString(ClosedFloatRangeSerializer.nullable, value)
 
-    // --- (إضافة جديدة) المحولات المفقودة لـ Gs ---
+    // --- (إضافة) المحولات المفقودة لـ Gs ---
     @TypeConverter
     fun fromGsFineSoilData(value: GsFineSoilData?): String = json.encodeToString(GsFineSoilData.serializer().nullable, value)
     @TypeConverter
@@ -157,6 +178,13 @@ class RoomConverters {
     fun fromGsCoarseSoilData(value: GsCoarseSoilData?): String = json.encodeToString(GsCoarseSoilData.serializer().nullable, value)
     @TypeConverter
     fun toGsCoarseSoilData(value: String): GsCoarseSoilData? = json.decodeFromString(GsCoarseSoilData.serializer().nullable, value)
+    // --- (نهاية الإضافة) ---
+
+    // 🟢 (إضافة) محولات لمعامل المرونة
+    @TypeConverter
+    fun fromCalculatedMrPoint(value: CalculatedMrPoint?): String = json.encodeToString(CalculatedMrPoint.serializer().nullable, value)
+    @TypeConverter
+    fun toCalculatedMrPoint(value: String): CalculatedMrPoint? = json.decodeFromString(CalculatedMrPoint.serializer().nullable, value)
     // --- (نهاية الإضافة) ---
 
 
@@ -172,7 +200,6 @@ class RoomConverters {
     @TypeConverter
     fun toDoubleList(value: String): List<Double> = json.decodeFromString(ListSerializer(Double.serializer()), value)
 
-    // (إضافة)
     @TypeConverter
     fun fromIntList(value: List<Int>): String = json.encodeToString(ListSerializer(Int.serializer()), value)
     @TypeConverter
@@ -184,7 +211,12 @@ class RoomConverters {
     @TypeConverter
     fun toDataPointList(value: String): List<DataPoint> = json.decodeFromString(ListSerializer(DataPoint.serializer()), value)
 
-    // ❌ --- تم حذف fromEntryList و toEntryList ---
+    // ❌ --- (تم الحذف) ---
+    // @TypeConverter
+    // fun fromEntryList(value: List<Entry>): String = ...
+    // @TypeConverter
+    // fun toEntryList(value: String): List<Entry> = ...
+    // ❌ --- (نهاية الحذف) ---
 
     @TypeConverter
     fun fromCBRDataPointList(value: List<CBRDataPoint>): String = json.encodeToString(ListSerializer(CBRDataPoint.serializer()), value)
@@ -214,6 +246,7 @@ class RoomConverters {
     @TypeConverter
     fun fromSoundnessFractionList(value: List<SoundnessFraction>): String = json.encodeToString(ListSerializer(SoundnessFraction.serializer()), value)
     @TypeConverter
+    // 🟢 التصحيح: إزالة SoundnessData من الاستدعاء
     fun toSoundnessFractionList(value: String): List<SoundnessFraction> = json.decodeFromString(ListSerializer(SoundnessFraction.serializer()), value)
 
     @TypeConverter
@@ -231,11 +264,22 @@ class RoomConverters {
     @TypeConverter
     fun toPLSampleList(value: String): List<PlasticLimitSample> = json.decodeFromString(ListSerializer(PlasticLimitSample.serializer()), value)
 
-    // (إضافة)
     @TypeConverter
     fun fromConstructionRecommendationList(value: List<ConstructionRecommendation>): String = json.encodeToString(ListSerializer(ConstructionRecommendation.serializer()), value)
     @TypeConverter
     fun toConstructionRecommendationList(value: String): List<ConstructionRecommendation> = json.decodeFromString(ListSerializer(ConstructionRecommendation.serializer()), value)
+
+    // 🟢 (إضافة) محولات لمعامل المرونة
+    @TypeConverter
+    fun fromModulusTestPointList(value: List<ModulusTestPoint>): String = json.encodeToString(ListSerializer(ModulusTestPoint.serializer()), value)
+    @TypeConverter
+    fun toModulusTestPointList(value: String): List<ModulusTestPoint> = json.decodeFromString(ListSerializer(ModulusTestPoint.serializer()), value)
+
+    @TypeConverter
+    fun fromCalculatedMrPointList(value: List<CalculatedMrPoint>): String = json.encodeToString(ListSerializer(CalculatedMrPoint.serializer()), value)
+    @TypeConverter
+    fun toCalculatedMrPointList(value: String): List<CalculatedMrPoint> = json.decodeFromString(ListSerializer(CalculatedMrPoint.serializer()), value)
+    // --- (نهاية الإضافة) ---
 
 
     // --- محولات التعدادات (Enums) ---
@@ -314,5 +358,11 @@ class RoomConverters {
     fun fromComplianceLevel(value: ComplianceLevel): String = value.name
     @TypeConverter
     fun toComplianceLevel(value: String): ComplianceLevel = ComplianceLevel.valueOf(value)
-}
 
+    // 🟢 (إضافة) محولات لمعامل المرونة
+    @TypeConverter
+    fun fromModulusTestType(value: ModulusTestType): String = value.name
+    @TypeConverter
+    fun toModulusTestType(value: String): ModulusTestType = ModulusTestType.valueOf(value)
+    // --- (نهاية الإضافة) ---
+}
