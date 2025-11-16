@@ -1,4 +1,4 @@
- package com.example.soillab.specificgravity
+package com.example.soillab.specificgravity
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -23,18 +23,53 @@ import com.example.soillab.data.GsCoarseSoilData
 import com.example.soillab.data.GsFineSoilData
 import com.example.soillab.data.GsResult
 import com.example.soillab.data.GsTestType
+// 🟢 (إضافة) استيرادات جديدة
+import com.example.soillab.project.BoreholeContextSelector
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import java.util.*
 
 // --- شاشة الوزن النوعي الرئيسية ---
+// 🟢 (تعديل) الدالة (Signature)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpecificGravityScreen(
     viewModel: SpecificGravityViewModel,
+    projectViewModel: ProjectViewModel, // 🟢 (إضافة)
+    reportIdToLoad: String?, // 🟢 (إضافة)
+    // ❌ (حذف) boreholeId: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+
+    // 🟢 (إضافة) حالة لعرض نافذة اختيار الجسّة
+    var showBoreholeSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 🟢 (إضافة) الاستماع لطلب الـ ViewModel لفتح النافذة
+    LaunchedEffect(Unit) {
+        viewModel.onRequestBoreholeLink.collect {
+            showBoreholeSelector = true
+        }
+    }
+
+    // 🟢 (إضافة) عرض النافذة المنبثقة عند الحاجة
+    if (showBoreholeSelector) {
+        BoreholeContextSelector(
+            viewModel = projectViewModel,
+            sheetState = sheetState,
+            onDismiss = { showBoreholeSelector = false },
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            },
+            onBoreholeCreated = { borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            }
+        )
+    }
 
     // (ملاحظة: تحميل التقرير أو التهيئة تتم الآن عبر LaunchedEffect في MainActivity)
 
@@ -46,11 +81,22 @@ fun SpecificGravityScreen(
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
+            // 🟢 (إضافة) قسم ربط الجسّة الجديد
+            BoreholeLinker(
+                selectedBorehole = uiState.selectedBorehole,
+                onLinkClick = { showBoreholeSelector = true },
+                onUnlinkClick = { viewModel.onBoreholeUnlink() }
+            )
+
             // 1. معلومات العينة والمشروع
-            TestInfoSection(uiState.testInfo, viewModel::onTestInfoChange)
+            // 🟢 (تعديل) تمرير `isEnabled`
+            TestInfoSection(
+                info = uiState.testInfo,
+                onInfoChange = viewModel::onTestInfoChange,
+                isEnabled = uiState.selectedBorehole == null // تعطيل إذا تم الربط
+            )
 
             // 2. شريط اختيار نوع الاختبار (تربة ناعمة / ركام خشن)
-            // هذا التصميم (باستخدام تبويبات لاختيار الطريقة) هو الأنسب لهذه الشاشة
             TabRow(selectedTabIndex = uiState.selectedTestType.ordinal) {
                 GsTestType.values().forEach { testType ->
                     Tab(
@@ -86,7 +132,7 @@ fun SpecificGravityScreen(
             // 4. أزرار الإجراءات
             ActionButtons(
                 onCompute = viewModel::calculate,
-                onLoadExample = viewModel::loadExampleData // (تصحيح) استدعاء بدون context
+                onLoadExample = viewModel::loadExampleData // 🟢 (تصحيح) استدعاء بدون context
             )
 
             // 5. رسالة إرشادية عند عدم وجود نتائج
@@ -195,13 +241,13 @@ fun ResultsPanel(result: GsResult) {
         // عرض النتائج الإضافية إذا كانت متاحة (لاختبار الركام الخشن)
         result.specificGravitySSD?.let {
             ResultDisplay(
-                title = "Specific Gravity (Bulk SSD)", // نص جديد مطلوب
+                title = stringResource(R.string.gs_specific_gravity_ssd), // 🟢 (تصحيح) استخدام نص
                 value = String.format(Locale.US, "%.3f", it)
             )
         }
         result.absorption?.let {
             ResultDisplay(
-                title = "Water Absorption", // نص جديد مطلوب
+                title = stringResource(R.string.gs_water_absorption), // 🟢 (تصحيح) استخدام نص
                 value = "${String.format(Locale.US, "%.2f", it)}%"
             )
         }

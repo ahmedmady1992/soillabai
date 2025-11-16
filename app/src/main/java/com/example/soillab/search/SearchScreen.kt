@@ -20,8 +20,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.soillab.AppScreen
 import com.example.soillab.R
+import com.example.soillab.ui.AppScreen
 
 /**
  * شاشة البحث الرئيسية

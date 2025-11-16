@@ -18,19 +18,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
 import com.example.soillab.data.*
+// 🟢 (إضافة) استيراد الأيقونات الجديدة
+import com.example.soillab.ui.AppScreen
+import com.example.soillab.ui.theme.Green500 // (تأكد من وجود هذا اللون أو استبدله)
 import com.example.soillab.ui.theme.Yellow500
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
+import java.text.DecimalFormat
 import java.util.Locale
-
-// --- (تصحيح) تم نقل جميع تعريفات الحالة والتعدادات إلى ReportsViewModel.kt ---
-// (يفترض وجودها الآن في ملف منفصل)
 
 // --- واجهة مركز التقارير (Composable) ---
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,14 +40,26 @@ fun ReportsHubScreen(
     onLoadFieldDensityReport: (String) -> Unit,
     onLoadLAAbrasionReport: (String) -> Unit,
     onLoadParticleShapeReport: (String) -> Unit,
-    // --- (إضافة) دوال تحميل التقارير الجديدة ---
     onLoadSoundnessReport: (String) -> Unit,
     onLoadClayLumpsReport: (String) -> Unit,
     onLoadSandEquivalentReport: (String) -> Unit,
-    // --- نهاية الإضافة ---
+    onLoadResilientModulusReport: (String) -> Unit,
+    onLoadOversizeCorrectionReport: (String) -> Unit,
+    onLoadDirectShearReport: (String) -> Unit,
+    onLoadUnconfinedReport: (String) -> Unit,
+    onLoadTriaxialReport: (String) -> Unit,
+    onLoadConsolidationReport: (String) -> Unit,
+    // --- 🟢 (إضافة 7 دوال جديدة) ---
+    onLoadHydrometerReport: (String) -> Unit,
+    onLoadPermeabilityReport: (String) -> Unit,
+    onLoadDcpReport: (String) -> Unit,
+    onLoadMaterialStrengthReport: (String) -> Unit,
+    onLoadFwdReport: (String) -> Unit,
+    onLoadAggregateSgReport: (String) -> Unit,
+    onLoadUnitWeightReport: (String) -> Unit,
+    // --- (نهاية الإضافة) ---
     onNavigateBack: () -> Unit,
 ) {
-    // (يفترض وجود تعريفات FilterType, SortOption, SortState, ReportsUiState في ملف ReportsViewModel.kt)
     val uiState by viewModel.uiState.collectAsState()
     Column(
         modifier = Modifier
@@ -78,7 +85,16 @@ fun ReportsHubScreen(
             uiState.atterbergReports.isEmpty() && uiState.cbrReports.isEmpty() && uiState.sieveReports.isEmpty() &&
                     uiState.proctorReports.isEmpty() && uiState.gsReports.isEmpty() && uiState.sandConeReports.isEmpty() &&
                     uiState.laAbrasionReports.isEmpty() && uiState.particleShapeReports.isEmpty() &&
-                    uiState.soundnessTestReports.isEmpty() && uiState.clayLumpsReports.isEmpty() && uiState.sandEquivalentReports.isEmpty() -> {
+                    uiState.soundnessTestReports.isEmpty() && uiState.clayLumpsReports.isEmpty() && uiState.sandEquivalentReports.isEmpty() &&
+                    uiState.resilientModulusReports.isEmpty() && uiState.oversizeCorrectionReports.isEmpty() &&
+                    uiState.directShearReports.isEmpty() && uiState.unconfinedTestReports.isEmpty() &&
+                    uiState.triaxialTestReports.isEmpty() && uiState.consolidationTestReports.isEmpty() &&
+                    // --- 🟢 (إضافة 7 قوائم جديدة للتحقق) ---
+                    uiState.hydrometerReports.isEmpty() && uiState.permeabilityReports.isEmpty() &&
+                    uiState.dcpReports.isEmpty() && uiState.materialStrengthReports.isEmpty() &&
+                    uiState.fwdReports.isEmpty() && uiState.aggregateSgReports.isEmpty() &&
+                    uiState.unitWeightReports.isEmpty()
+                -> {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(16.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(Icons.Filled.FindInPage, stringResource(R.string.no_reports_found), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(80.dp))
@@ -104,6 +120,96 @@ fun ReportsHubScreen(
                             CBRReportCard(report = report, onLoad = { onLoadCBRReport(report.id) }, onDelete = { viewModel.deleteCBRReport(report.id) })
                         }
                     }
+
+                    if (uiState.resilientModulusReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.resilient_modulus_reports)) }
+                        items(items = uiState.resilientModulusReports, key = { "mr_${it.id}" }) { report ->
+                            ResilientModulusReportCard(
+                                report = report,
+                                onLoad = { onLoadResilientModulusReport(report.id) },
+                                onDelete = { viewModel.deleteResilientModulusReport(report.id) }
+                            )
+                        }
+                    }
+
+                    if (uiState.oversizeCorrectionReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.oversize_correction_reports_title)) }
+                        items(items = uiState.oversizeCorrectionReports, key = { "oversize_${it.id}" }) { report ->
+                            OversizeCorrectionReportCard(
+                                report = report,
+                                onLoad = { onLoadOversizeCorrectionReport(report.id) },
+                                onDelete = { viewModel.deleteOversizeCorrectionReport(report.id) }
+                            )
+                        }
+                    }
+
+                    if (uiState.directShearReports.isNotEmpty() || uiState.unconfinedTestReports.isNotEmpty() || uiState.triaxialTestReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.shear_strength_tests)) }
+                    }
+                    items(items = uiState.directShearReports, key = { "ds_${it.id}" }) { report ->
+                        DirectShearReportCard(report = report, onLoad = { onLoadDirectShearReport(report.id) }, onDelete = { viewModel.deleteDirectShearReport(report.id) })
+                    }
+                    items(items = uiState.unconfinedTestReports, key = { "uc_${it.id}" }) { report ->
+                        UnconfinedTestReportCard(report = report, onLoad = { onLoadUnconfinedReport(report.id) }, onDelete = { viewModel.deleteUnconfinedTestReport(report.id) })
+                    }
+                    items(items = uiState.triaxialTestReports, key = { "uu_${it.id}" }) { report ->
+                        TriaxialTestReportCard(report = report, onLoad = { onLoadTriaxialReport(report.id) }, onDelete = { viewModel.deleteTriaxialTestReport(report.id) })
+                    }
+
+                    if (uiState.consolidationTestReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.settlement_tests)) }
+                    }
+                    items(items = uiState.consolidationTestReports, key = { "consol_${it.id}" }) { report ->
+                        ConsolidationTestReportCard(report = report, onLoad = { onLoadConsolidationReport(report.id) }, onDelete = { viewModel.deleteConsolidationTestReport(report.id) })
+                    }
+
+                    // --- 🟢 (إضافة 7 أقسام جديدة) ---
+                    if (uiState.hydrometerReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.hydrometer_analysis)) }
+                        items(items = uiState.hydrometerReports, key = { "hydro_${it.id}" }) { report ->
+                            HydrometerReportCard(report = report, onLoad = { onLoadHydrometerReport(report.id) }, onDelete = { viewModel.deleteHydrometerReport(report.id) })
+                        }
+                    }
+
+                    if (uiState.permeabilityReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.permeability_test)) }
+                        items(items = uiState.permeabilityReports, key = { "perm_${it.id}" }) { report ->
+                            PermeabilityReportCard(report = report, onLoad = { onLoadPermeabilityReport(report.id) }, onDelete = { viewModel.deletePermeabilityReport(report.id) })
+                        }
+                    }
+
+                    if (uiState.dcpReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.dcp_test)) }
+                        items(items = uiState.dcpReports, key = { "dcp_${it.id}" }) { report ->
+                            DcpReportCard(report = report, onLoad = { onLoadDcpReport(report.id) }, onDelete = { viewModel.deleteDcpReport(report.id) })
+                        }
+                    }
+
+                    if (uiState.materialStrengthReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.material_strength_test)) }
+                        items(items = uiState.materialStrengthReports, key = { "strength_${it.id}" }) { report ->
+                            MaterialStrengthReportCard(report = report, onLoad = { onLoadMaterialStrengthReport(report.id) }, onDelete = { viewModel.deleteMaterialStrengthReport(report.id) })
+                        }
+                    }
+
+                    if (uiState.fwdReports.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.fwd_test)) }
+                        items(items = uiState.fwdReports, key = { "fwd_${it.id}" }) { report ->
+                            FwdReportCard(report = report, onLoad = { onLoadFwdReport(report.id) }, onDelete = { viewModel.deleteFwdReport(report.id) })
+                        }
+                    }
+
+                    if (uiState.aggregateSgReports.isNotEmpty() || uiState.unitWeightReports.isNotEmpty()) {
+                        item { SectionHeader("Aggregate Properties") }
+                    }
+                    items(items = uiState.aggregateSgReports, key = { "agg_sg_${it.id}" }) { report ->
+                        AggregateSgReportCard(report = report, onLoad = { onLoadAggregateSgReport(report.id) }, onDelete = { viewModel.deleteAggregateSgReport(report.id) })
+                    }
+                    items(items = uiState.unitWeightReports, key = { "agg_uw_${it.id}" }) { report ->
+                        UnitWeightReportCard(report = report, onLoad = { onLoadUnitWeightReport(report.id) }, onDelete = { viewModel.deleteUnitWeightReport(report.id) })
+                    }
+                    // --- (نهاية الإضافة) ---
+
                     if (uiState.sieveReports.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.sieve_reports)) }
                         items(items = uiState.sieveReports, key = { "sieve_${it.id}" }) { report ->
@@ -146,7 +252,6 @@ fun ReportsHubScreen(
                     items(items = uiState.particleShapeReports, key = { "shape_${it.id}" }) { report ->
                         ParticleShapeReportCard(report = report, onLoad = { onLoadParticleShapeReport(report.id) }, onDelete = { viewModel.deleteParticleShapeReport(report.id) })
                     }
-                    // --- (إضافة) عرض بطاقات التقارير الجديدة ---
                     items(items = uiState.soundnessTestReports, key = { "soundness_${it.id}" }) { report ->
                         SoundnessReportCard(report = report, onLoad = { onLoadSoundnessReport(report.id) }, onDelete = { viewModel.deleteSoundnessReport(report.id) })
                     }
@@ -156,7 +261,6 @@ fun ReportsHubScreen(
                     items(items = uiState.sandEquivalentReports, key = { "sandeq_${it.id}" }) { report ->
                         SandEquivalentReportCard(report = report, onLoad = { onLoadSandEquivalentReport(report.id) }, onDelete = { viewModel.deleteSandEquivalentReport(report.id) })
                     }
-                    // --- نهاية الإضافة ---
                 }
             }
         }
@@ -177,7 +281,6 @@ fun SearchAndFilterControls(
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        // --- (تحديث) استخدام OutlinedTextField للبحث ---
         OutlinedTextField(
             value = searchTerm,
             onValueChange = onSearchTermChange,
@@ -194,7 +297,6 @@ fun SearchAndFilterControls(
                 focusedLabelColor = MaterialTheme.colorScheme.primary,
             )
         )
-        // --- نهاية التحديث ---
 
         Spacer(Modifier.height(12.dp))
 
@@ -203,15 +305,35 @@ fun SearchAndFilterControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                SegmentedButton(selected = filterType == FilterType.ALL, onClick = { onFilterChange(FilterType.ALL) }, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.all)) }
-                SegmentedButton(selected = filterType == FilterType.ATTERBERG, onClick = { onFilterChange(FilterType.ATTERBERG) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                SegmentedButton(selected = filterType == FilterType.CBR, onClick = { onFilterChange(FilterType.CBR) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Compress, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                SegmentedButton(selected = filterType == FilterType.SIEVE, onClick = { onFilterChange(FilterType.SIEVE) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Grain, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                SegmentedButton(selected = filterType == FilterType.PROCTOR, onClick = { onFilterChange(FilterType.PROCTOR) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.LineWeight, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                SegmentedButton(selected = filterType == FilterType.GS, onClick = { onFilterChange(FilterType.GS) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Iso, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                SegmentedButton(selected = filterType == FilterType.FIELD_DENSITY, onClick = { onFilterChange(FilterType.FIELD_DENSITY) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Grass, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                SegmentedButton(selected = filterType == FilterType.AGG_QUALITY, onClick = { onFilterChange(FilterType.AGG_QUALITY) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Diamond, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            HorizontalDivider()
+            ScrollableTabRow(
+                selectedTabIndex = 0,
+                modifier = Modifier.weight(1f),
+                edgePadding = 0.dp
+            ) {
+                SingleChoiceSegmentedButtonRow {
+                    SegmentedButton(selected = filterType == FilterType.ALL, onClick = { onFilterChange(FilterType.ALL) }, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.all)) }
+                    SegmentedButton(selected = filterType == FilterType.ATTERBERG, onClick = { onFilterChange(FilterType.ATTERBERG) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.CBR, onClick = { onFilterChange(FilterType.CBR) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Compress, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.SIEVE, onClick = { onFilterChange(FilterType.SIEVE) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Grain, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.PROCTOR, onClick = { onFilterChange(FilterType.PROCTOR) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.LineWeight, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.GS, onClick = { onFilterChange(FilterType.GS) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Iso, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.FIELD_DENSITY, onClick = { onFilterChange(FilterType.FIELD_DENSITY) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Grass, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.AGG_QUALITY, onClick = { onFilterChange(FilterType.AGG_QUALITY) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Diamond, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.RESILIENT_MODULUS, onClick = { onFilterChange(FilterType.RESILIENT_MODULUS) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Analytics, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.OVERSIZE_CORRECTION, onClick = { onFilterChange(FilterType.OVERSIZE_CORRECTION) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.SHEAR_STRENGTH, onClick = { onFilterChange(FilterType.SHEAR_STRENGTH) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.SETTLEMENT, onClick = { onFilterChange(FilterType.SETTLEMENT) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    // --- 🟢 (إضافة 7 أزرار فلاتر جديدة) ---
+                    SegmentedButton(selected = filterType == FilterType.HYDROMETER, onClick = { onFilterChange(FilterType.HYDROMETER) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Science, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.PERMEABILITY, onClick = { onFilterChange(FilterType.PERMEABILITY) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.FilterAlt, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.DCP, onClick = { onFilterChange(FilterType.DCP) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.TrendingDown, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.MATERIAL_STRENGTH, onClick = { onFilterChange(FilterType.MATERIAL_STRENGTH) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.FWD, onClick = { onFilterChange(FilterType.FWD) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.Waves, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.AGGREGATE_SG, onClick = { onFilterChange(FilterType.AGGREGATE_SG) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.ScatterPlot, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    SegmentedButton(selected = filterType == FilterType.AGGREGATE_UNIT_WEIGHT, onClick = { onFilterChange(FilterType.AGGREGATE_UNIT_WEIGHT) }, shape = MaterialTheme.shapes.small) { Icon(Icons.Default.FitnessCenter, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    // --- (نهاية الإضافة) ---
+                }
             }
 
             Box {
@@ -239,7 +361,6 @@ fun AtterbergReportCard(
     var showDeleteDialog by remember { mutableStateOf(false) }
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -262,10 +383,9 @@ fun AtterbergReportCard(
                 DataChip(label = stringResource(R.string.report_card_pi), value = report.plasticityIndex?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A", color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(16.dp))
-            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO: Implement Export  */ }, accentColor = MaterialTheme.colorScheme.primary)
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = MaterialTheme.colorScheme.primary)
         }
     }
-    // --- نهاية التحديث ---
 }
 
 // --- بطاقة عرض تقرير CBR (Composable) ---
@@ -283,7 +403,6 @@ fun CBRReportCard(report: CBRReport, onLoad: () -> Unit, onDelete: () -> Unit) {
         }
     }
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -305,11 +424,499 @@ fun CBRReportCard(report: CBRReport, onLoad: () -> Unit, onDelete: () -> Unit) {
                 report.result?.insights?.let { DataChip(label = stringResource(R.string.report_card_quality), value = stringResource(it.qualityRatingResId), color = qualityColor) }
             }
             Spacer(Modifier.height(16.dp))
-            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO: Implement Export  */ }, accentColor = MaterialTheme.colorScheme.primary)
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = MaterialTheme.colorScheme.primary)
         }
     }
-    // --- نهاية التحديث ---
 }
+
+// --- (إضافة جديدة) بطاقة عرض تقرير معامل المرونة ---
+@Composable
+fun ResilientModulusReportCard(report: ResilientModulusReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF4DB6AC) // لون سماوي مميز لـ Mr
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Analytics, "Mr Icon", tint = accentColor, modifier = Modifier.size(24.dp)) // أيقونة مناسبة
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+
+            // عرض نتائج K-Theta
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = stringResource(R.string.report_card_mr_k1),
+                    value = report.result?.k1?.let { String.format(Locale.US, "%.0f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = stringResource(R.string.report_card_mr_k2),
+                    value = report.result?.k2?.let { String.format(Locale.US, "%.3f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = stringResource(R.string.report_card_mr_r2),
+                    value = report.result?.rSquared?.let { String.format(Locale.US, "%.3f", it) } ?: "N/A",
+                    color = accentColor
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+// --- (نهاية الإضافة) ---
+
+// 🟢 --- (إضافة جديدة) بطاقة عرض تقرير تصحيح الحجم الزائد ---
+@Composable
+fun OversizeCorrectionReportCard(report: OversizeCorrectionReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF8D6E63) // لون بني/ترابي مميز
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Calculate, "Oversize Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = stringResource(R.string.oversize_corrected_density), // γd,T
+                    value = report.result?.correctedDryDensity?.let { String.format(Locale.US, "%.3f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = stringResource(R.string.oversize_corrected_water_content), // wT %
+                    value = report.result?.correctedWaterContent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "N/A",
+                    color = accentColor
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+// 🟢 --- (نهاية الإضافة) ---
+
+// 🟢 --- (إضافة 4 بطاقات جديدة) ---
+@Composable
+fun DirectShearReportCard(report: DirectShearReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFFEF5350) // لون أحمر مميز
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.ContentCut, "Direct Shear Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = stringResource(R.string.peak_cohesion_c_kpa),
+                    value = report.result?.peakCohesion?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = stringResource(R.string.peak_friction_angle_phi_degrees),
+                    value = report.result?.peakFrictionAngle?.let { "${String.format(Locale.US, "%.1f", it)}°" } ?: "N/A",
+                    color = accentColor
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun UnconfinedTestReportCard(report: UnconfinedTestReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFFEC407A) // لون وردي
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.VerticalAlignCenter, "Unconfined Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = stringResource(R.string.unconfined_compressive_strength_qu_kpa),
+                    value = report.result?.unconfinedCompressiveStrength?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = stringResource(R.string.shear_strength_su_kpa),
+                    value = report.result?.shearStrength?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A",
+                    color = accentColor
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun TriaxialTestReportCard(report: TriaxialTestReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFFAB47BC) // لون بنفسجي
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.DonutLarge, "Triaxial Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = stringResource(R.string.cohesion_c_kpa),
+                    value = report.result?.cohesion?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = stringResource(R.string.friction_angle_phi_degrees),
+                    value = report.result?.frictionAngle?.let { "${String.format(Locale.US, "%.1f", it)}°" } ?: "N/A",
+                    color = accentColor
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun ConsolidationTestReportCard(report: ConsolidationTestReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF26A69A) // لون أخضر مزرق
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ArrowDownward, "Consolidation Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = stringResource(R.string.compression_index_cc),
+                    value = report.result?.compressionIndex?.let { String.format(Locale.US, "%.3f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = stringResource(R.string.preconsolidation_pressure_pc_kpa),
+                    value = report.result?.preconsolidationPressure?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A",
+                    color = accentColor
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+// 🟢 --- (نهاية الإضافة) ---
+
+// --- 🟢 (إضافة 7 بطاقات جديدة) ---
+@Composable
+fun HydrometerReportCard(report: HydrometerReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF29B6F6) // أزرق فاتح
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Science, "Hydrometer Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            DataChip(
+                label = "% Finer (at last reading)",
+                value = report.result?.hydrometerResultPoints?.lastOrNull()?.percentFiner?.let { String.format(Locale.US, "%.1f%%", it) } ?: "N/A",
+                color = accentColor
+            )
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun PermeabilityReportCard(report: PermeabilityReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF26C6DA) // سماوي
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.FilterAlt, "Permeability Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = "Permeability (K)",
+                    value = report.result?.permeability?.let { String.format(Locale.US, "%.2E", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = "Test Type",
+                    value = if(report.testType == PermeabilityTestType.CONSTANT_HEAD) "Constant" else "Falling",
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun DcpReportCard(report: DcpReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFFFFA726) // برتقالي
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.TrendingDown, "DCP Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            DataChip(
+                label = "Avg. Est. CBR",
+                value = report.result?.layers?.map { it.estimatedCbr }?.average()?.let { String.format(Locale.US, "%.1f%%", it) } ?: "N/A",
+                color = accentColor
+            )
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun MaterialStrengthReportCard(report: MaterialStrengthReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF7E57C2) // بنفسجي داكن
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Bolt, "Strength Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            DataChip(
+                label = report.testType.name,
+                value = report.result?.let { String.format(Locale.US, "%.2f", it.calculatedStress) + " ${it.resultUnit}" } ?: "N/A",
+                color = accentColor
+            )
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun FwdReportCard(report: FwdReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF42A5F5) // أزرق
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Waves, "FWD Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            DataChip(
+                label = "Load",
+                value = "${report.data.load} kN",
+                color = accentColor
+            )
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun AggregateSgReportCard(report: AggregateSgReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFFBCAAA4) // بني فاتح
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.ScatterPlot, "Agg SG Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DataChip(
+                    label = "Gs (Dry)",
+                    value = report.result?.bulkDryGs?.let { String.format(Locale.US, "%.3f", it) } ?: "N/A",
+                    color = accentColor
+                )
+                DataChip(
+                    label = "Absorption",
+                    value = report.result?.absorption?.let { String.format(Locale.US, "%.2f%%", it) } ?: "N/A",
+                    color = accentColor
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+
+@Composable
+fun UnitWeightReportCard(report: UnitWeightReport, onLoad: () -> Unit, onDelete: () -> Unit) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
+
+    val accentColor = Color(0xFF78909C) // رمادي مزرق
+
+    ElevatedCard(
+        shape = MaterialTheme.shapes.medium,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.border(1.dp, accentColor.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.FitnessCenter, "Unit Weight Icon", tint = accentColor, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.report_card_date, report.testInfo.testDate), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 32.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = accentColor.copy(alpha = 0.2f))
+            DataChip(
+                label = "Unit Weight",
+                value = report.result?.unitWeight?.let { String.format(Locale.US, "%.1f", it) + " kg/m³" } ?: "N/A",
+                color = accentColor
+            )
+            Spacer(Modifier.height(16.dp))
+            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO */ }, accentColor = accentColor)
+        }
+    }
+}
+// --- (نهاية الإضافة) ---
+
 
 // --- بطاقة عرض تقرير التحليل المنخلي (Composable) ---
 @Composable
@@ -317,7 +924,6 @@ fun SieveReportCard(report: SieveAnalysisReport, onLoad: () -> Unit, onDelete: (
     var showDeleteDialog by remember { mutableStateOf(false) }
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -346,10 +952,9 @@ fun SieveReportCard(report: SieveAnalysisReport, onLoad: () -> Unit, onDelete: (
                 }
             }
             Spacer(Modifier.height(16.dp))
-            ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO  */ }, accentColor = Yellow500)
+            ActionRow(onLoad = onLoad, onDelete = { /* TODO  */ }, onExport = { /* TODO  */ }, accentColor = Yellow500)
         }
     }
-    // --- نهاية التحديث ---
 }
 
 // --- بطاقة عرض تقرير بروكتور (Composable) ---
@@ -358,7 +963,6 @@ fun ProctorReportCard(report: ProctorReport, onLoad: () -> Unit, onDelete: () ->
     var showDeleteDialog by remember { mutableStateOf(false) }
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -389,7 +993,6 @@ fun ProctorReportCard(report: ProctorReport, onLoad: () -> Unit, onDelete: () ->
             ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO  */ }, accentColor = MaterialTheme.colorScheme.primary)
         }
     }
-    // --- نهاية التحديث ---
 }
 
 // --- بطاقة عرض تقرير الوزن النوعي (Composable) ---
@@ -398,7 +1001,6 @@ fun SpecificGravityReportCard(report: SpecificGravityReport, onLoad: () -> Unit,
     var showDeleteDialog by remember { mutableStateOf(false) }
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -432,7 +1034,6 @@ fun SpecificGravityReportCard(report: SpecificGravityReport, onLoad: () -> Unit,
             ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO  */ }, accentColor = MaterialTheme.colorScheme.primary)
         }
     }
-    // --- نهاية التحديث ---
 }
 
 // --- بطاقة عرض تقرير المخروط الرملي (الكثافة الحقلية) (Composable) ---
@@ -442,11 +1043,9 @@ fun SandConeReportCard(report: SandConeReport, onLoad: () -> Unit, onDelete: () 
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
     val compaction = report.result?.compactionPercentage
-    // ⚠️ الخطأ 443: يجب التأكد من أن report.result ليس null قبل الوصول إلى requiredCompaction
-    val isPass = compaction != null && report.result?.requiredCompaction != null && compaction >= report.result!!.requiredCompaction
+    val isPass = compaction != null && report.result?.requiredCompaction != null && compaction >= (report.result?.requiredCompaction ?: 95.0)
     val compactionColor = if (compaction == null) MaterialTheme.colorScheme.onSurfaceVariant else if (isPass) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -477,7 +1076,6 @@ fun SandConeReportCard(report: SandConeReport, onLoad: () -> Unit, onDelete: () 
             ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO  */ }, accentColor = MaterialTheme.colorScheme.primary)
         }
     }
-    // --- نهاية التحديث ---
 }
 
 // --- بطاقة عرض تقرير لوس أنجلوس (Composable) ---
@@ -487,11 +1085,9 @@ fun LAAbrasionReportCard(report: LAAbrasionReport, onLoad: () -> Unit, onDelete:
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
     val specLimit = report.data.specLimit.toDoubleOrNull()
-    // ⚠️ الخطأ 487: استخدام ?.let للوصول الآمن قبل المقارنة
-    val isPass = specLimit != null && report.result?.percentLoss?.let { it <= specLimit } ?: false
+    val isPass = specLimit != null && report.result != null && report.result!!.percentLoss <= specLimit
     val lossColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -522,7 +1118,6 @@ fun LAAbrasionReportCard(report: LAAbrasionReport, onLoad: () -> Unit, onDelete:
             ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO  */ }, accentColor = MaterialTheme.colorScheme.primary)
         }
     }
-    // --- نهاية التحديث ---
 }
 
 // --- بطاقة عرض تقرير شكل الحبيبات (Composable) ---
@@ -532,8 +1127,7 @@ fun ParticleShapeReportCard(report: ParticleShapeReport, onLoad: () -> Unit, onD
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
     val specLimit = report.data.specLimit.toDoubleOrNull()
-    // ⚠️ الخطأ 531: استخدام ?.let للوصول الآمن قبل المقارنة
-    val isPass = specLimit != null && report.result?.percentExceedingRatio?.let { it <= specLimit } ?: false
+    val isPass = specLimit != null && report.result != null && report.result!!.percentExceedingRatio <= specLimit
     val resultColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
 
     val reportCardDateText = stringResource(R.string.report_card_date, report.testInfo.testDate)
@@ -541,7 +1135,6 @@ fun ParticleShapeReportCard(report: ParticleShapeReport, onLoad: () -> Unit, onD
     val labelTypeText = stringResource(R.string.particle_shape_type_label)
     val valueTypeText = stringResource(report.data.particleType.displayResId)
 
-    // --- (تحديث) استخدام ElevatedCard والوان الثيم الداكن ---
     ElevatedCard(
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
@@ -572,7 +1165,6 @@ fun ParticleShapeReportCard(report: ParticleShapeReport, onLoad: () -> Unit, onD
             ActionRow(onLoad = onLoad, onDelete = { showDeleteDialog = true }, onExport = { /* TODO  */ }, accentColor = MaterialTheme.colorScheme.primary)
         }
     }
-    // --- نهاية التحديث ---
 }
 
 // --- (إضافة) بطاقة تقرير الأصالة ---
@@ -581,10 +1173,8 @@ fun SoundnessReportCard(report: SoundnessReport, onLoad: () -> Unit, onDelete: (
     var showDeleteDialog by remember { mutableStateOf(false) }
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
-    // ⚠️ الخطأ 581: التعامل مع report.data?.specLimit
-    val specLimit = report.data?.specLimit?.toDoubleOrNull()
-    // ⚠️ الخطأ 581: استخدام ?.let للوصول الآمن قبل المقارنة
-    val isPass = specLimit != null && report.result?.weightedAverageLoss?.let { it <= specLimit } ?: false
+    val specLimit = report.data.specLimit.toDoubleOrNull()
+    val isPass = specLimit != null && report.result != null && report.result!!.weightedAverageLoss <= specLimit
     val resultColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
 
     ElevatedCard(
@@ -604,14 +1194,12 @@ fun SoundnessReportCard(report: SoundnessReport, onLoad: () -> Unit, onDelete: (
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 DataChip(
                     label = stringResource(R.string.soundness_total_weighted_loss),
-                    // 🟢 التصحيح: استخدام ?.let للوصول الآمن
                     value = report.result?.weightedAverageLoss?.let { "${String.format(Locale.US, "%.1f", it)}%" } ?: "N/A",
                     color = resultColor
                 )
                 DataChip(
                     label = stringResource(R.string.soundness_solution_type),
-                    // ⚠️ الخطأ 608: استخدام ?. (Safe Call)
-                    value = report.data?.solutionType?.let { stringResource(id = it.displayResId) } ?: "N/A",
+                    value = stringResource(id = report.data.solutionType.displayResId),
                     color = MaterialTheme.colorScheme.secondary
                 )
             }
@@ -627,10 +1215,8 @@ fun ClayLumpsReportCard(report: ClayLumpsReport, onLoad: () -> Unit, onDelete: (
     var showDeleteDialog by remember { mutableStateOf(false) }
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
-    // ⚠️ الخطأ 625: التعامل مع report.data?.specLimit
-    val specLimit = report.data?.specLimit?.toDoubleOrNull()
-    // ⚠️ الخطأ 625: استخدام ?.let للوصول الآمن قبل المقارنة
-    val isPass = specLimit != null && report.result?.percentLoss?.let { it <= specLimit } ?: false
+    val specLimit = report.data.specLimit.toDoubleOrNull()
+    val isPass = specLimit != null && report.result != null && report.result!!.percentLoss <= specLimit
     val resultColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
 
     ElevatedCard(
@@ -641,7 +1227,7 @@ fun ClayLumpsReportCard(report: ClayLumpsReport, onLoad: () -> Unit, onDelete: (
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.BubbleChart, "Clay Lumps Icon", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) // A better icon
+                Icon(Icons.Filled.BubbleChart, "Clay Lumps Icon", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
             }
@@ -649,7 +1235,6 @@ fun ClayLumpsReportCard(report: ClayLumpsReport, onLoad: () -> Unit, onDelete: (
             Divider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
             DataChip(
                 label = stringResource(R.string.clay_lumps_percent_loss),
-                // 🟢 التصحيح: استخدام ?.let للوصول الآمن
                 value = report.result?.percentLoss?.let { "${String.format(Locale.US, "%.1f", it)}%" } ?: "N/A",
                 color = resultColor
             )
@@ -665,10 +1250,8 @@ fun SandEquivalentReportCard(report: SandEquivalentReport, onLoad: () -> Unit, o
     var showDeleteDialog by remember { mutableStateOf(false) }
     if (showDeleteDialog) { DeleteDialog(onConfirm = { onDelete(); showDeleteDialog = false }, onDismiss = { showDeleteDialog = false }) }
 
-    // ⚠️ الخطأ 659: التعامل مع report.data?.specLimit
-    val specLimit = report.data?.specLimit?.toDoubleOrNull()
-    // ⚠️ الخطأ 660: استخدام ?.let للوصول الآمن قبل المقارنة
-    val isPass = specLimit != null && report.result?.averageResult?.let { it >= specLimit } ?: false
+    val specLimit = report.data.specLimit.toDoubleOrNull()
+    val isPass = specLimit != null && report.result != null && report.result!!.averageResult >= specLimit
     val resultColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
 
     ElevatedCard(
@@ -679,7 +1262,7 @@ fun SandEquivalentReportCard(report: SandEquivalentReport, onLoad: () -> Unit, o
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Science, "Sand Eq. Icon", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) // A better icon
+                Icon(Icons.Filled.Science, "Sand Eq. Icon", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(report.testInfo.boreholeNo, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
             }
@@ -687,7 +1270,6 @@ fun SandEquivalentReportCard(report: SandEquivalentReport, onLoad: () -> Unit, o
             Divider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
             DataChip(
                 label = stringResource(R.string.sand_eq_average_result),
-                // ⚠️ الخطأ 679: استخدام ?.let للوصول الآمن
                 value = report.result?.averageResult?.let { "${String.format(Locale.US, "%.0f", it)}%" } ?: "N/A",
                 color = resultColor
             )
@@ -719,14 +1301,12 @@ private fun ActionRow(
             Icon(Icons.Default.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f))
         }
         Spacer(modifier = Modifier.width(8.dp))
-        // --- (تحديث) استخدام زر عادي بلون أساسي ---
         Button(
             onClick = onLoad,
             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
         ) {
-            Text(stringResource(R.string.load_data), color = MaterialTheme.colorScheme.onPrimary) // نص داكن على خلفية صفراء
+            Text(stringResource(R.string.load_data), color = MaterialTheme.colorScheme.onPrimary)
         }
-        // --- نهاية التحديث ---
     }
 }
 
@@ -755,11 +1335,9 @@ fun DataChip(label: String, value: String, color: Color = MaterialTheme.colorSch
 fun DeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        // --- (تحديث) استخدام ألوان الثيم الداكن ---
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         title = { Text(stringResource(R.string.confirm_deletion), color = MaterialTheme.colorScheme.onSurface) },
         text = { Text(stringResource(R.string.confirm_deletion_message), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        // --- نهاية التحديث ---
         confirmButton = {
             Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                 Text(stringResource(R.string.purge_record), color = Color.White)
