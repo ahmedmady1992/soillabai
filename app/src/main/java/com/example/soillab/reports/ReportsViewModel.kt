@@ -1,6 +1,5 @@
 package com.example.soillab.reports
 
-// --- (تصحيح) نقل جميع تعريفات الحالة والتعدادات إلى هذا الملف ---
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.data.*
@@ -11,7 +10,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 // --- تعدادات للفرز والتصفية ---
-enum class FilterType { ALL, ATTERBERG, CBR, SIEVE, PROCTOR, GS, FIELD_DENSITY, AGG_QUALITY }
+enum class FilterType { ALL, ATTERBERG, CBR, SIEVE, PROCTOR, GS, FIELD_DENSITY, AGG_QUALITY, RESILIENT_MODULUS }
 enum class SortOption { DATE, BOREHOLE }
 enum class SortDirection { DESC, ASC }
 
@@ -32,6 +31,8 @@ data class ReportsUiState(
     val soundnessTestReports: List<SoundnessReport> = emptyList(),
     val clayLumpsReports: List<ClayLumpsReport> = emptyList(),
     val sandEquivalentReports: List<SandEquivalentReport> = emptyList(),
+    // --- معامل المرونة ---
+    val resilientModulusReports: List<ResilientModulusReport> = emptyList(),
 
     val isLoading: Boolean = true,
     val searchTerm: String = "",
@@ -60,14 +61,15 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 repository.sandConeReports,
                 repository.laAbrasionReports,
                 repository.particleShapeReports,
-                repository.soundnessReports, // <-- (تصحيح) تم تحديث الاسم
+                repository.soundnessReports,
                 repository.clayLumpsReports,
                 repository.sandEquivalentReports,
+                repository.resilientModulusReports, // 🟢 (إضافة)
                 _searchTerm,
                 _filterType,
                 _sortState
             ) { values ->
-                // استخراج القوائم
+                // 🟢 (تصحيح) إضافة تحويل نوع (Cast) صريح لحل خطأ List<Any>
                 @Suppress("UNCHECKED_CAST") val atterbergList = values[0] as List<AtterbergReport>
                 @Suppress("UNCHECKED_CAST") val cbrList = values[1] as List<CBRReport>
                 @Suppress("UNCHECKED_CAST") val sieveList = values[2] as List<SieveAnalysisReport>
@@ -79,11 +81,12 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 @Suppress("UNCHECKED_CAST") val soundnessList = values[8] as List<SoundnessReport>
                 @Suppress("UNCHECKED_CAST") val clayLumpsList = values[9] as List<ClayLumpsReport>
                 @Suppress("UNCHECKED_CAST") val sandEquivalentList = values[10] as List<SandEquivalentReport>
+                @Suppress("UNCHECKED_CAST") val resilientModulusList = values[11] as List<ResilientModulusReport>
 
                 // استخراج قيم البحث/التصفية/الفرز
-                val term = values[11] as String
-                val filter = values[12] as FilterType
-                val sort = values[13] as SortState
+                val term = values[12] as String
+                val filter = values[13] as FilterType
+                val sort = values[14] as SortState
                 val atterbergSummaries = atterbergList.map { it.summary }
 
                 // التصفية
@@ -99,6 +102,8 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 val filteredSoundness = if (filter == FilterType.ALL || filter == FilterType.AGG_QUALITY) soundnessList else emptyList()
                 val filteredClayLumps = if (filter == FilterType.ALL || filter == FilterType.AGG_QUALITY) clayLumpsList else emptyList()
                 val filteredSandEquivalent = if (filter == FilterType.ALL || filter == FilterType.AGG_QUALITY) sandEquivalentList else emptyList()
+                val filteredResilientModulus = if (filter == FilterType.ALL || filter == FilterType.RESILIENT_MODULUS) resilientModulusList else emptyList()
+
 
                 // البحث
                 val searchedAtterberg = filteredAtterberg.filter { it.boreholeNo.contains(term, true) || it.sampleNo.contains(term, true) }
@@ -107,11 +112,15 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                 val searchedProctor = filteredProctor.filter { it.parameters.testInfo.boreholeNo.contains(term, true) }
                 val searchedGs = filteredGs.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedSandCone = filteredSandCone.filter { it.testInfo.boreholeNo.contains(term, true) }
+
                 val searchedLaAbrasion = filteredLaAbrasion.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedParticleShape = filteredParticleShape.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedSoundness = filteredSoundness.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedClayLumps = filteredClayLumps.filter { it.testInfo.boreholeNo.contains(term, true) }
                 val searchedSandEquivalent = filteredSandEquivalent.filter { it.testInfo.boreholeNo.contains(term, true) }
+
+                val searchedResilientModulus = filteredResilientModulus.filter { it.testInfo.boreholeNo.contains(term, true) }
+
 
                 // الفرز
                 ReportsUiState(
@@ -126,6 +135,7 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
                     soundnessTestReports = sortSoundness(searchedSoundness, sort),
                     clayLumpsReports = sortClayLumps(searchedClayLumps, sort),
                     sandEquivalentReports = sortSandEquivalent(searchedSandEquivalent, sort),
+                    resilientModulusReports = sortResilientModulus(searchedResilientModulus, sort),
                     isLoading = false,
                     searchTerm = term,
                     filterType = filter,
@@ -192,7 +202,6 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
         }
     }
 
-    // --- دوال الفرز الجديدة ---
     private fun sortSoundness(list: List<SoundnessReport>, sort: SortState): List<SoundnessReport> {
         return when (sort.option) {
             SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
@@ -213,7 +222,13 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
             SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
         }
     }
-    // --- نهاية دوال الفرز ---
+
+    private fun sortResilientModulus(list: List<ResilientModulusReport>, sort: SortState): List<ResilientModulusReport> {
+        return when (sort.option) {
+            SortOption.DATE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.testDate } else list.sortedBy { it.testInfo.testDate }
+            SortOption.BOREHOLE -> if (sort.direction == SortDirection.DESC) list.sortedByDescending { it.testInfo.boreholeNo } else list.sortedBy { it.testInfo.boreholeNo }
+        }
+    }
 
     // دوال التحديث والحذف
     fun onSearchTermChange(term: String) { _searchTerm.value = term }
@@ -228,10 +243,8 @@ class ReportsViewModel(private val repository: IReportRepository) : ViewModel() 
     fun deleteSandConeReport(reportId: String) { viewModelScope.launch { repository.deleteSandConeReport(reportId) } }
     fun deleteLAAbrasionReport(reportId: String) { viewModelScope.launch { repository.deleteLAAbrasionReport(reportId) } }
     fun deleteParticleShapeReport(reportId: String) { viewModelScope.launch { repository.deleteParticleShapeReport(reportId) } }
-
-    // --- دوال الحذف الجديدة ---
-    fun deleteSoundnessReport(reportId: String) { viewModelScope.launch { repository.deleteSoundnessReport(reportId) } } // <-- (تصحيح) تم تحديث الاسم
+    fun deleteSoundnessReport(reportId: String) { viewModelScope.launch { repository.deleteSoundnessReport(reportId) } }
     fun deleteClayLumpsReport(reportId: String) { viewModelScope.launch { repository.deleteClayLumpsReport(reportId) } }
     fun deleteSandEquivalentReport(reportId: String) { viewModelScope.launch { repository.deleteSandEquivalentReport(reportId) } }
+    fun deleteResilientModulusReport(reportId: String) { viewModelScope.launch { repository.deleteResilientModulusReport(reportId) } } // 🟢 (إضافة)
 }
-

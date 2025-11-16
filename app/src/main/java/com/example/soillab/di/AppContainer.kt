@@ -2,6 +2,9 @@ package com.example.soillab.di
 
 import android.app.Application
 import android.content.Context
+// 🟢 (جديد) استيراد DataStore
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.soillab.aggquality.ClayLumpsViewModel
@@ -13,46 +16,60 @@ import com.example.soillab.cbr.CBRViewModel
 import com.example.soillab.data.IReportRepository
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.SoilLabDatabase
+// 🟢 (إضافة) استيراد المستودع
 import com.example.soillab.data.TestReportRepository
+// 🟢 (جديد) استيراد dataStore
+import com.example.soillab.data.reportsDataStore
 import com.example.soillab.fielddensity.SandConeViewModel
 import com.example.soillab.liquidlimittest.AtterbergCoreViewModel
 import com.example.soillab.proctor.ProctorViewModel
+// 🟢 (إضافة) استيراد ViewModels المشاريع
+import com.example.soillab.project.BoreholeViewModel
+import com.example.soillab.project.ProjectDetailsViewModel // 🟢 (جديد)
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.reports.ReportsViewModel
+import com.example.soillab.resilientmodulus.ResilientViewModel
 import com.example.soillab.search.SearchViewModel
 import com.example.soillab.sieveanalysis.SieveAnalysisViewModel
 import com.example.soillab.specificgravity.SpecificGravityViewModel
 import com.example.soillab.util.LanguageViewModel
+// 🟢 (إضافة) استيراد ThemeViewModel
+import com.example.soillab.util.ThemeViewModel
 
 // حاوية لتوفير الاعتماديات (مثل Repository) في التطبيق
 class AppContainer(context: Context) {
     // 1. الاحتفاظ بـ Application context
     private val application = context.applicationContext as Application
 
-    // --- (تعديل) إنشاء قاعدة البيانات و DAO ---
+    // 🟢 (جديد) جلب DataStore
+    private val dataStore = application.reportsDataStore
+
+    // --- إنشاء قاعدة البيانات و DAO ---
     // 1. إنشاء نسخة وحيدة من قاعدة بيانات Room
-    // 🟢 التصحيح: استخدام getDatabase بدلاً من getInstance
     private val database = SoilLabDatabase.getDatabase(context)
     // 2. الحصول على واجهة الوصول للبيانات (DAO) من قاعدة البيانات
     private val reportDao = database.reportDao()
-    // --- (نهاية التعديل) ---
+    // --- (نهاية) ---
 
-    // --- (تعديل) تمرير DAO إلى المستودع بدلاً من Context ---
+    // --- تمرير DAO إلى المستودع بدلاً من Context ---
     // 3. إنشاء نسخة واحدة من مستودع التقارير وتمرير DAO إليه
     val reportRepository: IReportRepository = TestReportRepository(reportDao)
-    // --- (نهاية التعديل) ---
+    // --- (نهاية) ---
 
 
     // 4. إنشاء المصنع هنا وتمرير الاعتماديات المطلوبة (Application و Repository)
-    val viewModelFactory: AppViewModelFactory = AppViewModelFactory(application, reportRepository)
+    // 🟢 (تعديل) تمرير dataStore
+    val viewModelFactory: AppViewModelFactory = AppViewModelFactory(application, reportRepository, dataStore)
 }
 
 /**
  * مصنع (Factory) مخصص لإنشاء كائنات ViewModel.
- * تم تحديثه ليقبل Application و Repository
+ * 🟢 (تعديل) قبول DataStore
  */
 class AppViewModelFactory(
     private val application: Application,
-    private val repository: IReportRepository
+    private val repository: IReportRepository,
+    private val dataStore: DataStore<Preferences> // 🟢 (جديد)
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST") // لكبت التحذير عند تحويل النوع العام T
@@ -87,11 +104,9 @@ class AppViewModelFactory(
             modelClass.isAssignableFrom(ParticleShapeViewModel::class.java) -> {
                 ParticleShapeViewModel(repository) as T
             }
-            // --- إضافة ViewModel الخاص بالبحث ---
             modelClass.isAssignableFrom(SearchViewModel::class.java) -> {
                 SearchViewModel(repository) as T
             }
-            // --- (إضافة) ViewModels جودة الركام الجديدة ---
             modelClass.isAssignableFrom(SoundnessViewModel::class.java) -> {
                 SoundnessViewModel(repository) as T
             }
@@ -101,15 +116,31 @@ class AppViewModelFactory(
             modelClass.isAssignableFrom(SandEquivalentViewModel::class.java) -> {
                 SandEquivalentViewModel(repository) as T
             }
-            // --- (نهاية الإضافة) ---
-            // --- نهاية ViewModels التي تحتاج Repository ---
+            modelClass.isAssignableFrom(ResilientViewModel::class.java) -> {
+                ResilientViewModel(repository) as T
+            }
+            // 🟢 (تعديل) ViewModels المشاريع
+            modelClass.isAssignableFrom(ProjectViewModel::class.java) -> {
+                // 🟢 (تعديل) تمرير dataStore
+                ProjectViewModel(repository, dataStore) as T
+            }
+            // 🟢 (جديد) إضافة VM تفاصيل المشروع
+            modelClass.isAssignableFrom(ProjectDetailsViewModel::class.java) -> {
+                ProjectDetailsViewModel(repository) as T
+            }
+            modelClass.isAssignableFrom(BoreholeViewModel::class.java) -> {
+                BoreholeViewModel(repository) as T
+            }
+            // --- نهاية الإضافة ---
 
             // --- ViewModels التي تحتاج Application (مثل AndroidViewModel) ---
-            // (DataStore الخاص باللغة ما زال يعمل بشكل صحيح لأنه يستخدم "application")
             modelClass.isAssignableFrom(LanguageViewModel::class.java) -> {
                 LanguageViewModel(application) as T
             }
-            // (يمكن إضافة ThemeViewModel هنا أيضًا إذا لزم الأمر بنفس الطريقة)
+            // 🟢 (إضافة) إضافة ThemeViewModel
+            modelClass.isAssignableFrom(ThemeViewModel::class.java) -> {
+                ThemeViewModel(application) as T
+            }
             // --- نهاية معالجة ViewModels ---
 
             // إذا لم يتم التعرف على الفئة المطلوبة، إطلاق استثناء

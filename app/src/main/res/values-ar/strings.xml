@@ -25,6 +25,110 @@
     <string name="english">English</string>
     <string name="arabic">العربية</string>
     <string name="export">تصدير</string>
+    <string name="info_awaiting_data_general">الرجاء إدخال البيانات والضغط على \"حساب\" لعرض النتائج.</string>
+
+    <!-- Projects & Boreholes -->
+    <string name="dashboard_title">لوحة التحكم</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="projects_title">المشاريع</string>
+    <string name="reports_hub_title_short">التقارير</string>
+    <string name="add_borehole">إضافة جسّة</string>
+    <string name="no_boreholes_found">لم يتم العثور على جسّات. اضغط \'+\' لإضافة جسّة جديدة.</string>
+    <string name="client_label">العميل</string>
+    <string name="location_label">الموقع</string>
+    <string name="depth_label">العمق</string>
+    <string name="delete_borehole">حذف الجسّة</string>
+    <string name="add_new_borehole">إضافة جسّة جديدة</string>
+    <string name="borehole_name_label">اسم الجسّة (مثال: BH-01)</string>
+    <string name="borehole_depth_m_label">العمق (م)</string>
+    <string name="add_project">إضافة مشروع</string>
+    <string name="no_projects_found">لم يتم العثور على مشاريع. اضغط \'+\' لإضافة مشروع جديد.</string>
+    <string name="active_projects">المشاريع النشطة</string>
+    <string name="total_boreholes">إجمالي الجسّات</string>
+    <string name="delete_project">حذف المشروع</string>
+    <string name="completed">مكتمل</string>
+    <string name="add_new_project">إضافة مشروع جديد</string>
+    <string name="load_kml">تحميل KML</string>
+    <string name="unload_kml">إلغاء KML</string>
+    <string name="kml_file_pinned">ملف KML مثبت حالياً</string>
+    <string name="kml_pin_it_prompt">قم بالتثبيت</string>
+    <string name="project_name">اسم المشروع</string>
+    <string name="client_name">اسم العميل</string>
+    <string name="location">الموقع</string>
+    <string name="filter_active_title">الفلتر مُفعّل</string>
+    <string name="clear_filter">إلغاء الفلتر</string>
+    <string name="drawing_mode_draw">رسم</string>
+    <string name="drawing_mode_measure">قياس</string>
+    <string name="zoom_in">تكبير</string>
+    <string name="zoom_out">تصغير</string>
+
+    <string name="services_title">الخدمات والاختبارات</string>
+    <string name="feature_under_development">هذه الميزة قيد التطوير.</string>
+
+    <!-- Map & GPS -->
+    <string name="borehole_location">موقع الجسّات</string>
+    <string name="tap_for_details">اضغط للتفاصيل</string>
+    <string name="place_area">تثبيت المنطقة</string>
+    <string name="place_measurement">تثبيت المسافة</string>
+    <string name="clear_drawing">مسح</string>
+    <string name="edit_area_title">تعديل المنطقة</string>
+    <string name="area_name_label">اسم المنطقة</string>
+    <string name="save_changes">حفظ التغييرات</string>
+    <string name="delete_area">حذف</string>
+    <string name="name_area_title">تسمية المنطقة</string>
+    <string name="drawing_mode_rectangle">مستطيل</string>
+
+    <string name="save_and_apply">حفظ وتطبيق</string>
+
+    <string name="global_map_title">الخريطة الشاملة للمواقع</string>
+    <string name="map_total_distance">المسافة الإجمالية: %.1f م</string>
+    <string name="map_draw_instruction">انقر على الخريطة لإضافة نقاط المضلع. اضغط "تطبيق الفلترة" عند الانتهاء.</string>
+    <string name="map_measure_instruction">انقر على الخريطة لإضافة نقاط. ستظهر المسافة الإجمالية.</string>
+
+    <!-- Context Selector & GPS -->
+    <string name="projects_list_title">إدارة المشاريع</string>
+    <string name="dashboard_quick_services_title">خدمات سريعة</string>
+    <string name="dashboard_at_a_glance">نظرة سريعة</string>
+    <string name="dashboard_manage_projects">إدارة المشاريع</string>
+    <string name="dashboard_info">اختر اختباراً للبدء. سيُطلب منك ربطه بجسّة.</string>
+    <string name="dashboard_recent_activity">النشاط الأخير</string>
+    <string name="dashboard_no_recent_activity">لا يوجد نشاط حديث. ابدأ اختباراً جديداً أو أنشئ مشروعاً.</string>
+    <string name="context_select_existing">اختيار جسّة حالية</string>
+    <string name="context_create_new">إنشاء جسّة جديدة</string>
+    <string name="no_projects_found_context">لا توجد مشاريع. الرجاء إنشاء مشروع جديد أولاً من تبويب "إنشاء جديد".</string>
+    <string name="no_boreholes_in_project">لا توجد جسّات في هذا المشروع.</string>
+    <string name="context_create_project_and_borehole">إنشاء مشروع + جسّة (تدفق سريع)</string>
+    <string name="context_select_project_prompt">اختر مشروعاً حالياً...</string>
+    <string name="context_select_existing_project">إضافة لمشروع حالي</string>
+    <string name="get_gps_location">تثبيت الموقع (GPS)</string>
+    <string name="gps_fetching_location">جاري تثبيت الموقع...</string>
+    <string name="gps_fetching_progress">جاري القراءة (%1$d/10)... الدقة: ±%2$.1f م</string>
+    <string name="map_default_instruction">اضغط على الخريطة لاختيار موقع أو لرسم منطقة.</string>
+
+    <string name="map_polygon_instruction_start">ابدأ برسم المنطقة: اضغط على النقطة الأولى على الخريطة.</string>
+    <string name="map_polygon_instruction_continue">تابع الرسم بإضافة نقاط أخرى لتحديد الشكل.</string>
+    <string name="map_polygon_instruction_finish">انقر على النقطة الأخيرة لإغلاق المضلع ثم اضغط "تطبيق الفلترة".</string>
+
+    <string name="map_measure_instruction_start">ابدأ بقياس المسافة: اضغط على النقطة الأولى على الخريطة.</string>
+    <string name="map_measure_instruction_continue">أضف نقاط إضافية لقياس طول المسار.</string>
+
+    <string name="map_filter_active_instruction">تم تطبيق فلترة على المشاريع داخل المنطقة المحددة.</string>
+    <string name="map_apply_filter">تطبيق الفلترة</string>
+    <string name="map_reset_filter">إلغاء الفلترة</string>
+    <string name="map_clear_selection">مسح الرسم</string>
+
+    <string name="map_draw_area">رسم منطقة</string>
+    <string name="map_measure_distance">قياس مسافة</string>
+    <string name="toggle_satellite_view">تبديل عرض القمر الصناعي</string>
+    <string name="gps_fetch_complete">تم تثبيت الموقع. الدقة: ±%1$.1f م</string>
+    <string name="gps_permission_denied">تم رفض الإذن. جارٍ استخدام آخر موقع معروف.</string>
+    <string name="project_details_title">تفاصيل المشروع</string>
+    <string name="project_location_desc">موقع المشروع أو الإحداثيات (مثال: 26.42, 50.08)</string>
+    <string name="borehole_details_title">تفاصيل الجسّة</string>
+    <string name="borehole_latitude">خط العرض (Latitude)</string>
+    <string name="borehole_longitude">خط الطول (Longitude)</string>
+    <string name="completed_tests">الاختبارات المنجزة</string>
+    <string name="borehole_hub_info">اختر اختباراً لإضافته لهذه الجسّة.</string>
 
     <!-- Hub Screen -->
     <string name="hub_atterberg">حدود أتربرج</string>
@@ -35,54 +139,13 @@
     <string name="hub_proctor">بروكتور</string>
     <string name="hub_field_density">الكثافة الحقلية</string>
     <string name="hub_specific_gravity">الوزن النوعي</string>
-    <string name="hub_aggregate_quality">جودة الركام</string>
     <string name="hub_aggregate_tests">اختبارات الركام</string>
+    <string name="hub_resilient_modulus">معامل المرونة</string>
 
-
-
-
-    <string name="pass">ناجح</string>
-    <string name="fail">راسب</string>
-    <string name="info_awaiting_data_general">الرجاء إدخال البيانات والضغط على \"حساب\" لعرض النتائج.</string>
-    <string name="analysis_results">نتائج التحليل</string>
-    <string name="agg_initial_weight_g">الوزن الأولي (جم)</string>
-    <string name="agg_final_weight_g">الوزن النهائي (جم)</string>
-
-
-
-    <!-- نصوص شاشة اختبار الأصالة (Soundness) -->
-    <string name="soundness_data_title">بيانات اختبار الأصالة (Soundness)</string>
-    <string name="soundness_solution_type">نوع المحلول</string>
-    <string name="soundness_fraction_label">الجزء (المنخل): %1$s</string>
-    <string name="soundness_spec_limit_percent">حد المواصفات (فاقد %)</string>
-    <string name="soundness_percent_loss">نسبة الفاقد الوزني المتوسط (%)</string>
-    <string name="soundness_sodium_sulfate">كبريتات الصوديوم</string>
-    <string name="soundness_magnesium_sulfate">كبريتات المغنيسيوم</string>
-
+    <!-- Agg Quality: Sand Equivalent -->
     <string name="sand_eq_title">المكافئ الرملي</string>
-
-    <string name="soundness_total_weighted_loss">متوسط الفاقد الوزني</string>
-
-
-    <string name="clay_lumps_data_title">بيانات الكتل الطينية</string>
-    <string name="clay_lumps_initial_weight">الوزن الأولي (جم)</string>
-    <string name="clay_lumps_final_weight">الوزن النهائي (جم)</string>
-    <string name="clay_lumps_spec_limit">حد المواصفات (٪)</string>
-    <string name="clay_lumps_percent_loss">نسبة الفاقد (٪)</string>
-    <string name="clay_lumps_weight_loss">الوزن المفقود (جم)</string>
-
-    <string name="soundness_title">اختبار الأصالة (Soundness)</string>
-    <string name="clay_lumps_title">الكتل الطينية (Clay Lumps)</string>
-
-    <string name="sand_equivalent_title"> المكافىء الرملي </string>
-
-
-
-
-
-
     <string name="sand_eq_setup_title">إعدادات الاختبار</string>
-    <string name="sand_eq_spec_limit">حد المواصفات (٪)</string>
+    <string name="sand_eq_spec_limit">حد المواصفة (٪)</string>
     <string name="sand_eq_readings_title">القراءات</string>
     <string name="sand_eq_clay_reading">قراءة الطين (العليا)</string>
     <string name="sand_eq_sand_reading">قراءة الرمل (السفلى)</string>
@@ -90,12 +153,31 @@
     <string name="sand_eq_average_result">متوسط المكافئ الرملي (٪)</string>
     <string name="sand_eq_individual_results">النتائج الفردية</string>
 
+    <!-- Agg Quality: Soundness -->
+    <string name="soundness_title">اختبار الأصالة</string>
+    <string name="soundness_sodium_sulfate">كبريتات الصوديوم</string>
+    <string name="soundness_magnesium_sulfate">كبريتات المغنيسيوم</string>
+    <string name="soundness_total_weighted_loss">متوسط الفاقد الوزني</string>
+    <string name="soundness_data_title">بيانات اختبار الأصالة</string>
+    <string name="soundness_solution_type">نوع المحلول</string>
+    <string name="soundness_fraction_label">مقاس المنخل</string>
+    <string name="soundness_spec_limit_percent">حد المواصفة (٪)</string>
+    <string name="soundness_percent_loss">متوسط الفاقد الوزني (٪)</string>
 
+    <!-- Agg Quality: Clay Lumps -->
+    <string name="clay_lumps_title">اختبار الكتل الطينية</string>
+    <string name="sand_equivalent_title">المكافئ الرملي (Sand Eq.)</string>
+    <string name="clay_lumps_data_title">بيانات الكتل الطينية</string>
+    <string name="clay_lumps_initial_weight">الوزن الأولي (جم)</string>
+    <string name="clay_lumps_final_weight">الوزن النهائي (جم)</string>
+    <string name="clay_lumps_spec_limit">حد المواصفة (٪)</string>
+    <string name="clay_lumps_percent_loss">نسبة الفاقد (٪)</string>
+    <string name="clay_lumps_weight_loss">وزن الفاقد (جم)</string>
 
     <!-- Boot Screen -->
-    <string name="boot_os">إقلاع نظام Geo-Core...</string>
+    <string name="boot_os">تحميل نظام Geo-Core...</string>
     <string name="boot_neural">تهيئة الواجهة العصبية...</string>
-    <string name="boot_sensors">معايرة المستشعرات الكمومية...</string>
+    <string name="boot_sensors">معايرة المستشعرات الكمية...</string>
     <string name="boot_models">تحميل النماذج الجيوتقنية...</string>
     <string name="boot_ready">النظام جاهز.</string>
 
@@ -107,21 +189,18 @@
     <string name="tested_by">تم الاختبار بواسطة</string>
     <string name="checked_by">تم التدقيق بواسطة</string>
 
-
+    <!-- Other Screens -->
     <string name="technical_library">المكتبة الفنية</string>
     <string name="search_hub_title">مركز البحث</string>
     <string name="search_prompt">أدخل 3 أحرف أو أكثر للبحث في جميع التقارير.</string>
     <string name="no_search_results">لم يتم العثور على نتائج لبحثك.</string>
 
-    <!-- نصوص شاشة حدود أتربرج -->
+    <!-- Strings for Atterberg Limits Screen -->
     <string name="flow_curve_tab">منحنى الانسياب</string>
     <string name="plasticity_chart_tab">مخطط اللدونة</string>
     <string name="calculation_method">طريقة الحساب</string>
     <string name="correlation_r2">معامل الارتباط (R²)</string>
     <string name="graphical_analysis">التحليل الرسومي</string>
-
-
-    <!-- Atterberg Limits Screen -->
     <string name="atterberg_title">تحليل حدود أتربرج</string>
     <string name="liquid_limit_input">حد السيولة // إدخال البيانات</string>
     <string name="plastic_limit_input">حد اللدونة // إدخال البيانات</string>
@@ -132,6 +211,7 @@
     <string name="water_content_percent">المحتوى المائي %%</string>
     <string name="add_ll_sample">إضافة عينة سيولة</string>
     <string name="add_pl_sample">إضافة عينة لدونة</string>
+    <string name="analysis_results">نتائج التحليل</string>
     <string name="liquid_limit">حد السيولة</string>
     <string name="plastic_limit">حد اللدونة</string>
     <string name="plasticity_index">مؤشر اللدونة</string>
@@ -177,7 +257,8 @@
     <string name="info_awaiting_data_cbr">أدخل معلومات العينة وبيانات الاختبار لبدء التحليل.</string>
     <string name="data_point_display">اختراق: %1$.2f مم، حمل: %2$.3f كيلونيوتن</string>
     <string name="required_cbr">CBR المطلوب (%%)</string>
-
+    <string name="pass">ناجح</string>
+    <string name="fail">راسب</string>
     <string name="test_purpose_label">غرض الاختبار</string>
     <string name="purpose_subgrade">طبقة القاعدة الترابية</string>
     <string name="purpose_subbase">طبقة تحت الأساس</string>
@@ -221,6 +302,8 @@
     <string name="gs_coarse_agg_tab">ركام خشن (سلة)</string>
     <string name="gs_results_title">النتائج</string>
     <string name="gs_specific_gravity">الوزن النوعي (Gs)</string>
+    <string name="gs_specific_gravity_ssd">الوزن النوعي (SSD)</string>
+    <string name="gs_water_absorption">نسبة الامتصاص</string>
     <string name="gs_fine_soil_title">بيانات اختبار التربة الناعمة (ASTM D854)</string>
     <string name="gs_pycnometer_number">رقم القارورة</string>
     <string name="gs_mass_pycnometer_g">وزن القارورة فارغة (جم)</string>
@@ -256,6 +339,7 @@
     <string name="sandcone_manual_mdd_g_cm3">الكثافة القصوى يدويًا (جم/سم³)</string>
     <string name="required_compaction_display">المطلوب: %1$s%%</string>
 
+
     <!-- Aggregate Quality Screen - LA Abrasion -->
     <string name="agg_la_abrasion_title">اختبار لوس أنجلوس للتآكل</string>
     <string name="agg_setup_tab">الإعدادات</string>
@@ -263,7 +347,8 @@
     <string name="agg_results_tab">النتائج</string>
     <string name="agg_la_setup_title">إعدادات اختبار لوس أنجلوس</string>
     <string name="agg_la_grading_label">التدرج (A, B, C, D)</string>
-
+    <string name="agg_initial_weight_g">الوزن الأولي (جم)</string>
+    <string name="agg_final_weight_g">الوزن النهائي (جم)</string>
     <string name="agg_la_spec_limit_percent">حد التآكل (%%)</string>
     <string name="agg_la_abrasion_loss">نسبة الفاقد بالتآكل</string>
     <string name="agg_loss_weight_g">الوزن المفقود (جم)</string>
@@ -280,9 +365,6 @@
     <string name="particle_shape_percent_exceeding_ratio">%% %1$s (> %2$s)</string>
     <string name="particle_shape_percent_exceeding_ratio_short">%% متجاوز (%1$s)</string>
     <string name="particle_shape_reports">تقارير شكل الحبيبات</string>
-
-    <!-- Aggregate Hub Screen -->
-    <string name="aggregate_tests_title">اختبارات الركام</string>
 
     <!-- Sieve Analysis Screen -->
     <string name="sieve_title">التحليل المنخلي والتصنيف</string>
@@ -332,6 +414,29 @@
     <string name="predicted_mdd">الكثافة الجافة القصوى المتوقعة</string>
     <string name="predicted_cbr">قيمة CBR التقريبية المتوقعة</string>
 
+    <!-- Resilient Modulus Strings -->
+    <string name="mr_title">معامل المرونة (Mr)</string>
+    <string name="mr_info_awaiting_data">أدخل أبعاد العينة وبيانات التشوه لحساب نموذج K-Theta.</string>
+    <string name="mr_setup_title">إعدادات العينة والاختبار</string>
+    <string name="mr_sample_height">ارتفاع العينة (مم)</string>
+    <string name="mr_sample_diameter">قطر العينة (مم)</string>
+    <string name="mr_test_type_label">نوع الاختبار (AASHTO T-307)</string>
+    <string name="mr_type_subgrade">تربة القاعدة (Subgrade)</string>
+    <string name="mr_type_base">طبقة الأساس/تحت الأساس</string>
+    <string name="mr_sequence_title">بيانات تسلسل الاختبار</string>
+    <string name="mr_sequence_label">التسلسل %d</string>
+    <string name="mr_confining_stress">الإجهاد الحاصر (σ_c)</string>
+    <string name="mr_cyclic_stress">الإجهاد الدوري (σ_d)</string>
+    <string name="mr_resilient_deformation">التشوه المرن (مم)</string>
+    <string name="mr_results_title">النتائج (نموذج K-Theta)</string>
+    <string name="mr_k1">المعامل K1</string>
+    <string name="mr_k2">المعامل K2</string>
+    <string name="mr_r_squared">معامل التحديد (R²)</string>
+    <string name="mr_equation">المعادلة</string>
+    <string name="mr_chart_title">Mr مقابل الإجهاد الكلي (Log-Log)</string>
+    <string name="mr_chart_points">نقاط الاختبار (Log-Log)</string>
+    <string name="mr_chart_fit_line">خط نموذج K-Theta</string>
+
     <!-- ViewModel Messages -->
     <string name="error_invalid_numbers">الرجاء إدخال أرقام صالحة.</string>
     <string name="error_at_least_two_points">مطلوب نقطتان على الأقل للحساب.</string>
@@ -343,7 +448,7 @@
     <string name="error_insufficient_range">لا يمكن الحساب. نطاق الاختراق غير كافٍ.</string>
     <string name="error_fill_info_and_compute">الرجاء إكمال معلومات العينة وحساب النتائج أولاً.</string>
     <string name="error_fill_info_compute_mdd">الرجاء إكمال معلومات العينة وحساب النتائج وتوفير قيمة الكثافة القصوى (MDD) (اختر تقرير أو أدخل يدويًا).</string>
-    <string name="success_report_saved"> ✅ تم حفظ التقرير بنجاح في قائمة التقارير.</string>
+    <string name="success_report_saved">   ✅   تم حفظ التقرير بنجاح في قائمة التقارير.</string>
     <string name="example_data_loaded">تم تحميل بيانات المثال. اضغط على \'حساب\'.</string>
     <string name="example_data_loaded_no_compute">تم تحميل بيانات المثال. راجع البيانات ثم اضغط \'حساب\'.</string>
     <string name="error_loading_report">خطأ: تعذر تحميل التقرير.</string>
@@ -353,7 +458,16 @@
     <string name="success_spec_saved">تم حفظ المواصفة الخاصة بنجاح!</string>
     <string name="error_mc_calculation">بيانات غير صالحة. تأكد أن وزن الجاف أصغر من الرطب.</string>
     <string name="error_invalid_particle_shape_weights">أوزان غير صالحة. يجب أن يكون الوزن الأولي موجبًا، والوزن المتجاوز غير سالب وليس أكبر من الوزن الأولي.</string>
-
+    <string name="error_invalid_sample_height">أبعاد العينة غير صالحة. الارتفاع والقطر يجب أن يكونا أرقاماً موجبة.</string>
+    <string name="error_fill_all_deformations">الرجاء إدخال قيم التشوه المرن لجميع التسلسلات الـ 15.</string>
+    <string name="error_project_id_missing">خطأ: معرف المشروع مفقود. العودة إلى لوحة التحكم.</string>
+    <string name="error_borehole_id_missing">خطأ: معرف الجسّة مفقود. لا يمكن حفظ التقرير.</string>
+    <string name="borehole_linked">تم ربط الجسّة</string>
+    <string name="borehole_not_linked">لم يتم ربط جسّة</string>
+    <string name="borehole_link_optional_desc">التقرير غير مربوط. قم بالربط بمشروع للحفظ أو أدخل بيانات الجسّة يدويًا.</string>
+    <string name="borehole_link">ربط بمشروع</string>
+    <string name="borehole_unlink">إلغاء الربط</string>
+    <string name="error_borehole_link_required">الرجاء ربط التقرير بجسّة أو إدخال رقم الجسّة يدويًا قبل الحفظ.</string>
 
     <!-- Reports Hub -->
     <string name="reports_hub_title">مركز بيانات التقارير</string>
@@ -363,8 +477,6 @@
     <string name="proctor_reports">تقارير بروكتور</string>
     <string name="gs_reports">تقارير الوزن النوعي</string>
     <string name="sandcone_reports">تقارير الكثافة الحقلية</string>
-    <string name="agg_quality_reports">تقارير جودة الركام</string> <!-- General Title -->
-    <string name="agg_quality_reports_la">تقارير لوس أنجلوس</string>
     <string name="report_card_bh">جسّة: %1$s / عينة: %2$s</string>
     <string name="report_card_date">التاريخ: %1$s</string>
     <string name="report_card_class">التصنيف</string>
@@ -377,7 +489,10 @@
     <string name="report_card_gs">Gs</string>
     <string name="report_card_compaction">نسبة الدمك</string>
     <string name="report_card_la_loss">فاقد لوس أنجلوس</string>
-
+    <string name="resilient_modulus_reports">تقارير معامل المرونة</string>
+    <string name="report_card_mr_k1">K1</string>
+    <string name="report_card_mr_k2">K2</string>
+    <string name="report_card_mr_r2">R²</string>
 
     <!-- Soil Logic & AI Analysis -->
     <string name="soil_cl">طين منخفض اللدونة</string>
@@ -405,11 +520,11 @@
     <string name="cbr_interp_corrected">تم تصحيح المنحنى، مما قد يشير إلى مشاكل في تثبيت العينة أو سطح غير منتظم.</string>
     <string name="cbr_interp_stopped_early">توقف الاختبار مبكرًا. يستمر الاختبار القياسي عادةً إلى اختراق 7.5 ملم على الأقل.</string>
     <string name="cbr_interp_normal">يُظهر المنحنى شكلاً نموذجيًا لمادة جيدة الدمك بدون أي شذوذ كبير.</string>
-    <string name="cbr_rec_excellent">مادة ممتازة للاستخدام كطبقة أساس أو تحت الأساس في إنشاءات الرصف.</string>
+    <string name="cbr_rec_excellent">مادة ممتازة للاستخدام كطبقة أساس أو تحت الأساس في إنشاء الطرق.</string>
     <string name="cbr_rec_good">مناسبة للاستخدام كطبقة تحت الأساس أو تربة تحتية عالية الجودة. يُتوقع أداء جيد بشكل عام.</string>
     <string name="cbr_rec_fair">مقبولة للاستخدام كتربة تحتية عامة، ولكنها قد تتطلب تثبيتًا لأحمال المرور الثقيلة.</string>
     <string name="cbr_rec_poor">تربة تحتية منخفضة القوة. غير مناسبة للتأسيس المباشر. ضع في اعتبارك تحسين التربة أو استبدالها.</string>
-    <string name="cbr_rec_very_poor">تربة ضعيفة جدًا. مطلوب تدخل هندسي كبير (مثل الاستبدال أو التثبيت العميق).</string>
+    <string name="cbr_rec_very_poor">تربة ضعيفة جدًا. يتطلب تدخل هندسي كبير (مثل الاستبدال أو التثبيت العميق).</string>
     <!-- Atterberg AI recommendations -->
     <string name="rec_cat_foundations">الأساسات</string>
     <string name="rec_cat_pavement">طبقة القاعدة الترابية للرصف</string>
@@ -417,14 +532,14 @@
     <string name="rec_cat_slopes">المنحدرات</string>
     <string name="rec_cat_compaction">الدمك</string>
     <string name="rec_cl_foundations">مناسبة بشكل عام للأساسات السطحية، ولكن تحقق من احتمالية انخفاض المقاومة أو الانضغاطية المعتدلة. راقب تغيرات الرطوبة.</string>
-    <string name="rec_cl_pavement">دعم مقبول لطبقة القاعدة الترابية. قد تتطلب تثبيتًا أو زيادة سمك الرصف حسب مؤشر اللدونة والمحتوى المائي.</string>
+    <string name="rec_cl_pavement">دعم مقبول لطبقة القاعدة الترابية. قد يتطلب تثبيتًا أو زيادة سمك الرصف حسب مؤشر اللدونة والمحتوى المائي.</string>
     <string name="rec_ch_foundations">احتمالية انتفاخ/انكماش عالية. تتطلب تصميم أساسات دقيق (مثل البلاطات المقواة، الأوتاد). حافظ على ظروف رطوبة مستقرة.</string>
     <string name="rec_ch_earthworks">صعبة التعامل معها عندما تكون رطبة. مقاومة منخفضة بعد الدمك. ليست مثالية للردم إلا إذا تم ضبط رطوبتها بشكل صحيح ودمكها في طبقات رقيقة.</string>
     <string name="rec_ml_foundations">عرضة لانتفاخ الصقيع في المناخات الباردة. مقاومة منخفضة في الحالة الجافة. قد تتطلب تحسين التربة أو أساسات أعمق إذا كانت مفككة.</string>
-    <string name="rec_ml_earthworks">يمكن دمكها بسهولة ولكنها حساسة لزيادة الرطوبة (فقدان المقاومة). تأكد من وجود تصريف جيد.</string>
+    <string name="rec_ml_earthworks">يمكن دمكها بسهولة ولكنها حساسة لزيادة الرطوبة (فقدان المقاومة). تأكد من التصريف الجيد.</string>
     <string name="rec_mh_foundations">انضغاطية عالية واحتمالية هبوط. مادة أساس ضعيفة بشكل عام. غالبًا ما تكون الأساسات العميقة أو تحسين التربة ضروريًا.</string>
     <string name="rec_mh_slopes">مقاومة قص منخفضة، خاصة عند التشبع. عرضة لعدم الاستقرار. تتطلب زوايا ميل منخفضة وتصميم تصريف دقيق.</string>
-    <string name="rec_cl_ml_foundations">السلوك وسيط. قم بتقييم الانضغاطية والمقاومة بناءً على قيم LL/PI المحددة. أفضل بشكل عام من ML أو CL بمفردها إذا تم دمكها جيدًا.</string>
+    <string name="rec_cl_ml_foundations">السلوك وسيط. قم بتقييم الانضغاطية والمقاومة بناءً على قيم LL/PI المحددة. أفضل عموماً من ML أو CL بمفردها إذا تم دمكها جيدًا.</string>
     <string name="rec_cl_ml_compaction">حساسة للمحتوى المائي أثناء الدمك. تحقيق الكثافة المطلوبة يتطلب تحكمًا دقيقًا في الرطوبة.</string>
 
     <!-- Atterberg AI Behavior Enums -->
@@ -454,6 +569,7 @@
     <string name="example_desc_gs_coarse">مثال: ركام خشن (حصى)</string>
     <string name="example_desc_sand_cone">مثال: اختبار كثافة حقلية (دمك جيد)</string>
     <string name="example_desc_la_abrasion">مثال: اختبار لوس أنجلوس (طبقة أساس)</string>
+
     <string name="example_desc_particle_shape">مثال: شكل الحبيبات (3:1)</string>
 
 
@@ -504,13 +620,11 @@
     <string name="info_mr_title">معامل المرونة (Mr)</string>
     <string name="info_mr_content">تقدير لصلابة المادة، وهو أمر حاسم في تصميم الرصف المرن. يتم التنبؤ به من CBR باستخدام علاقات تجريبية (على سبيل المثال، Mr (psi) = 1500 * CBR). هذا يوفر قيمة أولية للتصميم.</string>
     <string name="info_su_title">مقاومة القص غير المصرف (Su)</string>
-    <string name="info_su_content">بالنسبة للتربة المتماسكة، يمكن لـ CBR تقديم تقدير لمقاومة القص غير المصرف، والتي تمثل مقاومة التربة لانهيار القص تحت حجم ثابت. من العلاقات الشائعة: Su (kPa) ≈ 20 * CBR.</string>
+    <string name="info_su_content">بالنسبة للتربة المتماسكة، يمكن لـ CBR تقديم تقدير لمقاومة القص غير المصرف، والتي تمثل مقاومة التربة للفشل بالقص تحت حجم ثابت. من العلاقات الشائعة: Su (kPa) ≈ 20 * CBR.</string>
     <string name="info_k_title">معامل رد فعل التربة (k)</string>
     <string name="info_k_content">معامل رئيسي لتصميم الرصف الصلب، يمثل الدعم الذي توفره طبقة القاعدة الترابية. يربط بين الضغط على القاعدة الترابية ومقدار هبوطها. غالبًا ما يتم تقديره من CBR لأغراض التصميم الأولية.</string>
     <string name="info_gs_title">أهمية الوزن النوعي (Gs)</string>
     <string name="info_gs_content">هذه القيمة حاسمة لضبط الجودة. تُستخدم لحساب ورسم منحنى نسبة الفراغات الهوائية الصفرية (ZAV). يمثل هذا المنحنى الحد النظري الأقصى للكثافة. يجب أن يقع منحنى الدمك الفعلي دائماً أسفل هذا الخط؛ إذا تقاطع معه أو تجاوزه، فهذا يشير إلى وجود خطأ في بيانات الاختبار أو في قيمة Gs المفترضة.</string>
     <string name="info_swell_title">احتمالية الانتفاخ</string>
     <string name="info_swell_content">تقدير لميل التربة لزيادة حجمها (الانتفاخ) عند تعرضها للرطوبة. يتأثر بشكل أساسي بنوع وكمية معادن الطين (اللدونة) والكثافة الجافة الأولية. يمكن أن يتسبب الانتفاخ العالي في أضرار جسيمة للمنشآت.</string>
-
 </resources>
-

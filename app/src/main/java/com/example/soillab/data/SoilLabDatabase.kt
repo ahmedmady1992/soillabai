@@ -5,22 +5,21 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * (تحديث جذري)
  * تعريف قاعدة البيانات الرئيسية للتطبيق باستخدام Room.
- *
- * - entities: قائمة بجميع الجداول (Entities) التي ستديرها قاعدة البيانات.
- * (تمت إضافة جميع أنواع التقارير الـ 12 + جدول المواصفات المخصصة).
- * - version: رقم إصدار قاعدة البيانات (يجب زيادته عند تغيير المخطط).
- * - exportSchema = false: لإيقاف تحذير Kapt الخاص بتصدير المخطط.
+ * (محدثة بالإصدار 4 والترحيل الصحيح)
  */
 @Database(
     entities = [
+        Project::class, // (جديد)
+        Borehole::class, // (جديد)
         AtterbergReport::class,
         CBRReport::class,
         SieveAnalysisReport::class,
-        Specification::class, // جدول المواصفات المخصصة
+        Specification::class,
         ProctorReport::class,
         SpecificGravityReport::class,
         SandConeReport::class,
@@ -28,40 +27,117 @@ import androidx.room.TypeConverters
         ParticleShapeReport::class,
         SoundnessReport::class,
         ClayLumpsReport::class,
-        SandEquivalentReport::class
+        SandEquivalentReport::class,
+        ResilientModulusReport::class // (جديد)
     ],
-    version = 1,
-    exportSchema = false // <-- لإخفاء التحذير
+    version = 4, // (تمت الترقية إلى 4)
+    exportSchema = false
 )
-@TypeConverters(RoomConverters::class) // <-- إخبار Room باستخدام ملف المحولات
+@TypeConverters(RoomConverters::class)
 abstract class SoilLabDatabase : RoomDatabase() {
-
-    // دالة مجردة للحصول على واجهة الوصول للبيانات (DAO)
     abstract fun reportDao(): ReportDao
 
     companion object {
-        // @Volatile يضمن أن تكون المتغيرات مرئية لجميع الخيوط (Threads)
         @Volatile
         private var INSTANCE: SoilLabDatabase? = null
 
-        // دالة لإنشاء أو جلب النسخة الوحيدة (Singleton) من قاعدة البيانات
+        // (ترحيل من 1 إلى 2: إضافة 11 حقل boreholeId + 11 فهرس)
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // إضافة الأعمدة
+                db.execSQL("ALTER TABLE `atterberg_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `cbr_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sieve_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `proctor_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `gs_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sand_cone_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `la_abrasion_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `particle_shape_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `soundness_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `clay_lumps_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sand_equivalent_reports` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
+                //  🟢  (التصحيح) إضافة الفهارس المفقودة
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_atterberg_reports_boreholeId` ON `atterberg_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cbr_reports_boreholeId` ON `cbr_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sieve_reports_boreholeId` ON `sieve_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_proctor_reports_boreholeId` ON `proctor_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_gs_reports_boreholeId` ON `gs_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sand_cone_reports_boreholeId` ON `sand_cone_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_la_abrasion_reports_boreholeId` ON `la_abrasion_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_particle_shape_reports_boreholeId` ON `particle_shape_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_soundness_reports_boreholeId` ON `soundness_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_clay_lumps_reports_boreholeId` ON `clay_lumps_reports` (`boreholeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sand_equivalent_reports_boreholeId` ON `sand_equivalent_reports` (`boreholeId`)")
+            }
+        }
+
+        // (ترحيل من 2 إلى 3: إضافة جداول المشاريع/الجسّات + جدول Mr)
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. إنشاء جدول المشاريع (Projects)
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `projects` (
+                        `id` TEXT NOT NULL, 
+                        `name` TEXT NOT NULL, 
+                        `client` TEXT NOT NULL, 
+                        `location` TEXT NOT NULL, 
+                        `dateCreated` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                // 2. إنشاء جدول الجسّات (Boreholes)
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `boreholes` (
+                        `id` TEXT NOT NULL, 
+                        `projectId` TEXT NOT NULL, 
+                        `name` TEXT NOT NULL, 
+                        `depth` REAL NOT NULL, 
+                        `dateCreated` TEXT NOT NULL, 
+                        PRIMARY KEY(`id`), 
+                        FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                // إنشاء فهرس للجسّات
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_boreholes_projectId` ON `boreholes` (`projectId`)")
+                // 3. إنشاء جدول معامل المرونة (Resilient Modulus)
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `resilient_modulus_reports` (
+                        `id` TEXT NOT NULL, 
+                        `boreholeId` TEXT NOT NULL, 
+                        `testInfo` TEXT NOT NULL, 
+                        `sampleHeight` REAL NOT NULL, 
+                        `sampleDiameter` REAL NOT NULL, 
+                        `testType` TEXT NOT NULL, 
+                        `sequences` TEXT NOT NULL, 
+                        `result` TEXT, 
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                // إنشاء فهرس لـ Mr
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_resilient_modulus_reports_boreholeId` ON `resilient_modulus_reports` (`boreholeId`)")
+            }
+        }
+
+        // 🟢 (ترحيل من 3 إلى 4: إضافة حقلي خط الطول وخط العرض لجدول Borehole)
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `boreholes` ADD COLUMN `latitude` REAL")
+                db.execSQL("ALTER TABLE `boreholes` ADD COLUMN `longitude` REAL")
+            }
+        }
+
         fun getDatabase(context: Context): SoilLabDatabase {
-            // إذا كانت النسخة موجودة، قم بإرجاعها
             return INSTANCE ?: synchronized(this) {
-                // إذا لم تكن موجودة، قم بإنشائها
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     SoilLabDatabase::class.java,
-                    "soil_lab_database" // اسم ملف قاعدة البيانات
+                    "soil_lab_database"
                 )
-                    // (اختياري) في التطوير، يمكن السماح بتدمير وإعادة بناء قاعدة البيانات
-                    // .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
-                // إرجاع النسخة الجديدة
                 instance
             }
         }
     }
 }
-
