@@ -1,48 +1,71 @@
 package com.example.soillab.aggquality
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions // <-- إضافة استيراد
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight // <-- إضافة استيراد
-import androidx.compose.ui.text.input.KeyboardType // <-- إضافة استيراد
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.soillab.R
-import com.example.soillab.data.SoundnessData // <-- تحديث
-import com.example.soillab.data.SoundnessSolutionType // <-- تحديث
-import com.example.soillab.data.SoundnessTestResult // <-- تحديث
-import com.example.soillab.data.TestInfo
-import com.example.soillab.ui.components.ActionButtons
-import com.example.soillab.ui.components.DataPanel
-import com.example.soillab.ui.components.InfoPanel
-import com.example.soillab.ui.components.ResultDisplay
-import com.example.soillab.ui.components.TestInfoSection
-import com.example.soillab.ui.theme.Green500
-import java.util.Locale
 
-// --- شاشة اختبار أصالة الركام الرئيسية ---
+// 🟢 (إضافة) استيرادات جديدة
+import com.example.soillab.project.BoreholeContextSelector
+import com.example.soillab.project.ProjectViewModel
+import com.example.soillab.ui.components.*
+import com.example.soillab.ui.theme.Green500
+import java.util.*
+
+// --- 🟢 (تعديل) الدالة (Signature) ---
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SoundnessTestScreen(
-    viewModel: SoundnessViewModel, // <-- تحديث: استخدام ViewModel الصحيح
+    viewModel: SoundnessViewModel,
+    projectViewModel: ProjectViewModel, // 🟢 (إضافة)
     reportIdToLoad: String?,
+    // ❌ (حذف) boreholeId: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val context = LocalContext.current
 
-    // تحميل التقرير عند فتح الشاشة
+    // 🟢 (إضافة) حالة لعرض نافذة اختيار الجسّة
+    var showBoreholeSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 🟢 (إضافة) الاستماع لطلب الـ ViewModel لفتح النافذة
+    LaunchedEffect(Unit) {
+        viewModel.onRequestBoreholeLink.collect {
+            showBoreholeSelector = true
+        }
+    }
+
+    // 🟢 (إضافة) عرض النافذة المنبثقة عند الحاجة
+    if (showBoreholeSelector) {
+        BoreholeContextSelector(
+            viewModel = projectViewModel,
+            sheetState = sheetState,
+            onDismiss = { showBoreholeSelector = false },
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            },
+            onBoreholeCreated = { borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            }
+        )
+    }
+
     LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
+        viewModel.loadReportForEditing(reportIdToLoad) // 🟢 (تعديل)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -51,209 +74,184 @@ fun SoundnessTestScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()) // تمكين التمرير العمودي
+                .verticalScroll(rememberScrollState())
         ) {
-
-            // 1. قسم إدخال البيانات والمعلومات
-            SoundnessDataSection(
-                testInfo = uiState.testInfo,
-                onTestInfoChange = viewModel::onTestInfoChange,
-                data = uiState.data, // <-- تحديث: استخدام 'data' من UiState
-                onDataChange = viewModel::onSolutionChange, // <-- تحديث: تمرير الدالة الصحيحة
-                onFractionDataChange = viewModel::onFractionDataChange, // <-- إضافة: تمرير دالة تحديث الأجزاء
-                onCompute = viewModel::calculate,
-                onLoadExample = viewModel::loadExampleData
-                // <-- (إصلاح) تم حذف onSave = viewModel::saveReport
+            // 🟢 (إضافة) قسم ربط الجسّة الجديد
+            BoreholeLinker(
+                selectedBorehole = uiState.selectedBorehole,
+                onLinkClick = { showBoreholeSelector = true },
+                onUnlinkClick = { viewModel.onBoreholeUnlink() }
             )
 
-            // 2. رسالة إرشادية عند عدم وجود نتائج
+            // 1. معلومات العينة والمشروع
+            // 🟢 (تعديل) تمرير `isEnabled`
+            TestInfoSection(
+                info = uiState.testInfo,
+                onInfoChange = viewModel::onTestInfoChange,
+                isEnabled = uiState.selectedBorehole == null // تعطيل إذا تم الربط
+            )
+
+            // 2. إدخال بيانات الاختبار
+            SoundnessDataPanel(
+                data = uiState.data,
+                onSolutionChange = viewModel::onSolutionChange,
+                onSpecLimitChange = viewModel::onSpecLimitChange,
+                onFractionDataChange = viewModel::onFractionDataChange
+            )
+
+            // 3. أزرار الإجراءات
+            ActionButtons(
+                onCompute = viewModel::calculate,
+                onLoadExample = viewModel::loadExampleData // 🟢 (تصحيح)
+            )
+
+            // 4. رسالة إرشادية
             AnimatedVisibility(visible = uiState.result == null && !uiState.isLoading) {
                 InfoPanel(stringResource(R.string.info_awaiting_data_general))
             }
 
-            // 3. قسم عرض النتائج (يظهر فقط بعد الحساب)
+            // 5. قسم عرض النتائج
             AnimatedVisibility(visible = uiState.result != null) {
                 uiState.result?.let { result ->
-                    SoundnessResultSection(
+                    SoundnessResultPanel(
                         result = result,
-                        data = uiState.data, // <-- تحديث: استخدام 'data'
-                        onSpecLimitChange = viewModel::onSpecLimitChange // <-- تحديث: تمرير الدالة الصحيحة
+                        specLimit = uiState.data.specLimit.toDoubleOrNull()
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp)) // مسافة إضافية في الأسفل
+            Spacer(Modifier.height(32.dp))
         }
 
-        // عرض مؤشر التحميل فوق المحتوى
+        // مؤشر التحميل
         AnimatedVisibility(
             visible = uiState.isLoading,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center) // وضعه في المنتصف
+            modifier = Modifier.align(Alignment.Center)
         ) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
     }
 }
 
-// --- قسم إدخال البيانات والمعلومات ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SoundnessDataSection(
-    testInfo: TestInfo,
-    onTestInfoChange: (TestInfo) -> Unit,
-    data: SoundnessData, // <-- تحديث: استخدام SoundnessData
-    onDataChange: (SoundnessSolutionType) -> Unit, // <-- تحديث: الدالة الآن لتغيير المحلول
-    onFractionDataChange: (Int, String, String) -> Unit, // <-- إضافة: دالة لتحديث بيانات الأجزاء
-    onCompute: () -> Unit,
-    onLoadExample: () -> Unit
-    // <-- (إصلاح) تم حذف onSave: () -> Unit
+fun SoundnessDataPanel(
+    data: SoundnessData,
+    onSolutionChange: (SoundnessSolutionType) -> Unit,
+    onSpecLimitChange: (String) -> Unit,
+    onFractionDataChange: (Int, String, String) -> Unit
 ) {
     var solutionMenuExpanded by remember { mutableStateOf(false) }
 
-    Column {
-        // قسم معلومات العينة والمشروع
-        TestInfoSection(testInfo, onTestInfoChange)
+    DataPanel(title = stringResource(R.string.soundness_data_title)) {
 
-        // قسم إعدادات وبيانات اختبار الأصالة
-        DataPanel(title = stringResource(R.string.soundness_data_title)) { // <-- استخدام R.string
-
-            // القائمة المنسدلة لاختيار نوع المحلول
-            ExposedDropdownMenuBox(
-                expanded = solutionMenuExpanded,
-                onExpandedChange = { solutionMenuExpanded = !solutionMenuExpanded },
-                modifier = Modifier.padding(vertical = 8.dp)
-            ) {
-                OutlinedTextField(
-                    value = stringResource(id = data.solutionType.displayResId),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(stringResource(R.string.soundness_solution_type)) }, // <-- استخدام R.string
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = solutionMenuExpanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
+        // --- اختيار نوع المحلول ---
+        ExposedDropdownMenuBox(
+            expanded = solutionMenuExpanded,
+            onExpandedChange = { solutionMenuExpanded = !solutionMenuExpanded },
+            modifier = Modifier.padding(bottom = 8.dp)
+        ) {
+            OutlinedTextField(
+                value = stringResource(id = data.solutionType.displayResId),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(stringResource(R.string.soundness_solution_type)) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = solutionMenuExpanded) },
+                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 )
-                ExposedDropdownMenu(
-                    expanded = solutionMenuExpanded,
-                    onDismissRequest = { solutionMenuExpanded = false }
-                ) {
-                    // --- تحديث: استخدام SoundnessSolutionType.entries ---
-                    SoundnessSolutionType.entries.forEach { type ->
-                        val displayText = stringResource(id = type.displayResId)
-                        DropdownMenuItem(
-                            text = { Text(displayText) },
-                            onClick = {
-                                onDataChange(type) // <-- تحديث: استدعاء الدالة الجديدة
-                                solutionMenuExpanded = false
-                            }
-                        )
-                    }
+            )
+            ExposedDropdownMenu(
+                expanded = solutionMenuExpanded,
+                onDismissRequest = { solutionMenuExpanded = false }
+            ) {
+                SoundnessSolutionType.values().forEach { type ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(type.displayResId)) },
+                        onClick = {
+                            onSolutionChange(type)
+                            solutionMenuExpanded = false
+                        }
+                    )
                 }
             }
+        }
 
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
+        // --- حد المواصفات ---
+        NeuralInput(
+            value = data.specLimit,
+            onValueChange = onSpecLimitChange,
+            label = stringResource(R.string.soundness_spec_limit_percent)
+        )
 
-            // --- تحديث: عرض حقول الإدخال لكل جزء (Fraction) ---
-            data.fractions.forEachIndexed { index, fraction ->
-                Column(modifier = Modifier.padding(bottom = 8.dp)) {
+        Divider(modifier = Modifier.padding(vertical = 16.dp))
+
+        // --- إدخال بيانات أجزاء المناخل ---
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 400.dp), // تحديد ارتفاع أقصى للقائمة
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            itemsIndexed(data.fractions) { index, fraction ->
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
-                        text = stringResource(R.string.soundness_fraction_label, fraction.sieveSize), // "الجزء (المنخل): ${fraction.sieveSize}"
+                        text = stringResource(R.string.soundness_fraction_label, fraction.sieveSize),
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                        NeuralInput(
                             value = fraction.initialWeight,
-                            onValueChange = { newValue ->
-                                onFractionDataChange(index, newValue, fraction.finalWeight)
-                            },
-                            label = { Text(stringResource(R.string.agg_initial_weight_g)) },
-                            modifier = Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal) // <-- إضافة
+                            onValueChange = { onFractionDataChange(index, it, fraction.finalWeight) },
+                            label = stringResource(R.string.agg_initial_weight_g),
+                            modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
+                        NeuralInput(
                             value = fraction.finalWeight,
-                            onValueChange = { newValue ->
-                                onFractionDataChange(index, fraction.initialWeight, newValue)
-                            },
-                            label = { Text(stringResource(R.string.agg_final_weight_g)) },
-                            modifier = Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal) // <-- إضافة
+                            onValueChange = { onFractionDataChange(index, fraction.initialWeight, it) },
+                            label = stringResource(R.string.agg_final_weight_g),
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
         }
-
-        // أزرار الإجراءات (حساب وتحميل مثال)
-        ActionButtons(
-            onCompute = onCompute,
-            onLoadExample = onLoadExample
-            // <-- (إصلاح) تم حذف onSave = onSave
-        )
     }
 }
 
-// --- قسم عرض النتائج ---
 @Composable
-fun SoundnessResultSection(
-    result: SoundnessTestResult?, // <-- تحديث: استخدام SoundnessTestResult
-    data: SoundnessData, // <-- تحديث: استخدام SoundnessData
-    onSpecLimitChange: (String) -> Unit
+fun SoundnessResultPanel(
+    result: SoundnessTestResult,
+    specLimit: Double?
 ) {
-    result?.let {
-        DataPanel(title = stringResource(R.string.analysis_results)) {
-            val specLimitValue = data.specLimit.toDoubleOrNull()
-            // --- تحديث: استخدام weightedAverageLoss ---
-            val isPass = specLimitValue != null && result.weightedAverageLoss <= specLimitValue
+    val isPass = specLimit != null && result.weightedAverageLoss <= specLimit
+    val resultColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Green500 else MaterialTheme.colorScheme.error
 
-            // صف لعرض/إدخال حد المواصفات ومؤشر النجاح/الرسوب
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // حقل إدخال حد المواصفات
-                OutlinedTextField(
-                    value = data.specLimit,
-                    onValueChange = onSpecLimitChange,
-                    label = { Text(stringResource(R.string.soundness_spec_limit_percent)) }, // <-- استخدام R.string
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal) // <-- إضافة
-                )
-                // عرض مؤشر النجاح/الرسوب إذا كان حد المواصفات مدخلاً
-                if (specLimitValue != null) {
-                    val (text, color) = if (isPass) {
-                        Pair(stringResource(R.string.pass), Green500)
-                    } else {
-                        Pair(stringResource(R.string.fail), MaterialTheme.colorScheme.error)
-                    }
-                    Text(
-                        text = text,
-                        color = MaterialTheme.colorScheme.onError,
-                        fontWeight = FontWeight.Bold, // <-- إضافة
-                        modifier = Modifier
-                            .background(color, MaterialTheme.shapes.medium)
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
+    DataPanel(title = stringResource(R.string.analysis_results)) {
+        // النتيجة الرئيسية
+        ResultDisplay(
+            title = stringResource(R.string.soundness_percent_loss),
+            value = "${String.format(Locale.US, "%.1f", result.weightedAverageLoss)}%",
+            isPrimary = true,
+            valueColor = resultColor
+        )
+
+        // عرض حالة النجاح/الرسوب
+        if (specLimit != null) {
+            val (text, color) = if (isPass) {
+                Pair(stringResource(R.string.pass), Green500)
+            } else {
+                Pair(stringResource(R.string.fail), MaterialTheme.colorScheme.error)
             }
-
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
-
-            // عرض النتيجة الرئيسية (نسبة الفاقد الوزني المتوسط)
-            ResultDisplay(
-                title = stringResource(R.string.soundness_percent_loss), // <-- استخدام R.string
-                // --- تحديث: استخدام weightedAverageLoss ---
-                value = "${String.format(Locale.US, "%.1f", result.weightedAverageLoss)}%",
-                isPrimary = true,
-                valueColor = if (specLimitValue == null) MaterialTheme.colorScheme.primary else if (isPass) Green500 else MaterialTheme.colorScheme.error
+            Text(
+                text = text,
+                color = color,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.End)
             )
-
-            // (اختياري) يمكنك إضافة عرض للفاقد في كل جزء (result.individualLosses) إذا أردت
         }
     }
 }
-

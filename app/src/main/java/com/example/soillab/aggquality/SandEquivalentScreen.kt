@@ -17,23 +17,57 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.soillab.R
-import com.example.soillab.data.SandEquivalentReading
-import com.example.soillab.data.SandEquivalentResult
+
+// 🟢 (إضافة) استيرادات جديدة
+import com.example.soillab.project.BoreholeContextSelector
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import com.example.soillab.ui.theme.Green500
 import java.util.*
 
+// --- 🟢 (تعديل) الدالة (Signature) ---
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandEquivalentScreen(
     viewModel: SandEquivalentViewModel,
+    projectViewModel: ProjectViewModel, // 🟢 (إضافة)
     reportIdToLoad: String?,
+    // ❌ (حذف) boreholeId: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
+    // 🟢 (إضافة) حالة لعرض نافذة اختيار الجسّة
+    var showBoreholeSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 🟢 (إضافة) الاستماع لطلب الـ ViewModel لفتح النافذة
+    LaunchedEffect(Unit) {
+        viewModel.onRequestBoreholeLink.collect {
+            showBoreholeSelector = true
+        }
+    }
+
+    // 🟢 (إضافة) عرض النافذة المنبثقة عند الحاجة
+    if (showBoreholeSelector) {
+        BoreholeContextSelector(
+            viewModel = projectViewModel,
+            sheetState = sheetState,
+            onDismiss = { showBoreholeSelector = false },
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            },
+            onBoreholeCreated = { borehole ->
+                viewModel.onBoreholeSelected(borehole)
+                showBoreholeSelector = false
+            }
+        )
+    }
+
     LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
+        viewModel.loadReportForEditing(reportIdToLoad) // 🟢 (تعديل)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -44,8 +78,20 @@ fun SandEquivalentScreen(
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
+            // 🟢 (إضافة) قسم ربط الجسّة الجديد
+            BoreholeLinker(
+                selectedBorehole = uiState.selectedBorehole,
+                onLinkClick = { showBoreholeSelector = true },
+                onUnlinkClick = { viewModel.onBoreholeUnlink() }
+            )
+
             // 1. معلومات العينة والمشروع
-            TestInfoSection(uiState.testInfo, viewModel::onTestInfoChange)
+            // 🟢 (تعديل) تمرير `isEnabled`
+            TestInfoSection(
+                info = uiState.testInfo,
+                onInfoChange = viewModel::onTestInfoChange,
+                isEnabled = uiState.selectedBorehole == null // تعطيل إذا تم الربط
+            )
 
             // 2. إدخال حد المواصفات
             DataPanel(title = stringResource(R.string.sand_eq_setup_title)) {
@@ -68,7 +114,7 @@ fun SandEquivalentScreen(
             // 4. أزرار الإجراءات
             ActionButtons(
                 onCompute = viewModel::calculate,
-                onLoadExample = viewModel::loadExampleData
+                onLoadExample = viewModel::loadExampleData // 🟢 (تصحيح)
             )
 
             // 5. رسالة إرشادية
@@ -103,8 +149,8 @@ fun SandEquivalentScreen(
 fun SandEquivalentReadingsPanel(
     readings: List<SandEquivalentReading>,
     onAddReading: () -> Unit,
-    onRemoveReading: (Int) -> Unit, // --- تصحيح: استقبال Int ---
-    onReadingChange: (Int, String, String) -> Unit // --- تصحيح: استقبال Int ---
+    onRemoveReading: (Int) -> Unit,
+    onReadingChange: (Int, String, String) -> Unit
 ) {
     DataPanel(title = stringResource(R.string.sand_eq_readings_title)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,19 +162,16 @@ fun SandEquivalentReadingsPanel(
                     ) {
                         OutlinedTextField(
                             value = reading.clayReading,
-                            // --- تصحيح: تمرير reading.id (Int) ---
                             onValueChange = { onReadingChange(reading.id, it, reading.sandReading) },
                             label = { Text(stringResource(R.string.sand_eq_clay_reading)) },
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = reading.sandReading,
-                            // --- تصحيح: تمرير reading.id (Int) ---
                             onValueChange = { onReadingChange(reading.id, reading.clayReading, it) },
                             label = { Text(stringResource(R.string.sand_eq_sand_reading)) },
                             modifier = Modifier.weight(1f)
                         )
-                        // --- تصحيح: تمرير reading.id (Int) ---
                         IconButton(onClick = { onRemoveReading(reading.id) }) {
                             Icon(
                                 Icons.Default.Delete,
@@ -158,7 +201,6 @@ fun SandEquivalentResultPanel(
     result: SandEquivalentResult,
     specLimit: Double?
 ) {
-    // --- تصحيح: استخدام averageResult (من DataModels.kt) ---
     val isPass = specLimit != null && result.averageResult >= specLimit
     val resultColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Green500 else MaterialTheme.colorScheme.error
 
@@ -166,8 +208,7 @@ fun SandEquivalentResultPanel(
         // النتيجة الرئيسية
         ResultDisplay(
             title = stringResource(R.string.sand_eq_average_result),
-            // --- تصحيح: استخدام averageResult (من DataModels.kt) ---
-            value = "${String.format(Locale.US, "%.0f", result.averageResult)}",
+            value = "${String.format(Locale.US, "%.0f", result.averageResult)}%",
             isPrimary = true,
             valueColor = resultColor
         )
@@ -200,10 +241,9 @@ fun SandEquivalentResultPanel(
         result.individualResults.forEachIndexed { index, individualResult ->
             ResultDisplay(
                 title = "Reading ${index + 1}",
-                value = "${String.format(Locale.US, "%.0f", individualResult)}",
+                value = "${String.format(Locale.US, "%.0f", individualResult)}%",
                 valueColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
-
