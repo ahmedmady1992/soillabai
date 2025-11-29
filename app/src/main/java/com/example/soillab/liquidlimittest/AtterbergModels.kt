@@ -13,11 +13,11 @@ import kotlinx.serialization.Transient
 import java.util.UUID
 
 // --- نماذج بيانات حدود أتربرج ---
-@Entity(tableName = "atterberg_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(tableName = "atterberg_reports", indices = [Index(value = ["boreholeId"])]) 
 @Serializable
 data class AtterbergReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
+    var boreholeId: String = "", 
     @Embedded var testInfo: TestInfo = TestInfo(),
     var llSamples: List<LiquidLimitSample> = emptyList(),
     var plSamples: List<PlasticLimitSample> = emptyList(),
@@ -31,8 +31,7 @@ data class AtterbergReport(
         sampleNo = testInfo.sampleNo,
         testDate = testInfo.testDate,
         liquidLimit = calculationResult?.liquidLimit,
-        plasticityIndex = calculationResult?.plasticityIndex,
-        soilClassification = calculationResult?.soilClassification ?: "N/A"
+        plasticityIndex = calculationResult?.plasticityIndex
     )
 }
 
@@ -61,10 +60,8 @@ data class CalculationResult(
     var plasticLimit: Float? = null,
     var plasticityIndex: Float? = null,
     var points: List<DataPoint> = emptyList(),
-    // 🟢 (التصحيح) استخدام DataPoint بدلاً من Entry
     var bestFitLine: List<DataPoint> = emptyList(),
     var isNonPlastic: Boolean = false,
-    var soilClassification: String = "N/A",
     var advancedAnalysis: AdvancedClassificationResult? = null,
     var calculationMethod: String = "Standard Flow Curve",
     var correlationCoefficient: Float? = null
@@ -77,8 +74,7 @@ data class AtterbergReportSummary(
     var sampleNo: String = "",
     var testDate: String = "",
     var liquidLimit: Float? = null,
-    var plasticityIndex: Float? = null,
-    var soilClassification: String = ""
+    var plasticityIndex: Float? = null
 )
 
 data class ExampleAtterbergData(

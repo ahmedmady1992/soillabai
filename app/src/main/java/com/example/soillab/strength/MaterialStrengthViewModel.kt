@@ -80,7 +80,19 @@ class MaterialStrengthViewModel @Inject constructor(
     private fun initNewReport() {
         viewModelScope.launch {
             val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""), currentReportId = null) }
+            val project = borehole?.let { projectRepository.getProjectById(it.projectId) }
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole?.boreholeName ?: "",
+                        projectName = project?.projectName ?: "",
+                        clientName = project?.clientName ?: "",
+                        location = project?.location ?: ""
+                    ),
+                    currentReportId = null
+                )
+            }
         }
     }
 
@@ -113,8 +125,7 @@ class MaterialStrengthViewModel @Inject constructor(
     }
 
     fun onTestInfoChange(newInfo: TestInfo) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        _uiState.update { it.copy(testInfo = if (currentBorehole != null) newInfo.copy(boreholeNo = currentBorehole.boreholeName) else newInfo) }
+        _uiState.update { it.copy(testInfo = newInfo) }
     }
 
     fun onTestTypeChange(type: StrengthTestType) {
@@ -183,10 +194,10 @@ class MaterialStrengthViewModel @Inject constructor(
                 if(state.calculatedStress == null){ throw IllegalStateException("Result not calculated yet") }
 
                 val borehole = state.selectedBorehole ?: if(boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-                val project = if(borehole != null) projectRepository.getProjectById(borehole.projectId) else null
+                val project = borehole?.let { projectRepository.getProjectById(it.projectId) } 
                 
-                val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = null, latitude = null, longitude = null, dateCreated = System.currentTimeMillis())
-                val finalProject = project ?: Project(projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null, dateCreated = System.currentTimeMillis())
+                val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, boreholeId = UUID.randomUUID(), projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = null, latitude = null, longitude = null, dateCreated = System.currentTimeMillis()) 
+                val finalProject = project ?: Project(id = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null, dateCreated = System.currentTimeMillis()) 
 
                 val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
                 
@@ -223,6 +234,21 @@ class MaterialStrengthViewModel @Inject constructor(
     }
 
     fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } }
+    fun onBoreholeSelected(borehole: Borehole) {
+        viewModelScope.launch {
+            val project = projectRepository.getProjectById(borehole.projectId)
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project?.projectName ?: it.testInfo.projectName,
+                        clientName = project?.clientName ?: it.testInfo.clientName,
+                        location = project?.location ?: it.testInfo.location
+                    )
+                )
+            }
+        }
+    }
     fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) } }
 }

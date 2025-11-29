@@ -75,7 +75,19 @@ class DcpViewModel @Inject constructor(
     private fun initNewReport() {
         viewModelScope.launch {
             val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""), currentReportId = null) }
+            val project = borehole?.let { projectRepository.getProjectById(it.projectId) }
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole?.boreholeName ?: "",
+                        projectName = project?.projectName ?: "",
+                        clientName = project?.clientName ?: "",
+                        location = project?.location ?: ""
+                    ),
+                    currentReportId = null
+                )
+            }
         }
     }
 
@@ -103,8 +115,7 @@ class DcpViewModel @Inject constructor(
     }
 
     fun onTestInfoChange(newInfo: TestInfo) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        _uiState.update { it.copy(testInfo = if (currentBorehole != null) newInfo.copy(boreholeNo = currentBorehole.boreholeName) else newInfo) }
+        _uiState.update { it.copy(testInfo = newInfo) }
     }
 
     fun addReading() {
@@ -112,7 +123,7 @@ class DcpViewModel @Inject constructor(
     }
 
     fun removeReading(index: Int) {
-        if (index > 0 && index < _uiState.value.readings.size) { // Allow deleting any except the first one
+        if (index > 0 && index < _uiState.value.readings.size) { 
             _uiState.update { it.copy(readings = it.readings.toMutableList().apply { removeAt(index) }, isCalculated = false) }
         }
     }
@@ -180,7 +191,7 @@ class DcpViewModel @Inject constructor(
                 val result = state.result ?: throw IllegalStateException("Result not calculated yet")
                 
                 val borehole = state.selectedBorehole ?: if(boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-                val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = 0.0, latitude = 0.0, longitude = 0.0) // Added default values
+                val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = 0.0, latitude = 0.0, longitude = 0.0) 
                 val fetchedProject = borehole?.let { projectRepository.getProjectById(it.projectId) }
                 val finalProject = fetchedProject ?: Project(projectName = "General Project", clientName = "Client", location = null)
                 val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
@@ -214,6 +225,21 @@ class DcpViewModel @Inject constructor(
 
 
     fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } }
+    fun onBoreholeSelected(borehole: Borehole) {
+        viewModelScope.launch {
+            val project = projectRepository.getProjectById(borehole.projectId)
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project?.projectName ?: it.testInfo.projectName,
+                        clientName = project?.clientName ?: it.testInfo.clientName,
+                        location = project?.location ?: it.testInfo.location
+                    )
+                )
+            }
+        }
+    }
     fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) } }
 }

@@ -10,20 +10,16 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.*
-import androidx.compose.runtime.* // Corrected import
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.FloatPair
@@ -39,18 +35,24 @@ import java.text.DecimalFormat
 fun DirectShearScreen(
     viewModel: DirectShearViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel,
-    onNavigateUp: () -> Unit
+    reportIdToLoad: String,
+    onNavigateBack: () -> Unit
 ) {
-    val reportState by viewModel.reportState.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+    val reportState = uiState.report
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
+    // Load report if reportIdToLoad is not "new"
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
+
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    // Removed the problematic LaunchedEffect
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
@@ -68,10 +70,9 @@ fun DirectShearScreen(
         )
     }
 
-    // للاستماع لرسائل الخطأ من الـ ViewModel
     LaunchedEffect(Unit) {
         viewModel.userMessage.collect { msgId ->
-            msgId?.let { snackbarHostState.showSnackbar("Message: $it") } // يفضل جلب النص من الموارد
+            msgId?.let { snackbarHostState.showSnackbar("Message: $it") }
         }
     }
 
@@ -91,7 +92,7 @@ fun DirectShearScreen(
                 CenterAlignedTopAppBar(
                     title = { Text(stringResource(R.string.direct_shear_test_astm_d3080), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
-                        IconButton(onClick = onNavigateUp) {
+                        IconButton(onClick = onNavigateBack) {
                             Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
@@ -101,7 +102,7 @@ fun DirectShearScreen(
                         }
                         IconButton(onClick = {
                             viewModel.saveReport()
-                            onNavigateUp()
+                            onNavigateBack()
                         }) {
                             Icon(Icons.Filled.Save, contentDescription = "Save")
                         }
@@ -160,7 +161,7 @@ fun DirectShearScreen(
                             peakLine = result.peakRegressionPoints,
                             residualLine = result.residualRegressionPoints
                         )
-                        Spacer(modifier = Modifier.height(80.dp)) // Space for FAB
+                        Spacer(modifier = Modifier.height(80.dp))
                     }
                 }
             }
@@ -281,7 +282,7 @@ fun DirectShearInputCard(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Divider()
+            HorizontalDivider()
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
@@ -381,7 +382,6 @@ fun SpecimenInputRow(
 
 @Composable
 fun DirectShearResultCard(result: DirectShearResult) {
-    // استخدام remember لمنع إنشاء الكائن مع كل recomposition
     val df = remember { DecimalFormat("#.##") }
 
     ExpandableInfoCard(
@@ -395,7 +395,7 @@ fun DirectShearResultCard(result: DirectShearResult) {
             )
 
             if (result.residualCohesion != null && result.residualFrictionAngle != null) {
-                Divider(modifier = Modifier.padding(vertical = 12.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                 Text("Residual Parameters", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
                 Spacer(modifier = Modifier.height(4.dp))
                 ResultRow(
@@ -421,14 +421,12 @@ fun ResultRow(label1: String, value1: String, label2: String, value2: String) {
     }
 }
 
-// --- Modern UI Component: Chart ---
 @Composable
 fun ShearStressChart(
     points: List<DirectShearSpecimenPoint>,
     peakLine: List<FloatPair>,
     residualLine: List<FloatPair>?
 ) {
-    // إعداد البيانات للرسم
     val validPoints = remember(points) {
         points.mapNotNull {
             val x = it.normalStress.toFloatOrNull()
@@ -454,13 +452,11 @@ fun ShearStressChart(
                 val width = size.width - padding * 2
                 val height = size.height - padding * 2
 
-                // 1. تحديد المقاييس (Scaling)
                 val maxX = (peakLine.maxOfOrNull { it.mc } ?: 100f).coerceAtLeast(validPoints.maxOfOrNull { it.mc } ?: 100f)
                 val maxY = (peakLine.maxOfOrNull { it.dd } ?: 100f).coerceAtLeast(validPoints.maxOfOrNull { it.dd } ?: 100f)
 
-                // 2. رسم المحاور
-                drawLine(Color.Black, Offset(padding, size.height - padding), Offset(size.width - padding, size.height - padding), strokeWidth = 2f) // X-Axis
-                drawLine(Color.Black, Offset(padding, size.height - padding), Offset(padding, padding), strokeWidth = 2f) // Y-Axis
+                drawLine(Color.Black, Offset(padding, size.height - padding), Offset(size.width - padding, size.height - padding), strokeWidth = 2f)
+                drawLine(Color.Black, Offset(padding, size.height - padding), Offset(padding, padding), strokeWidth = 2f)
 
                 fun toOffset(x: Float, y: Float): Offset {
                     val px = padding + (x / maxX) * width
@@ -468,21 +464,18 @@ fun ShearStressChart(
                     return Offset(px, py)
                 }
 
-                // 3. رسم خط الذروة (Peak Line)
-                if (peakLine.isNotEmpty()) {
+                if (peakLine.size >= 2) {
                     val start = toOffset(peakLine[0].mc, peakLine[0].dd)
                     val end = toOffset(peakLine[1].mc, peakLine[1].dd)
                     drawLine(Color.Blue, start, end, strokeWidth = 4f)
                 }
 
-                // 4. رسم النقاط (Points)
                 validPoints.forEach { p ->
                     val center = toOffset(p.mc, p.dd)
                     drawCircle(Color.Red, radius = 8f, center = center)
                     drawCircle(Color.White, radius = 4f, center = center)
                 }
 
-                // تسمية المحاور (بسيط)
                 drawContext.canvas.nativeCanvas.apply {
                     drawText("Normal Stress (kPa)", size.width / 2, size.height - 5f, android.graphics.Paint().apply { textSize = 30f; textAlign = android.graphics.Paint.Align.CENTER })
                 }

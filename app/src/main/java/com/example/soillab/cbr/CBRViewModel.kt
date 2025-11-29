@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
 import com.example.soillab.cbr.repo.CbrRepository
-import com.example.soillab.project.Borehole // Corrected import
+import com.example.soillab.project.Borehole 
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.repository.ProjectRepository
@@ -44,7 +44,7 @@ data class CBRUiState(
 class CBRViewModel @Inject constructor(
     private val cbrRepository: CbrRepository,
     private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao, // [New]
+    private val reportDao: ReportDao, 
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -70,15 +70,18 @@ class CBRViewModel @Inject constructor(
 
     private fun initNewReport() {
         viewModelScope.launch {
-            // محاولة جلب بيانات الجسة لتعبئة الهيدر تلقائياً
             val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
+            val project = borehole?.let { projectRepository.getProjectById(it.projectId) }
 
             _uiState.update {
                 it.copy(
                     selectedBorehole = borehole,
                     parameters = it.parameters.copy(
                         testInfo = it.parameters.testInfo.copy(
-                            boreholeNo = borehole?.boreholeName ?: "" // Corrected .name
+                            boreholeNo = borehole?.boreholeName ?: "",
+                            projectName = project?.projectName ?: "",
+                            clientName = project?.clientName ?: "",
+                            location = project?.location ?: ""
                         )
                     ),
                     currentReportId = null
@@ -88,7 +91,6 @@ class CBRViewModel @Inject constructor(
     }
 
     fun loadReportForEditing(reportId: String?) {
-        // 🟢 (إضافة) التحقق من أن المعرف غير فارغ قبل استدعاء المستودع
         if (reportId.isNullOrBlank()) {
             viewModelScope.launch {
                 _userMessage.emit(R.string.error_loading_report)
@@ -98,10 +100,8 @@ class CBRViewModel @Inject constructor(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            // الآن نمرر reportId بثقة لأنه تم التحقق منه
             val report = cbrRepository.getReportById(reportId)
             if (report != null) {
-                // جلب الجسّة المرتبطة
                 val linkedBorehole = if (report.boreholeId.isNotBlank()) {
                     projectRepository.getBoreholeById(report.boreholeId)
                 } else null
@@ -127,18 +127,7 @@ class CBRViewModel @Inject constructor(
     // --- تحديث البيانات ---
 
     fun onParamsChange(newParams: CBRTestParameters) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        var updatedParams = newParams
-
-        // إذا كانت الجسّة مربوطة، لا تسمح بتغيير boreholeNo يدوياً
-        if (currentBorehole != null) {
-            updatedParams = newParams.copy(
-                testInfo = newParams.testInfo.copy(
-                    boreholeNo = currentBorehole.boreholeName // Corrected .name
-                )
-            )
-        }
-        _uiState.update { it.copy(parameters = updatedParams) }
+        _uiState.update { it.copy(parameters = newParams) }
     }
 
     fun onPenetrationChange(input: String) = _uiState.update { it.copy(penetrationInput = input) }
@@ -228,7 +217,7 @@ class CBRViewModel @Inject constructor(
             return
         }
 
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId // Corrected .id
+        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId 
 
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoading = true) }
@@ -272,7 +261,7 @@ class CBRViewModel @Inject constructor(
         return if (state.result != null) {
             CBRReport(
                 id = state.currentReportId ?: UUID.randomUUID().toString(),
-                boreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId, // Corrected .id
+                boreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId, 
                 testParameters = state.parameters,
                 points = state.points,
                 correctedPoints = state.correctedPoints,
@@ -317,16 +306,21 @@ class CBRViewModel @Inject constructor(
     }
 
     fun onBoreholeSelected(borehole: Borehole) {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = borehole,
-                parameters = it.parameters.copy(
-                    testInfo = it.parameters.testInfo.copy(
-                        boreholeNo = borehole.boreholeName, // Corrected .name
-                        sampleNo = ""
+        viewModelScope.launch {
+            val project = projectRepository.getProjectById(borehole.projectId)
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    parameters = it.parameters.copy(
+                        testInfo = it.parameters.testInfo.copy(
+                            boreholeNo = borehole.boreholeName,
+                            projectName = project?.projectName ?: it.parameters.testInfo.projectName,
+                            clientName = project?.clientName ?: it.parameters.testInfo.clientName,
+                            location = project?.location ?: it.parameters.testInfo.location
+                        )
                     )
                 )
-            )
+            }
         }
     }
 

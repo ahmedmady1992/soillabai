@@ -1,5 +1,11 @@
 package com.example.soillab.directshear
 
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,14 +13,20 @@ import com.example.soillab.R
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
+import com.example.soillab.project.Project
+import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfileDao
 import com.example.soillab.repository.ProjectRepository
 import com.example.soillab.directshear.repo.DirectShearRepository
-import com.example.soillab.project.Borehole
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
@@ -29,7 +41,10 @@ data class DirectShearUiState(
 class DirectShearViewModel @Inject constructor(
     private val repository: DirectShearRepository,
     private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao, // [New]
+    private val reportDao: ReportDao,
+    private val profileDao: OrganizationProfileDao,
+    private val pdfEngine: PdfReportEngine,
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -37,13 +52,13 @@ class DirectShearViewModel @Inject constructor(
     private val reportIdArg: String? = savedStateHandle["reportId"]
 
     private val _uiState = MutableStateFlow(DirectShearUiState())
-    val reportState: StateFlow<DirectShearReport> = _uiState.map { it.report }
-        .stateIn(viewModelScope, SharingStarted.Lazily, DirectShearReport())
-
-    val uiState = _uiState.asStateFlow()
+    val uiState: StateFlow<DirectShearUiState> = _uiState.asStateFlow()
 
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
+
+    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
+    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
 
     init {
         if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
@@ -85,7 +100,6 @@ class DirectShearViewModel @Inject constructor(
         }
     }
 
-    // --- New function to set selected Borehole ---
     fun setSelectedBorehole(borehole: Borehole?) {
         _uiState.update {
             it.copy(
@@ -98,8 +112,6 @@ class DirectShearViewModel @Inject constructor(
         }
     }
 
-    // --- Handling Data Changes ---
-
     fun onTestInfoChanged(newTestInfo: TestInfo) {
         updateReport { currentReport ->
             val info = if (_uiState.value.selectedBorehole != null) {
@@ -110,13 +122,12 @@ class DirectShearViewModel @Inject constructor(
     }
 
     fun onDataChanged(newData: DirectShearData) {
-        updateReport { it.copy(data = newData, result = null) } // Reset results on data change
+        updateReport { it.copy(data = newData, result = null) }
     }
 
     fun onSpecimenChanged(index: Int, specimen: DirectShearSpecimenPoint) {
         val currentData = _uiState.value.report.data
         if (index in currentData.specimens.indices) {
-            // Create new list with modified item (since list is immutable)
             val updatedSpecimens = currentData.specimens.toMutableList().apply {
                 this[index] = specimen
             }
@@ -157,7 +168,10 @@ class DirectShearViewModel @Inject constructor(
         }
 
         if (state.report.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_borehole_link_required) }
+            viewModelScope.launch {
+                _userMessage.emit(R.string.error_borehole_link_required)
+                _onRequestBoreholeLink.emit(Unit)
+            }
             return
         }
 
@@ -194,7 +208,72 @@ class DirectShearViewModel @Inject constructor(
         }
     }
 
+    fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val state = _uiState.value
+                val report = state.report
+                if (report.result == null || state.selectedBorehole == null) {
+                    throw Exception("Result or Borehole not available for export.")
+                }
+                
+                val project = projectRepository.getProjectById(state.selectedBorehole.projectId)
+                val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
+                val tempFile = File(context.cacheDir, "DirectShear_Report_${System.currentTimeMillis()}.pdf")
+
+                pdfEngine.generateDirectShearReport(
+                    project = project ?: Project(projectName="N/A", clientName="N/A", location = "N/A"), // Added location
+                    borehole = state.selectedBorehole,
+                    report = report,
+                    profile = profile,
+                    file = tempFile
+                )
+                
+                val publicUri = saveFileToPublicDownloads(tempFile, "DirectShear_Report_${report.testInfo.sampleNo}.pdf")
+                if (publicUri != null) {
+                    launch(Dispatchers.Main) { onComplete(publicUri) }
+                } else {
+                    launch(Dispatchers.Main) { onError("Failed to save PDF to Downloads.") }
+                }
+            } catch (e: Exception) {
+                launch(Dispatchers.Main) { onError(e.message ?: "An unknown error occurred.") }
+            }
+        }
+    }
+
+    private fun saveFileToPublicDownloads(tempFile: File, fileName: String): Uri? {
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SoilLab")
+            }
+        }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
+            }
+        }
+    }
+
+    fun loadExampleData() {
+        val example = DirectShearData(
+            sampleType = "Undisturbed",
+            sampleDiameter = "63.5",
+            sampleHeight = "25.4",
+            specimens = listOf(
+                DirectShearSpecimenPoint(1, "50", "30", "25"),
+                DirectShearSpecimenPoint(2, "100", "55", "45"),
+                DirectShearSpecimenPoint(3, "200", "105", "85")
+            )
+        )
+        onDataChanged(example)
+        calculate()
+    }
+
     private fun updateReport(transform: (DirectShearReport) -> DirectShearReport) {
         _uiState.update { it.copy(report = transform(it.report)) }
     }
+
+    fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
 }

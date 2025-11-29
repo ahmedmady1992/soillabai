@@ -10,10 +10,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack // Corrected import
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Business // Added specific import for Business outlined
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.*
-import androidx.compose.runtime.* // Removed unused imports
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +36,7 @@ import java.util.Locale
 fun DcpScreen(
     viewModel: DcpViewModel,
     projectViewModel: ProjectViewModel,
+    reportIdToLoad: String,
     onNavigateUp: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -42,6 +44,12 @@ fun DcpScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExporting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -78,9 +86,6 @@ fun DcpScreen(
             DcpDrawerContent(
                 testInfo = uiState.testInfo,
                 onTestInfoChange = viewModel::onTestInfoChange,
-                selectedBorehole = uiState.selectedBorehole,
-                onLinkClick = { viewModel.requestBoreholeLink() },
-                onUnlinkClick = { viewModel.onBoreholeUnlink() },
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
         }
@@ -91,7 +96,7 @@ fun DcpScreen(
                     title = { Text(stringResource(R.string.dcp_title), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") // Corrected icon
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
@@ -113,7 +118,7 @@ fun DcpScreen(
                                         }
                                         try {
                                             context.startActivity(Intent.createChooser(intent, "Open Report"))
-                                        } catch (_: Exception) { // Corrected catch block
+                                        } catch (_: Exception) {
                                             Toast.makeText(context, "No PDF viewer found.", Toast.LENGTH_SHORT).show()
                                         }
                                     },
@@ -140,6 +145,16 @@ fun DcpScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
+                    SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.selectedBorehole?.boreholeName ?: uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { viewModel.requestBoreholeLink() },
+                            actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                        )
+                    }
+                }
+                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -162,7 +177,7 @@ fun DcpScreen(
                         onPenetrationChange = { viewModel.updateReading(index, reading.cumulativeBlows, it) },
                         onDelete = { viewModel.removeReading(index) }
                     )
-                    if (index < uiState.readings.lastIndex) HorizontalDivider() // Corrected Divider
+                    if (index < uiState.readings.lastIndex) HorizontalDivider()
                 }
 
                 item {
@@ -192,9 +207,6 @@ fun DcpScreen(
 fun DcpDrawerContent(
     testInfo: TestInfo,
     onTestInfoChange: (TestInfo) -> Unit,
-    selectedBorehole: com.example.soillab.project.Borehole?,
-    onLinkClick: () -> Unit,
-    onUnlinkClick: () -> Unit,
     onCloseDrawer: () -> Unit
 ) {
     ModalDrawerSheet {
@@ -217,49 +229,7 @@ fun DcpDrawerContent(
             }
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
-
-            BoreholeLinker(
-                selectedBorehole = selectedBorehole,
-                onLinkClick = onLinkClick,
-                onUnlinkClick = onUnlinkClick
-            )
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text("Sample No.") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text("Depth (m)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text("Sample Description") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text("Test Date") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text("Tested By") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text("Checked By") },
-                modifier = Modifier.fillMaxWidth()
-            )
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
@@ -316,7 +286,6 @@ fun DcpResultSection(result: DcpResult) {
             Spacer(Modifier.height(16.dp))
             HorizontalDivider()
             
-            // Header
             Row(modifier=Modifier.padding(vertical=8.dp)){
                  Text("Layer", modifier=Modifier.weight(1f), style=MaterialTheme.typography.labelMedium)
                  Text("Depth (mm)", modifier=Modifier.weight(2f), style=MaterialTheme.typography.labelMedium)

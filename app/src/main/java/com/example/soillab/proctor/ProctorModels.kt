@@ -5,23 +5,25 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.TypeConverters
 import com.example.soillab.R
 import com.example.soillab.data.*
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// --- نماذج اختبار بروكتور ---
+// --- Proctor Test Models ---
 enum class ProctorTestType(val displayNameResId: Int) {
     STANDARD(R.string.proctor_standard),
     MODIFIED(R.string.proctor_modified)
 }
 
-@Entity(tableName = "proctor_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(tableName = "proctor_reports", indices = [Index(value = ["boreholeId"])])
 @Serializable
+@TypeConverters(ProctorTypeConverters::class)
 data class ProctorReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
+    var boreholeId: String = "",
     @Embedded var parameters: ProctorTestParameters = ProctorTestParameters(),
     var result: ProctorResult? = null
 )
@@ -50,7 +52,6 @@ data class ProctorResult(
     var fittedCurvePoints: List<FloatPair> = emptyList(),
     var zavCurvePoints: List<FloatPair> = emptyList(),
     var ninetyFivePercentMDD: Float = 0f,
-    // 🟢 (تصحيح) إضافة قيم افتراضية للمُنشئ
     var achievableDryDensity: Float? = null,
     var compactionBand: MoistureRange? = null,
     var predictedSoakedCBR: Float? = null,

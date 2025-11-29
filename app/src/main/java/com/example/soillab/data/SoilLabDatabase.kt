@@ -21,24 +21,25 @@ import com.example.soillab.data.offline.MapTileEntity
 import com.example.soillab.data.offline.OfflineMapDao
 import com.example.soillab.dcp.DcpReport
 import com.example.soillab.directshear.DirectShearReport
-import com.example.soillab.directshear.TriaxialTestReport
-import com.example.soillab.directshear.UnconfinedTestReport
+import com.example.soillab.triaxial.TriaxialTestReport // Corrected import
+import com.example.soillab.unconfined.UnconfinedTestReport // Corrected import
 import com.example.soillab.fielddensity.SandConeReport
 import com.example.soillab.fwd.FwdReport
 import com.example.soillab.hydrometer.HydrometerReport
 import com.example.soillab.liquidlimittest.AtterbergReport
 import com.example.soillab.permeability.PermeabilityReport
 import com.example.soillab.proctor.ProctorReport
-import com.example.soillab.data.ReportDao
+// import com.example.soillab.data.ReportDao // Removed unused import
+import com.example.soillab.proctor.ProctorTypeConverters
 import com.example.soillab.resilientmodulus.ResilientModulusReport
 import com.example.soillab.sieveanalysis.SieveAnalysisReport
 import com.example.soillab.specificgravity.SpecificGravityReport
 import com.example.soillab.strength.MaterialStrengthReport
 import com.example.soillab.project.Project
 import com.example.soillab.project.Borehole
-import com.example.soillab.data.Specification
-import com.example.soillab.data.ReportSummary
-import com.example.soillab.data.ReportSummaryDao
+// import com.example.soillab.data.Specification // This is a class in the same package, no explicit import needed
+// import com.example.soillab.data.ReportSummary // This is a class in the same package, no explicit import needed
+// import com.example.soillab.data.ReportSummaryDao // Removed unused import
 import com.example.soillab.consolidation.ConsolidationDao
 import com.example.soillab.project.ProjectDao
 
@@ -75,10 +76,10 @@ import com.example.soillab.project.ProjectDao
         FwdReport::class,
         MapTileEntity::class
     ],
-    version = 13,
+    version = 18,
     exportSchema = false
 )
-@TypeConverters(RoomConverters::class)
+@TypeConverters(RoomConverters::class, ProctorTypeConverters::class)
 abstract class SoilLabDatabase : RoomDatabase() {
 
     abstract fun reportDao(): ReportDao
@@ -128,7 +129,7 @@ abstract class SoilLabDatabase : RoomDatabase() {
                     try {
                         db.execSQL("ALTER TABLE `$table` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
                         db.execSQL("CREATE INDEX IF NOT EXISTS `index_${table}_boreholeId` ON `$table` (`boreholeId`)")
-                    } catch (e: Exception) { }
+                    } catch (_: Exception) { } // Replaced e with _
                 }
             }
         }
@@ -147,10 +148,10 @@ abstract class SoilLabDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 try {
                     db.execSQL("ALTER TABLE `boreholes` ADD COLUMN `latitude` REAL")
-                } catch (e: Exception) {} // Ignore if exists
+                } catch (_: Exception) {} // Ignore if exists // Replaced e with _
                 try {
                     db.execSQL("ALTER TABLE `boreholes` ADD COLUMN `longitude` REAL")
-                } catch (e: Exception) {} // Ignore if exists
+                } catch (_: Exception) {} // Ignore if exists // Replaced e with _
             }
         }
 

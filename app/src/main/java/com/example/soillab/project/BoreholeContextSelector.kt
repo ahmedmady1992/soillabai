@@ -1,5 +1,10 @@
 package com.example.soillab.project
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,18 +13,24 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.*
 import androidx.compose.runtime.* 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.soillab.R
 import com.example.soillab.project.Borehole
 import com.example.soillab.project.Project
+import com.example.soillab.util.fetchPreciseLocationWithProgress
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.maps.model.LatLng // 🟢 لدعم الإحداثيات
 import kotlinx.coroutines.launch
 
@@ -32,7 +43,7 @@ import kotlinx.coroutines.launch
 fun BoreholeContextSelector(
     viewModel: ProjectViewModel,
     sheetState: SheetState,
-    initialLocation: LatLng? = null, // 🟢 دعم الإحداثيات الأولية (من الخريطة)
+    initialLocation: LatLng? = null, // 🟢 لدعم الإحداثيات الأولية (من الخريطة)
     onDismiss: () -> Unit,
     onBoreholeSelected: (Project, Borehole) -> Unit,
     onBoreholeCreated: (Borehole) -> Unit
@@ -182,10 +193,10 @@ fun ExistingBoreholeSelector(
         // 3. القائمة المفلترة (Filtered List)
         val filteredItems = remember(boreholes, projects, selectedProject, searchQuery) {
             boreholes.mapNotNull { bh ->
-                val proj = projects.find { it.projectId == bh.projectId }
+                val proj = projects.find { it.id == bh.projectId } 
                 if (proj != null) proj to bh else null
             }.filter { (proj, bh) ->
-                (selectedProject == null || proj.projectId == selectedProject?.projectId) &&
+                (selectedProject == null || proj.id == selectedProject?.id) && 
                         (bh.boreholeName.contains(searchQuery, ignoreCase = true) || proj.projectName.contains(searchQuery, ignoreCase = true))
             }
         }
@@ -245,6 +256,41 @@ fun AddProjectAndBoreholeDialogContent(
     var lat by remember { mutableStateOf(initialLat) }
     var lon by remember { mutableStateOf(initialLon) }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isFetchingLocation by remember { mutableStateOf(false) }
+    var locationAccuracy by remember { mutableFloatStateOf(0f) }
+
+    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+    
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true || 
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            
+            isFetchingLocation = true
+            scope.launch {
+                val tokenSource = CancellationTokenSource()
+                val result = fetchPreciseLocationWithProgress(
+                    fusedLocationClient, 
+                    tokenSource,
+                    onProgress = { _, acc -> locationAccuracy = acc }
+                )
+                if (result != null) {
+                    lat = result.first.toString()
+                    lon = result.second.toString()
+                    Toast.makeText(context, "Location updated (Acc: ${String.format("%.1fm", result.third)})", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Failed to get location", Toast.LENGTH_SHORT).show()
+                }
+                isFetchingLocation = false
+            }
+        } else {
+            Toast.makeText(context, "Location permission required", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("New Project Details", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
 
@@ -287,7 +333,7 @@ fun AddProjectAndBoreholeDialogContent(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = lat, onValueChange = { lat = it },
                 label = { Text("Lat") }, modifier = Modifier.weight(1f), singleLine = true,
@@ -298,6 +344,45 @@ fun AddProjectAndBoreholeDialogContent(
                 label = { Text("Lon") }, modifier = Modifier.weight(1f), singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
+            IconButton(
+                onClick = {
+                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                         isFetchingLocation = true
+                         scope.launch {
+                             val tokenSource = CancellationTokenSource()
+                             val result = fetchPreciseLocationWithProgress(
+                                 fusedLocationClient,
+                                 tokenSource,
+                                 onProgress = { _, acc -> locationAccuracy = acc }
+                             )
+                             if (result != null) {
+                                 lat = result.first.toString()
+                                 lon = result.second.toString()
+                                 Toast.makeText(context, "Location updated (Acc: ${String.format("%.1fm", result.third)})", Toast.LENGTH_SHORT).show()
+                             } else {
+                                 Toast.makeText(context, "Failed to get location", Toast.LENGTH_SHORT).show()
+                             }
+                             isFetchingLocation = false
+                         }
+                     } else {
+                         permissionLauncher.launch(arrayOf(
+                             Manifest.permission.ACCESS_FINE_LOCATION,
+                             Manifest.permission.ACCESS_COARSE_LOCATION
+                         ))
+                     }
+                },
+                modifier = Modifier.padding(top = 8.dp),
+                enabled = !isFetchingLocation
+            ) {
+                 if (isFetchingLocation) {
+                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                 } else {
+                     Icon(Icons.Outlined.MyLocation, contentDescription = "Get Location", tint = MaterialTheme.colorScheme.primary)
+                 }
+            }
+        }
+        if (isFetchingLocation && locationAccuracy > 0) {
+            Text("Updating location... Accuracy: ${String.format("%.1f", locationAccuracy)}m", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -305,7 +390,7 @@ fun AddProjectAndBoreholeDialogContent(
         Button(
             onClick = { onConfirm(projName, client, projLoc, bhName, bhDepth, lat, lon) },
             modifier = Modifier.fillMaxWidth(),
-            enabled = projName.isNotBlank() && bhName.isNotBlank()
+            enabled = projName.isNotBlank() && bhName.isNotBlank() && !isFetchingLocation
         ) {
             Text(stringResource(R.string.save_and_apply))
         }

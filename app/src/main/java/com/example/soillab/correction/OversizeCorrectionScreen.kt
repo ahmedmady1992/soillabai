@@ -41,6 +41,7 @@ import java.util.*
 fun OversizeCorrectionScreen(
     viewModel: OversizeCorrectionViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel(),
+    reportIdToLoad: String, // Added reportIdToLoad parameter
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -48,6 +49,13 @@ fun OversizeCorrectionScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Load report if reportIdToLoad is not "new"
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

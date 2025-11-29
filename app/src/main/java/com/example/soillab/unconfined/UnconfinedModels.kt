@@ -1,6 +1,6 @@
 @file:OptIn(InternalSerializationApi::class)
 
-package com.example.soillab.directshear
+package com.example.soillab.unconfined
 
 import androidx.room.Embedded
 import androidx.room.Entity
@@ -22,8 +22,8 @@ data class UnconfinedTestReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
     var boreholeId: String = "",
     @Embedded var testInfo: TestInfo = TestInfo(),
-    var data: UnconfinedTestData = UnconfinedTestData(),
-    var result: UnconfinedTestResult? = null
+    @Embedded var data: UnconfinedTestData = UnconfinedTestData(),
+    @Embedded var result: UnconfinedTestResult? = null
 )
 
 @Serializable

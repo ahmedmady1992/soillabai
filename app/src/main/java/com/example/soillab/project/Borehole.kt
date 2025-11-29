@@ -1,4 +1,5 @@
 @file:UseSerializers(UUIDSerializer::class)
+@file:OptIn(kotlinx.serialization.InternalSerializationApi::class, kotlinx.serialization.ExperimentalSerializationApi::class)
 package com.example.soillab.project
 
 import androidx.room.Entity
@@ -6,7 +7,6 @@ import androidx.room.PrimaryKey
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
-// Removed import java.time.Instant
 import java.util.UUID
 
 @Entity(tableName = "boreholes")
@@ -18,5 +18,5 @@ data class Borehole(
     val depth: Double?,
     val latitude: Double?,
     val longitude: Double?,
-    val dateCreated: Long = System.currentTimeMillis() // Changed to Long and System.currentTimeMillis()
+    val dateCreated: Long = System.currentTimeMillis()
 )

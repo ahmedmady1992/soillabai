@@ -19,20 +19,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.BoreholeLinker
 import com.example.soillab.ui.components.TitledTextField
+import com.example.soillab.ui.components.TestInfoSection
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
-import android.content.Intent // Re-added for PDF viewing
-import androidx.compose.ui.graphics.vector.ImageVector // Re-added if still needed
-import androidx.compose.ui.draw.clip // Re-added if still needed
-import androidx.compose.foundation.shape.RoundedCornerShape // Re-added if still needed
-import androidx.compose.foundation.clickable // Re-added if still needed
+import android.content.Intent 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +36,7 @@ fun PermeabilityScreen(
     modifier: Modifier = Modifier,
     viewModel: PermeabilityViewModel,
     projectViewModel: ProjectViewModel,
+    reportIdToLoad: String, 
     onNavigateUp: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -48,18 +45,20 @@ fun PermeabilityScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExporting by remember { mutableStateOf(false) }
 
-    // --- User Messages ---
     LaunchedEffect(Unit) {
         viewModel.userMessage.collect { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
-    // --- Borehole Linking Logic ---
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
+
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    // Removed LaunchedEffect for viewModel.onRequestBoreholeLink
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
@@ -77,7 +76,6 @@ fun PermeabilityScreen(
         )
     }
 
-    // --- UI Structure ---
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -116,7 +114,7 @@ fun PermeabilityScreen(
                                         }
                                         try {
                                             context.startActivity(Intent.createChooser(intent, context.getString(R.string.open_report)))
-                                        } catch (e: Exception) {
+                                        } catch (_: Exception) { 
                                             Toast.makeText(context, context.getString(R.string.no_pdf_viewer_found), Toast.LENGTH_SHORT).show()
                                         }
                                     },
@@ -145,7 +143,7 @@ fun PermeabilityScreen(
                  item {
                     BoreholeLinker(
                         selectedBorehole = uiState.selectedBorehole,
-                        onLinkClick = { showBoreholeSelector = true }, // Direct control
+                        onLinkClick = { showBoreholeSelector = true }, 
                         onUnlinkClick = { viewModel.onBoreholeUnlink() }
                     )
                 }
@@ -216,42 +214,7 @@ fun PermeabilityDrawerContent(
             }
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text(stringResource(R.string.sample_no)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text(stringResource(R.string.borehole_depth_m_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text(stringResource(R.string.sample_description)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text(stringResource(R.string.test_date)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text(stringResource(R.string.tested_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text(stringResource(R.string.checked_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
@@ -397,7 +360,7 @@ fun FallingHeadInputForm(
 
 @Composable
 fun PermeabilityResultCard(result: Double) {
-    val df = DecimalFormat("0.00E0") // Scientific notation
+    val df = DecimalFormat("0.00E0")
     val formattedResult = df.format(result)
 
     Card(

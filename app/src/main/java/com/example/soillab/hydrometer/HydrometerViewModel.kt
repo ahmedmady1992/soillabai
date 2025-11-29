@@ -54,7 +54,7 @@ class HydrometerViewModel @Inject constructor(
     private val reportDao: ReportDao,
     private val pdfEngine: PdfReportEngine,
     private val profileDao: OrganizationProfileDao,
-    @param:ApplicationContext private val context: Context, // Fixed weak warning
+    @param:ApplicationContext private val context: Context, 
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -81,10 +81,16 @@ class HydrometerViewModel @Inject constructor(
     private fun initNewReport() {
         viewModelScope.launch {
             val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
+            val project = borehole?.let { projectRepository.getProjectById(it.projectId) }
             _uiState.update {
                 it.copy(
                     selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole?.boreholeName ?: "",
+                        projectName = project?.projectName ?: "",
+                        clientName = project?.clientName ?: "",
+                        location = project?.location ?: ""
+                    ),
                     currentReportId = null
                 )
             }
@@ -119,12 +125,7 @@ class HydrometerViewModel @Inject constructor(
     }
 
     fun onTestInfoChange(newInfo: TestInfo) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        if (currentBorehole != null) {
-            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = currentBorehole.boreholeName)) }
-        } else {
-            _uiState.update { it.copy(testInfo = newInfo) }
-        }
+        _uiState.update { it.copy(testInfo = newInfo) }
     }
     
     fun onDataChange(newData: HydrometerData) {
@@ -216,7 +217,7 @@ class HydrometerViewModel @Inject constructor(
                 val project = if(borehole != null) projectRepository.getProjectById(borehole.projectId) else null
                 
                 val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = 0.0, latitude = 0.0, longitude = 0.0)
-                val finalProject = project ?: Project(projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null)
+                val finalProject = project ?: Project(id = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null)
 
                 val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
                 val tempFile = File(context.cacheDir, "Hydrometer_Report_${System.currentTimeMillis()}.pdf")
@@ -224,6 +225,7 @@ class HydrometerViewModel @Inject constructor(
                 pdfEngine.generateHydrometerReport(
                     project = finalProject,
                     borehole = finalBorehole,
+                    data = state.data,
                     result = result,
                     profile = profile,
                     testInfo = state.testInfo,
@@ -264,6 +266,21 @@ class HydrometerViewModel @Inject constructor(
     }
 
     fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName, sampleNo = "")) } }
+    fun onBoreholeSelected(borehole: Borehole) {
+        viewModelScope.launch {
+            val project = projectRepository.getProjectById(borehole.projectId)
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project?.projectName ?: it.testInfo.projectName,
+                        clientName = project?.clientName ?: it.testInfo.clientName,
+                        location = project?.location ?: it.testInfo.location
+                    )
+                )
+            }
+        }
+    }
     fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "", sampleNo = "")) } }
 }

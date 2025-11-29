@@ -1,0 +1,24 @@
+@file:OptIn(InternalSerializationApi::class)
+package com.example.soillab.triaxial
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.example.soillab.data.TestInfo
+import kotlinx.serialization.InternalSerializationApi
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+@Entity(
+    tableName = "triaxial_reports",
+    indices = [Index(value = ["boreholeId"])]
+)
+@Serializable
+data class TriaxialTestReport(
+    @PrimaryKey var id: String = UUID.randomUUID().toString(),
+    var boreholeId: String = "",
+    @Embedded var testInfo: TestInfo = TestInfo(),
+    var data: TriaxialTestData = TriaxialTestData(),
+    var result: TriaxialTestResult? = null
+)

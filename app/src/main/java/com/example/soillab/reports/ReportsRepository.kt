@@ -9,8 +9,10 @@ import com.example.soillab.correction.OversizeCorrectionReport
 import com.example.soillab.data.ReportDao
 import com.example.soillab.dcp.DcpReport
 import com.example.soillab.directshear.DirectShearReport
-import com.example.soillab.directshear.TriaxialTestReport
-import com.example.soillab.directshear.UnconfinedTestReport
+// Corrected import for TriaxialTestReport
+import com.example.soillab.triaxial.TriaxialTestReport
+// Corrected import for UnconfinedTestReport
+import com.example.soillab.unconfined.UnconfinedTestReport
 import com.example.soillab.fielddensity.SandConeReport
 import com.example.soillab.fwd.FwdReport
 import com.example.soillab.hydrometer.HydrometerReport
