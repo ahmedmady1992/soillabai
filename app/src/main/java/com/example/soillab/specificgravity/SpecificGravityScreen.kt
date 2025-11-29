@@ -1,19 +1,26 @@
 package com.example.soillab.specificgravity
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -26,37 +33,27 @@ import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.text.DecimalFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpecificGravityScreen(
     viewModel: SpecificGravityViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel(),
-    reportIdToLoad: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val snackbarHostState = remember { SnackbarHostState() }
 
-
-    // --- منطق ربط الجسّة ---
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { snackbarHostState.showSnackbar("Operation Update") }
-    }
-
-    // تحميل التقرير
-    LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
+        viewModel.userMessage.collect { message ->
+            message?.let { snackbarHostState.showSnackbar(it) }
+        }
     }
 
     if (showBoreholeSelector) {
@@ -64,12 +61,12 @@ fun SpecificGravityScreen(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onBoreholeCreated(borehole)
                 showBoreholeSelector = false
             }
         )
@@ -80,7 +77,7 @@ fun SpecificGravityScreen(
         drawerContent = {
             SpecificGravityDrawerContent(
                 testInfo = uiState.testInfo,
-                onTestInfoChange = { viewModel.onTestInfoChange(it) },
+                onTestInfoChange = viewModel::onTestInfoChange,
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
         }
@@ -91,10 +88,47 @@ fun SpecificGravityScreen(
                     title = { Text(stringResource(R.string.gs_title), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1R46PAG13MQSwl3USPmsl5vtKnTy5SXeV?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D854")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
+                        IconButton(onClick = {
+                            viewModel.exportToPdf(
+                                onComplete = { uri ->
+                                    val pdfIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "application/pdf")
+                                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    }
+                                    context.startActivity(pdfIntent)
+                                },
+                                onError = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
+                        }, enabled = uiState.result != null) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF")
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
@@ -105,51 +139,35 @@ fun SpecificGravityScreen(
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { padding ->
+        ) { paddingValues ->
             LazyColumn(
                 modifier = Modifier
-                    .padding(padding)
+                    .padding(paddingValues)
+                    .padding(horizontal = 16.dp)
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .background(MaterialTheme.colorScheme.surface),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 item {
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            IdentityRow(
-                                label = stringResource(R.string.location_bh),
-                                value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                                onAction = { viewModel.requestBoreholeLink() },
-                                actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
-                            )
-                        }
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.boreholeId != null) Icons.Default.LinkOff else Icons.Default.Link
+                        )
                     }
                 }
+                
                 item {
-                    DataPanel(title = stringResource(R.string.measurements)) {
-                        NeuralInput(
-                            value = uiState.massDrySoil,
-                            onValueChange = viewModel::onDrySoilMassChange,
-                            label = "Mass Dry Soil (Mo)"
-                        )
-                        NeuralInput(
-                            value = uiState.massPycWater,
-                            onValueChange = viewModel::onPycWaterMassChange,
-                            label = "Mass Pyc + Water (M2)"
-                        )
-                        NeuralInput(
-                            value = uiState.massPycSoilWater,
-                            onValueChange = viewModel::onPycSoilWaterMassChange,
-                            label = "Mass Pyc + Soil + Water (M3)"
-                        )
-                        NeuralInput(
-                            value = uiState.temperature,
-                            onValueChange = viewModel::onTempChange,
-                            label = "Temperature (°C)"
-                        )
-                    }
+                    // Removed the test type selection buttons as this screen will now only handle Fine Soil Specific Gravity
+                    FineSoilInputSection(
+                        data = uiState.fineData,
+                        onDataChange = viewModel::onFineDataChange
+                    )
                 }
+
                 item {
                     ActionButtons(
                         onCompute = viewModel::calculate,
@@ -158,26 +176,12 @@ fun SpecificGravityScreen(
                 }
 
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        OutlinedButton(onClick = { viewModel.clearData() }) {
-                            Icon(Icons.Default.Delete, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.clear))
+                    AnimatedVisibility(visible = uiState.result != null) {
+                        uiState.result?.let { result ->
+                            SpecificGravityResultSection(result = result)
                         }
                     }
                 }
-
-                item {
-                    if (uiState.result != null) {
-                        SpecificGravityResultSection(result = uiState.result!!)
-                    }
-                }
-
             }
         }
     }
@@ -203,72 +207,43 @@ fun SpecificGravityDrawerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    stringResource(R.string.report_header_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer))
-                }
+                Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
             }
             HorizontalDivider()
-
             Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text(stringResource(R.string.sample_no)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text(stringResource(R.string.borehole_depth_m_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text(stringResource(R.string.sample_description)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text(stringResource(R.string.test_date)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text(stringResource(R.string.tested_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text(stringResource(R.string.checked_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
 
+@Composable
+fun FineSoilInputSection(data: GsFineSoilData, onDataChange: (GsFineSoilData) -> Unit) {
+    SectionCard(title = stringResource(R.string.gs_fine_soil_title), icon = Icons.Outlined.Science) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuralInput(value = data.massPycnometer, onValueChange = { onDataChange(data.copy(massPycnometer = it)) }, label = stringResource(R.string.gs_mass_pycnometer_g), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.massPycnometerSoil, onValueChange = { onDataChange(data.copy(massPycnometerSoil = it)) }, label = stringResource(R.string.gs_mass_pycnometer_dry_soil_g), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.massPycnometerSoilWater, onValueChange = { onDataChange(data.copy(massPycnometerSoilWater = it)) }, label = stringResource(R.string.gs_mass_pycnometer_soil_water_g), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.massPycnometerWater, onValueChange = { onDataChange(data.copy(massPycnometerWater = it)) }, label = stringResource(R.string.gs_mass_pycnometer_water_g), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.temperature.toString(), onValueChange = { val t = it.toDoubleOrNull() ?: 20.0; onDataChange(data.copy(temperature = t)) }, label = stringResource(R.string.gs_test_temperature_c), keyboardType = KeyboardType.Decimal)
+        }
+    }
+}
+
+// CoarseAggInputSection has been removed as this screen now only handles Fine Soil Specific Gravity.
 
 @Composable
 fun SpecificGravityResultSection(result: GsResult) {
-    DataPanel(title = stringResource(R.string.analysis_results)) {
+    DataPanel(title = stringResource(R.string.gs_results_title)) {
+        // Display Fine Soil Results only
         ResultDisplay(
-            title = "Specific Gravity (Gs)",
-            value = String.format(Locale.US, "%.3f", result.specificGravity),
+            title = stringResource(R.string.gs_specific_gravity),
+            value = String.format(Locale.US, "%.3f", result.specificGravityAt20C),
             isPrimary = true
         )
-        Divider()
         ResultDisplay(
-            title = "Correction Factor (K)",
-            value = String.format(Locale.US, "%.3f", result.kFactor)
+            title = "Mass of Soil (Ws)",
+            value = "${String.format(Locale.US, "%.2f", result.massOfSoil)} g"
         )
     }
 }

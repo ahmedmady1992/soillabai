@@ -1,6 +1,8 @@
 
 package com.example.soillab.aggregate
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -8,13 +10,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Science
@@ -31,10 +29,10 @@ import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
-import com.example.soillab.reports.UnitWeightReportRenderer
+import com.example.soillab.reports.engine.renderers.UnitWeightReportRenderer
 import com.example.soillab.ui.components.*
 import kotlinx.coroutines.launch
-import java.util.UUID // Import UUID
+import java.util.* // Import UUID
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +100,27 @@ fun UnitWeightScreen(
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1LLV8jaWwJAk5P9KXy4Rlch5X_NTze9qv?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM C29")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
@@ -121,10 +140,10 @@ fun UnitWeightScreen(
                                     unitWeight = unitWeight,
                                     voidsPercent = uiState.voidsPercent
                                 )
-                                val boreholeId = uiState.selectedBorehole?.boreholeId.toString() ?: ""
+                                val boreholeId = uiState.selectedBorehole?.boreholeId?.toString() ?: ""
 
                                 val report = UnitWeightReport(
-                                    id = uiState.currentReportId ?: UUID.randomUUID().toString(),
+                                    id = uiState.currentReportId?.toString() ?: UUID.randomUUID().toString(),
                                     boreholeId = boreholeId,
                                     testInfo = uiState.testInfo,
                                     data = data,
@@ -187,7 +206,7 @@ fun UnitWeightScreen(
                     }
                 }
                 item {
-                    ActionButtons(onCompute = { viewModel.calculate() }, onLoadExample = viewModel::loadExampleData)
+                    ActionButtons(onCompute = { viewModel.calculate() }, onLoadExample = viewModel::loadAndSaveSampleData)
                 }
 
                 if (uiState.isCalculated) {
@@ -204,6 +223,7 @@ fun UnitWeightScreen(
         }
     }
 }
+
 
 
 @OptIn(ExperimentalMaterial3Api::class)

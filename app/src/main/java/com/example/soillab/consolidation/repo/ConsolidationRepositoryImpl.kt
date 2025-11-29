@@ -1,7 +1,8 @@
 package com.example.soillab.consolidation.repo
 
-import com.example.soillab.consolidation.ConsolidationDao
-import com.example.soillab.consolidation.ConsolidationTestReport // Corrected import
+import com.example.soillab.data.ConsolidationDao
+import com.example.soillab.consolidation.*
+import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -9,11 +10,17 @@ import javax.inject.Singleton
 class ConsolidationRepositoryImpl @Inject constructor(
     private val consolidationDao: ConsolidationDao
 ) : ConsolidationRepository {
-    override suspend fun saveReport(report: ConsolidationTestReport) {
-        consolidationDao.insertConsolidationTest(report)
-    }
 
-    override suspend fun getReportById(reportId: String): ConsolidationTestReport? {
-        return consolidationDao.getConsolidationTestById(reportId)
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<ConsolidationTestWithDetails>> =
+        consolidationDao.getTestsForBorehole(boreholeId)
+
+    override suspend fun getTestById(id: String): ConsolidationTestWithDetails? =
+        consolidationDao.getConsolidationTestWithDetails(id)
+
+    override suspend fun saveTest(test: ConsolidationTest, readings: List<ConsolidationReadingEntity>, result: ConsolidationResult) =
+        consolidationDao.saveCompleteTest(test, readings, result)
+
+    override suspend fun deleteTest(id: String) {
+        consolidationDao.deleteTestById(id)
     }
 }

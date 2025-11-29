@@ -1,7 +1,10 @@
 package com.example.soillab.dcp
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -9,11 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack // Corrected import
+import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.*
-import androidx.compose.runtime.* // Removed unused imports
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,12 +26,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
+import com.example.soillab.ui.navigation.AppScreen
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -47,26 +52,22 @@ fun DcpScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
-    }
-     LaunchedEffect(Unit) {
         viewModel.userMessage.collect { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
-
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onBoreholeCreated(borehole)
                 showBoreholeSelector = false
             }
         )
@@ -78,9 +79,6 @@ fun DcpScreen(
             DcpDrawerContent(
                 testInfo = uiState.testInfo,
                 onTestInfoChange = viewModel::onTestInfoChange,
-                selectedBorehole = uiState.selectedBorehole,
-                onLinkClick = { viewModel.requestBoreholeLink() },
-                onUnlinkClick = { viewModel.onBoreholeUnlink() },
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
         }
@@ -91,10 +89,31 @@ fun DcpScreen(
                     title = { Text(stringResource(R.string.dcp_title), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") // Corrected icon
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1513zp8fclsyTNSKrU3l2LBrbp1jGibw8?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D6951")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = "Edit Report Header")
                         }
@@ -111,19 +130,15 @@ fun DcpScreen(
                                             setDataAndType(uri, "application/pdf")
                                             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                                         }
-                                        try {
-                                            context.startActivity(Intent.createChooser(intent, "Open Report"))
-                                        } catch (_: Exception) { // Corrected catch block
-                                            Toast.makeText(context, "No PDF viewer found.", Toast.LENGTH_SHORT).show()
-                                        }
+                                        context.startActivity(intent)
                                     },
-                                    onError = { error ->
+                                    onError = { msg ->
                                         isExporting = false
-                                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                                        scope.launch { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
                                     }
                                 )
                             },
-                            enabled = !isExporting
+                            enabled = !isExporting && uiState.result != null
                         ) {
                             if (isExporting) CircularProgressIndicator(modifier = Modifier.size(24.dp))
                             else Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF")
@@ -134,11 +149,22 @@ fun DcpScreen(
         ) { padding ->
             LazyColumn(
                 modifier = Modifier
-                    .padding(padding)
                     .fillMaxSize()
-                    .padding(16.dp),
+                    .padding(padding)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                item {
+                    SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.boreholeId != null) Icons.Default.LinkOff else Icons.Default.Link
+                        )
+                    }
+                }
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -158,27 +184,24 @@ fun DcpScreen(
                     DcpReadingRow(
                         index = index,
                         reading = reading,
-                        onBlowsChange = { viewModel.updateReading(index, it, reading.cumulativePenetration) },
-                        onPenetrationChange = { viewModel.updateReading(index, reading.cumulativeBlows, it) },
-                        onDelete = { viewModel.removeReading(index) }
+                        onBlowsChange = { viewModel.updateReading(reading.id, it, reading.cumulativePenetration) },
+                        onPenetrationChange = { viewModel.updateReading(reading.id, reading.cumulativeBlows, it) },
+                        onDelete = { viewModel.removeReading(reading.id) }
                     )
-                    if (index < uiState.readings.lastIndex) HorizontalDivider() // Corrected Divider
+                    if (index < uiState.readings.lastIndex) HorizontalDivider()
                 }
 
                 item {
-                    Button(
-                        onClick = viewModel::calculateResults,
-                        modifier = Modifier.fillMaxWidth().padding(vertical=8.dp)
-                    ) {
-                        Icon(Icons.Default.Calculate, contentDescription=null)
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text("Calculate Results")
-                    }
+                    ActionButtons(
+                        onCompute = viewModel::calculateResults,
+                        onLoadExample = viewModel::loadExampleData,
+                        computeEnabled = uiState.readings.size > 1 && uiState.readings.last().cumulativePenetration.isNotBlank()
+                    )
                 }
 
-                if (uiState.result != null) {
-                    item {
-                        DcpResultSection(result = uiState.result!!)
+                item {
+                    AnimatedVisibility(visible = uiState.result != null) {
+                        uiState.result?.let { DcpResultSection(result = it) }
                     }
                 }
             }
@@ -192,9 +215,6 @@ fun DcpScreen(
 fun DcpDrawerContent(
     testInfo: TestInfo,
     onTestInfoChange: (TestInfo) -> Unit,
-    selectedBorehole: com.example.soillab.project.Borehole?,
-    onLinkClick: () -> Unit,
-    onUnlinkClick: () -> Unit,
     onCloseDrawer: () -> Unit
 ) {
     ModalDrawerSheet {
@@ -217,49 +237,7 @@ fun DcpDrawerContent(
             }
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
-
-            BoreholeLinker(
-                selectedBorehole = selectedBorehole,
-                onLinkClick = onLinkClick,
-                onUnlinkClick = onUnlinkClick
-            )
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text("Sample No.") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text("Depth (m)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text("Sample Description") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text("Test Date") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text("Tested By") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text("Checked By") },
-                modifier = Modifier.fillMaxWidth()
-            )
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
@@ -268,7 +246,7 @@ fun DcpDrawerContent(
 @Composable
 fun DcpReadingRow(
     index: Int,
-    reading: DcpReadingPoint,
+    reading: DcpReading,
     onBlowsChange: (String) -> Unit,
     onPenetrationChange: (String) -> Unit,
     onDelete: () -> Unit
@@ -316,7 +294,6 @@ fun DcpResultSection(result: DcpResult) {
             Spacer(Modifier.height(16.dp))
             HorizontalDivider()
             
-            // Header
             Row(modifier=Modifier.padding(vertical=8.dp)){
                  Text("Layer", modifier=Modifier.weight(1f), style=MaterialTheme.typography.labelMedium)
                  Text("Depth (mm)", modifier=Modifier.weight(2f), style=MaterialTheme.typography.labelMedium)

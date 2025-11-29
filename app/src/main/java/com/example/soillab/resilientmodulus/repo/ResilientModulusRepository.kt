@@ -1,37 +1,30 @@
 package com.example.soillab.resilientmodulus.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.resilientmodulus.ResilientModulusReport
+import com.example.soillab.data.ResilientModulusDao
+import com.example.soillab.resilientmodulus.*
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface ResilientModulusRepository {
-    val allReports: Flow<List<ResilientModulusReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<ResilientModulusReport>>
-    suspend fun getReportById(id: String): ResilientModulusReport?
-    suspend fun saveReport(report: ResilientModulusReport)
-    suspend fun deleteReport(id: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<ResilientModulusTestWithDetails>>
+    suspend fun getTestById(id: String): ResilientModulusTestWithDetails?
+    suspend fun saveTest(test: ResilientModulusTest, points: List<ModulusTestPointEntity>, result: ResilientModulusResult)
+    suspend fun deleteTest(id: String)
 }
 
 class ResilientModulusRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val dao: ResilientModulusDao
 ) : ResilientModulusRepository {
 
-    override val allReports: Flow<List<ResilientModulusReport>> =
-        reportDao.getAllResilientModulusReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<ResilientModulusTestWithDetails>> =
+        dao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<ResilientModulusReport>> =
-        reportDao.getResilientModulusReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): ResilientModulusTestWithDetails? =
+        dao.getResilientModulusTestWithDetails(id)
 
-    override suspend fun getReportById(id: String): ResilientModulusReport? =
-        reportDao.getResilientModulusReport(id)
+    override suspend fun saveTest(test: ResilientModulusTest, points: List<ModulusTestPointEntity>, result: ResilientModulusResult) =
+        dao.saveCompleteTest(test, points, result)
 
-    override suspend fun saveReport(report: ResilientModulusReport) =
-        reportDao.insertResilientModulusReport(report)
-
-    override suspend fun deleteReport(id: String) {
-        reportDao.getResilientModulusReport(id)?.let {
-            reportDao.deleteResilientModulusReport(it)
-        }
-    }
+    override suspend fun deleteTest(id: String) =
+        dao.deleteTestById(id)
 }

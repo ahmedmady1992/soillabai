@@ -1,25 +1,19 @@
-
 package com.example.soillab.aggquality
 
-import android.widget.Toast
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,24 +22,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
-import com.example.soillab.reports.SandEquivalentReportRenderer
 import com.example.soillab.ui.components.*
-import com.example.soillab.ui.theme.Green500
 import kotlinx.coroutines.launch
 import java.util.*
+import kotlin.math.ceil
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandEquivalentScreen(
     viewModel: SandEquivalentViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel(),
-    reportIdToLoad: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -58,29 +51,21 @@ fun SandEquivalentScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
-    }
-    LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
-    }
-     LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { msgId ->
-            msgId?.let { snackbarHostState.showSnackbar(context.getString(it)) }
+        viewModel.userMessage.collect { message ->
+            snackbarHostState.showSnackbar(message)
         }
     }
-
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
                 showBoreholeSelector = false
             }
         )
@@ -102,67 +87,103 @@ fun SandEquivalentScreen(
                     title = { Text(stringResource(R.string.sand_equivalent_title), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/115wnCv_pxkTcIbwO_bypUdOw5ZfjKSsC?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D2419")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
-                        IconButton(onClick = { viewModel.saveReport() }) {
-                            Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
+                        IconButton(onClick = viewModel::saveReport) {
+                            Icon(Icons.Default.Save, contentDescription = "Save")
                         }
                         IconButton(onClick = {
-                            val report = viewModel.getCurrentReport()
-                            if (report != null) {
-                                SandEquivalentReportRenderer.createPdf(context, report, projectViewModel.uiState.value.currentProject)
-                            } else {
-                                Toast.makeText(context, "Please save the report first", Toast.LENGTH_SHORT).show()
-                            }
+                            viewModel.exportToPdf(
+                                onComplete = { uri ->
+                                    val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "application/pdf")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(openIntent, "Open PDF"))
+                                },
+                                onError = { error ->
+                                    scope.launch { snackbarHostState.showSnackbar(error) }
+                                }
+                            )
                         }) {
-                             Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.export_pdf))
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF")
                         }
                     }
                 )
             },
-             snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { padding ->
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { paddingValues ->
             LazyColumn(
                 modifier = Modifier
-                    .padding(padding)
+                    .padding(paddingValues)
+                    .padding(horizontal = 16.dp)
                     .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .background(MaterialTheme.colorScheme.surface),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 item {
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
                         IdentityRow(
                             label = stringResource(R.string.location_bh),
-                            value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                            onAction = { viewModel.requestBoreholeLink() },
-                            actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                            value = uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.boreholeId != null) Icons.Default.LinkOff else Icons.Default.Link
                         )
                     }
                 }
-
                 item {
-                    SectionCard(title = stringResource(R.string.sand_eq_setup_title), icon = Icons.Outlined.Tune) {
-                        NeuralInput(
-                            value = uiState.data.specLimit,
-                            onValueChange = { viewModel.onDataChange(uiState.data.copy(specLimit = it)) },
-                            label = stringResource(R.string.sand_eq_spec_limit)
-                        )
-                    }
+                    SandEquivalentParametersInput(
+                        specLimit = uiState.specLimit,
+                        onSpecLimitChange = viewModel::onSpecLimitChange
+                    )
                 }
-
                 item {
-                    SectionCard(title = stringResource(R.string.sand_eq_readings_title), icon = Icons.Outlined.ListAlt) {
-                         SandEquivalentReadingsInputs(
-                            readings = uiState.data.readings,
-                            onAddReading = viewModel::addReading,
-                            onRemoveReading = viewModel::removeReading,
-                            onReadingChange = viewModel::onReadingChange
-                        )
+                    Text(stringResource(R.string.sand_eq_readings_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                
+                items(uiState.readings.size) { index ->
+                    val reading = uiState.readings[index]
+                    SandEquivalentReadingRow(
+                        index = index,
+                        reading = reading,
+                        onClayReadingChange = { viewModel.onReadingChange(reading.id, it, reading.sandReading) },
+                        onSandReadingChange = { viewModel.onReadingChange(reading.id, reading.clayReading, it) },
+                        onRemove = { viewModel.removeReading(reading.id) }
+                    )
+                }
+                
+                item {
+                    OutlinedButton(onClick = viewModel::addReading, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.sand_eq_add_reading))
                     }
                 }
 
@@ -173,69 +194,17 @@ fun SandEquivalentScreen(
                     )
                 }
 
-                if (uiState.result != null) {
-                    item {
-                        SandEquivalentResultPanel(
-                            result = uiState.result!!,
-                            specLimit = uiState.data.specLimit.toDoubleOrNull()
-                        )
+                item {
+                    AnimatedVisibility(visible = uiState.isCalculated && uiState.result != null) {
+                        uiState.result?.let { result ->
+                            SandEquivalentResultSection(result = result)
+                        }
                     }
                 }
             }
         }
     }
 }
-
-
-@Composable
-fun SandEquivalentReadingsInputs(
-    readings: List<SandEquivalentReading>,
-    onAddReading: () -> Unit,
-    onRemoveReading: (Int) -> Unit,
-    onReadingChange: (Int, String, String) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        readings.forEach { reading ->
-            key(reading.id) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    NeuralInput(
-                        value = reading.clayReading,
-                        onValueChange = { onReadingChange(reading.id, it, reading.sandReading) },
-                        label = stringResource(R.string.sand_eq_clay_reading),
-                        modifier = Modifier.weight(1f)
-                    )
-                    NeuralInput(
-                        value = reading.sandReading,
-                        onValueChange = { onReadingChange(reading.id, reading.clayReading, it) },
-                        label = stringResource(R.string.sand_eq_sand_reading),
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { onRemoveReading(reading.id) }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Remove Reading",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Button(
-            onClick = onAddReading,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = readings.size < 3
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-            Text(stringResource(R.string.sand_eq_add_reading))
-        }
-    }
-}
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -258,9 +227,7 @@ fun SandEquivalentDrawerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer))
-                }
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
             }
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
@@ -270,47 +237,50 @@ fun SandEquivalentDrawerContent(
 }
 
 @Composable
-fun SandEquivalentResultPanel(
-    result: SandEquivalentResult,
-    specLimit: Double?
+fun SandEquivalentParametersInput(
+    specLimit: String,
+    onSpecLimitChange: (String) -> Unit
 ) {
-    val isPass = specLimit != null && result.averageResult >= specLimit
-    val resultColor = if (specLimit == null) MaterialTheme.colorScheme.primary else if (isPass) Green500 else MaterialTheme.colorScheme.error
+    SectionCard(title = stringResource(R.string.parameters_label), icon = Icons.Outlined.Tune) {
+        NeuralInput(value = specLimit, onValueChange = onSpecLimitChange, label = "Specification Limit (%)", keyboardType = KeyboardType.Decimal)
+    }
+}
 
-    SectionCard(title = stringResource(R.string.analysis_results), icon = Icons.Default.Analytics) {
-         if (specLimit != null) {
-                val (text, color) = if (isPass) {
-                    Pair(stringResource(R.string.pass), Green500)
-                } else {
-                    Pair(stringResource(R.string.fail), MaterialTheme.colorScheme.error)
+@Composable
+fun SandEquivalentReadingRow(
+    index: Int,
+    reading: SandEquivalentReading,
+    onClayReadingChange: (String) -> Unit,
+    onSandReadingChange: (String) -> Unit,
+    onRemove: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("Reading ${index + 1}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
                 }
-                Box(
-                    modifier = Modifier.fillMaxWidth().background(color, MaterialTheme.shapes.medium).padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = text, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(12.dp))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                NeuralInput(value = reading.clayReading, onValueChange = onClayReadingChange, label = "Clay Reading", modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+                NeuralInput(value = reading.sandReading, onValueChange = onSandReadingChange, label = "Sand Reading", modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+            }
+        }
+    }
+}
+
+@Composable
+fun SandEquivalentResultSection(result: SandEquivalentResult) {
+    DataPanel(title = stringResource(R.string.analysis_results)) {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         ResultDisplay(
             title = stringResource(R.string.sand_eq_average_result),
-            value = "${String.format(Locale.US, "%.0f", result.averageResult)}%",
-            isPrimary = true,
-            valueColor = resultColor
+            value = "${String.format(Locale.US, "%.1f", result.averageResult)}% (Reported: ${ceil(result.averageResult).toInt()}%)",
+            isPrimary = true
         )
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        Text(
-            text = stringResource(R.string.sand_eq_individual_results),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        result.individualResults.forEachIndexed { index, individualResult ->
-            ResultDisplay(
-                title = "Reading ${index + 1}",
-                value = "${String.format(Locale.US, "%.0f", individualResult)}%",
-                valueColor = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }

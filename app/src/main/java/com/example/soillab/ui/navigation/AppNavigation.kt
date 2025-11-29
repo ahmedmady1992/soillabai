@@ -1,8 +1,8 @@
+// Force Refresh 4
 package com.example.soillab.ui.navigation
 
 import android.util.Log
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -26,21 +26,21 @@ import com.example.soillab.proctor.ProctorScreenImproved
 import com.example.soillab.project.BoreholeDetailsScreen
 import com.example.soillab.project.ProjectDetailsScreen
 import com.example.soillab.project.ProjectListScreen
-import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.relativesandtest.RelativeSandScreen
 import com.example.soillab.reports.ReportsHubScreen
 import com.example.soillab.reports.settings.ReportSettingsScreen
-import com.example.soillab.resilientmodulus.ResilientScreen
+import com.example.soillab.resilientmodulus.ResilientModulusScreen
 import com.example.soillab.search.SearchScreen
 import com.example.soillab.sieveanalysis.AddSpecificationScreen
 import com.example.soillab.sieveanalysis.SieveAnalysisScreenImproved
 import com.example.soillab.specificgravity.SpecificGravityScreen
 import com.example.soillab.strength.MaterialStrengthScreen
-import com.example.soillab.triaxial.TriaxialScreen
+import com.example.soillab.triaxial.TriaxialTestScreen
 import com.example.soillab.ui.BootScreen
-import com.example.soillab.ui.DashboardScreen
+import com.example.soillab.ui.DashboardRoute
 import com.example.soillab.ui.TechnicalLibraryScreen
 import com.example.soillab.unconfined.UnconfinedScreen
+import com.example.soillab.ui.reports.SavedReportsScreen
 
 @Composable
 fun AppNavigation(
@@ -59,35 +59,36 @@ fun AppNavigation(
         }
 
         composable(AppScreen.DASHBOARD.name) {
-            val projectViewModel: ProjectViewModel = hiltViewModel()
-            DashboardScreen(
-                projectViewModel = projectViewModel,
-                onNavigateToProjectList = { navController.navigate(AppScreen.PROJECT_LIST.name) },
-                onNavigateToBorehole = { boreholeId, _ -> navController.navigate("${AppScreen.BOREHOLE_DETAILS.name}/$boreholeId") },
-                onNavigateToSearch = { navController.navigate(AppScreen.SEARCH.name) },
-                onNavigateToSettings = { navController.navigate(AppScreen.SETTINGS.name) },
+            DashboardRoute(
+                onNavigateToProjectList = { navController.navigate(route = AppScreen.PROJECT_LIST.name) },
+                onNavigateToBorehole = { boreholeId: String, _: String -> navController.navigate(route = "${AppScreen.BOREHOLE_DETAILS.name}/$boreholeId") },
+                onNavigateToSearch = { navController.navigate(route = AppScreen.SEARCH.name) },
+                onNavigateToSettings = { navController.navigate(route = AppScreen.SETTINGS.name) },
                 onTestClick = { routeString ->
                     try {
                         val screen = AppScreen.valueOf(routeString)
-                        navController.navigate("${screen.name}/new/new")
-                    } catch (_: Exception) {
+                        navController.navigate(route = "${screen.name}/new/new")
+                    } catch (_ : Exception) {
                         Log.e("NavHost", "Unknown test route: $routeString")
                     }
                 },
-                onHydrometerClick = { navController.navigate("${AppScreen.HYDROMETER.name}/new/new") },
-                onPermeabilityClick = { navController.navigate("${AppScreen.PERMEABILITY.name}/new/new") },
-                onDcpClick = { navController.navigate("${AppScreen.DCP.name}/new/new") },
-                onMaterialStrengthClick = { navController.navigate("${AppScreen.MATERIAL_STRENGTH.name}/new/new") },
-                onFwdClick = { navController.navigate("${AppScreen.FWD.name}/new/new") },
-                onAggregateSgClick = { navController.navigate("${AppScreen.AGGREGATE_SG.name}/new/new") },
-                onUnitWeightClick = { navController.navigate("${AppScreen.AGGREGATE_UNIT_WEIGHT.name}/new/new") }
+                onHydrometerClick = { navController.navigate(route = "${AppScreen.HYDROMETER.name}/new/new") },
+                onPermeabilityClick = { navController.navigate(route = "${AppScreen.PERMEABILITY.name}/new/new") },
+                onDcpClick = { navController.navigate(route = "${AppScreen.DCP.name}/new/new") },
+                onMaterialStrengthClick = { navController.navigate(route = "${AppScreen.MATERIAL_STRENGTH.name}/new/new") },
+                onFwdClick = { navController.navigate(route = "${AppScreen.FWD.name}/new/new") },
+                onAggregateSgClick = { navController.navigate(route = "${AppScreen.AGGREGATE_SG.name}/new/new") },
+                onUnitWeightClick = { navController.navigate(route = "${AppScreen.AGGREGATE_UNIT_WEIGHT.name}/new/new") },
+                onNavigateToQuickTest = { /* TODO: Implement navigation for Quick Test */ },
+                onNavigateToLibrary = { navController.navigate(route = AppScreen.TECHNICAL_LIBRARY.name) },
+                onNavigateToSavedReports = { navController.navigate(route = AppScreen.SAVED_REPORTS.name) }
             )
         }
 
         composable(AppScreen.PROJECT_LIST.name) {
             ProjectListScreen(
                 viewModel = hiltViewModel(),
-                onNavigateToProject = { projectId -> navController.navigate("${AppScreen.PROJECT_DETAILS.name}/$projectId") }
+                onNavigateToProject = { projectId -> navController.navigate(route = "${AppScreen.PROJECT_DETAILS.name}/$projectId") }
             )
         }
 
@@ -97,7 +98,7 @@ fun AppNavigation(
         ) { _ ->
             ProjectDetailsScreen(
                 viewModel = hiltViewModel(),
-                onNavigateToBorehole = { boreholeId -> navController.navigate("${AppScreen.BOREHOLE_DETAILS.name}/$boreholeId") },
+                onNavigateToBorehole = { boreholeId -> navController.navigate(route = "${AppScreen.BOREHOLE_DETAILS.name}/$boreholeId") },
                 onNavigateUp = { navController.navigateUp() }
             )
         }
@@ -112,7 +113,7 @@ fun AppNavigation(
                 boreholeId = boreholeId,
                 onNavigateToTest = { screen, reportId ->
                     val rId = reportId.ifBlank { "new" }
-                    navController.navigate("${screen.name}/$boreholeId/$rId")
+                    navController.navigate(route = "${screen.name}/$boreholeId/$rId")
                 },
                 onNavigateBack = { navController.navigateUp() }
             )
@@ -127,68 +128,57 @@ fun AppNavigation(
 
         composable(testRoute(AppScreen.SIEVE_ANALYSIS), testArgs) {
             SieveAnalysisScreenImproved(
+                viewModel = hiltViewModel(),
+                projectViewModel = hiltViewModel(),
                 onNavigateBack = { navController.navigateUp() },
-                onNavigateToSettings = { navController.navigate(AppScreen.SETTINGS.name) },
-                onNavigateToAddSpec = { navController.navigate(AppScreen.ADD_SPECIFICATION.name) }
+                onNavigateToAddSpec = { navController.navigate(route = AppScreen.ADD_SPECIFICATION.name) }
             )
         }
 
-        composable(testRoute(AppScreen.ATTERBERG_LIMITS_TEST), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.ATTERBERG_LIMITS_TEST), testArgs) {
             AtterbergLimitsScreenImproved(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.PROCTOR_TEST), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.PROCTOR_TEST), testArgs) {
             ProctorScreenImproved(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.CBR_TEST), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.CBR_TEST), testArgs) {
             CBRTestScreenImproved(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.FIELD_DENSITY), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.FIELD_DENSITY), testArgs) {
             SandConeScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.SPECIFIC_GRAVITY), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.SPECIFIC_GRAVITY), testArgs) {
             SpecificGravityScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.AGGREGATE_SG), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.AGGREGATE_SG), testArgs) {
             AggregateSgScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
@@ -203,12 +193,10 @@ fun AppNavigation(
             )
         }
 
-        composable(testRoute(AppScreen.HYDROMETER), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.HYDROMETER), testArgs) {
             HydrometerScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
@@ -249,15 +237,16 @@ fun AppNavigation(
             DirectShearScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-
-                onNavigateUp = { navController.navigateUp() }
+                onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.TRIAXIAL_TEST), testArgs) {
-            TriaxialScreen(
+        composable(testRoute(AppScreen.TRIAXIAL_TEST), testArgs) { backStackEntry ->
+            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+            TriaxialTestScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
+                reportIdToLoad = reportId,
                 onNavigateUp = { navController.navigateUp() }
             )
         }
@@ -266,7 +255,7 @@ fun AppNavigation(
             UnconfinedScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                onNavigateUp = { navController.navigateUp() }
+                onNavigateBack = { navController.navigateUp() }
             )
         }
 
@@ -278,16 +267,15 @@ fun AppNavigation(
             )
         }
 
-        composable(testRoute(AppScreen.RESILIENT_MODULUS), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
-            ResilientScreen(
+        composable(testRoute(AppScreen.RESILIENT_MODULUS), testArgs) {
+            ResilientModulusScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
+        @Suppress("DEPRECATION")
         composable(testRoute(AppScreen.OVERSIZE_CORRECTION), testArgs) {
             OversizeCorrectionScreen(
                 viewModel = hiltViewModel(),
@@ -296,22 +284,18 @@ fun AppNavigation(
             )
         }
 
-        composable(testRoute(AppScreen.LA_ABRASION_TEST), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.LA_ABRASION_TEST), testArgs) {
             LAAbrasionScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.PARTICLE_SHAPE_TEST), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.PARTICLE_SHAPE_TEST), testArgs) {
             ParticleShapeScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
@@ -326,29 +310,25 @@ fun AppNavigation(
             )
         }
 
-        composable(testRoute(AppScreen.CLAY_LUMPS_TEST), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.CLAY_LUMPS_TEST), testArgs) {
             ClayLumpsScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
-        composable(testRoute(AppScreen.SAND_EQUIVALENT_TEST), testArgs) { backStackEntry ->
-            val reportId = backStackEntry.arguments?.getString("reportId") ?: "new"
+        composable(testRoute(AppScreen.SAND_EQUIVALENT_TEST), testArgs) {
             SandEquivalentScreen(
                 viewModel = hiltViewModel(),
                 projectViewModel = hiltViewModel(),
-                reportIdToLoad = reportId,
                 onNavigateBack = { navController.navigateUp() }
             )
         }
 
         composable(testRoute(AppScreen.RELATIVE_DENSITY), testArgs) {
             RelativeSandScreen(
-                viewModel = hiltViewModel()
+                onNavigateBack = { navController.navigateUp() }
             )
         }
 
@@ -356,8 +336,8 @@ fun AppNavigation(
         composable(AppScreen.REPORTS_HUB.name) {
             ReportsHubScreen(
                 viewModel = hiltViewModel(),
-                onNavigateToTest = { screen, reportId ->
-                    navController.navigate("${screen.name}/view/$reportId")
+                onNavigateToReport = { screen, boreholeId, reportId ->
+                    navController.navigate(route = "${screen.name}/$boreholeId/$reportId")
                 },
                 onNavigateBack = { navController.navigateUp() }
             )
@@ -366,8 +346,8 @@ fun AppNavigation(
         composable(AppScreen.SEARCH.name) {
             SearchScreen(
                 viewModel = hiltViewModel(),
-                onNavigateToTest = { screen, reportId ->
-                    navController.navigate("${screen.name}/view/$reportId")
+                onNavigateToReport = { screen, boreholeId, reportId ->
+                    navController.navigate(route = "${screen.name}/$boreholeId/$reportId")
                 },
                 onNavigateBack = { navController.navigateUp() }
             )
@@ -380,7 +360,19 @@ fun AppNavigation(
         }
 
         composable(AppScreen.TECHNICAL_LIBRARY.name) {
-            TechnicalLibraryScreen()
+            TechnicalLibraryScreen(
+                onNavigateBack = { navController.navigateUp() }
+            )
+        }
+
+        composable(AppScreen.SAVED_REPORTS.name) {
+            SavedReportsScreen(
+                viewModel = hiltViewModel(),
+                onNavigateBack = { navController.navigateUp() },
+                onNavigateToReport = { screen, boreholeId, reportId ->
+                    navController.navigate(route = "${screen.name}/$boreholeId/$reportId")
+                }
+            )
         }
 
         composable(AppScreen.ADD_SPECIFICATION.name) {

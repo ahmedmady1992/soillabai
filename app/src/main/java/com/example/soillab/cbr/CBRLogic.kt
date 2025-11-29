@@ -9,6 +9,16 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.random.Random
 
+// Extension function to convert CBRDataPoint to CbrDataPointEntity
+fun CBRDataPoint.toCbrDataPointEntity(testId: String, isCorrected: Boolean = false): CbrDataPointEntity {
+    return CbrDataPointEntity(
+        testId = testId,
+        penetration = this.penetration,
+        load = this.load,
+        isCorrected = isCorrected
+    )
+}
+
 object CBRCalculator {
     // الدالة الرئيسية لحساب CBR
     fun calculate(
@@ -170,67 +180,63 @@ object CBRCurveAnalyzer {
         isCorrected: Boolean,
         points: List<CBRDataPoint>
     ): CBRInsights {
-        val (qualityResId, colorHex) = classifyStrength(finalCbr)
-        val curveInterpretationResId = interpretCurveShape(isCorrected, points)
-        // 🟢 (تصحيح) تم استبدال R.string المفقودة بـ 0
-        val mrEstimate = estimateResilientModulus(finalCbr) // 🟢 (تعديل)
-        val suEstimate = estimateShearStrength(finalCbr) // 🟢 (تعديل)
-        val recommendationResId = generateRecommendations(qualityResId)
+        val (qualityRatingString, _) = classifyStrength(finalCbr) // _ to ignore colorHex
+        val curveInterpretationString = interpretCurveShape(isCorrected, points)
+        val mrEstimate = estimateResilientModulus(finalCbr)
+        val suEstimate = estimateShearStrength(finalCbr)
+        val primaryRecommendationString = generateRecommendations(qualityRatingString)
 
         // تجميع الرؤى في كائن واحد
         return CBRInsights(
-            qualityRatingResId = qualityResId,
-            ratingColorHex = colorHex,
-            curveInterpretationResId = curveInterpretationResId,
-            estimatedResilientModulus = mrEstimate, // 🟢 (تعديل)
-            estimatedShearStrength = suEstimate, // 🟢 (تعديل)
-            primaryRecommendationResId = recommendationResId
+            qualityRating = qualityRatingString,
+            curveInterpretation = curveInterpretationString,
+            estimatedResilientModulus = mrEstimate,
+            estimatedShearStrength = suEstimate,
+            primaryRecommendation = primaryRecommendationString
         )
     }
 
     // تصنيف قوة التربة بناءً على قيمة CBR النهائية
-    private fun classifyStrength(cbr: Double): Pair<Int, String> { // (معرف النص, لون ست عشري)
-        // 🟢 (تصحيح) تم استبدال جميع R.string المفقودة بـ 0
+    private fun classifyStrength(cbr: Double): Pair<String, String> { // (Quality String, Color Hex)
         return when {
-            cbr < 3 -> Pair(R.string.cbr_rating_very_poor, "#D32F2F") // 🟢 (تصحيح)
-            cbr < 7 -> Pair(R.string.cbr_rating_poor, "#FFA000") // 🟢 (تصحيح)
-            cbr < 20 -> Pair(R.string.cbr_rating_fair, "#FBC02D") // 🟢 (تصحيح)
-            cbr < 50 -> Pair(R.string.cbr_rating_good, "#7CB342") // 🟢 (تصحيح)
-            cbr < 80 -> Pair(R.string.cbr_rating_excellent, "#388E3C") // 🟢 (تصحيح)
-            else -> Pair(R.string.cbr_rating_excellent, "#1976D2") // 🟢 (تصحيح) Superior -> Excellent
+            cbr < 3 -> Pair("Very Poor", "#D32F2F")
+            cbr < 7 -> Pair("Poor", "#FFA000")
+            cbr < 20 -> Pair("Fair", "#FBC02D")
+            cbr < 50 -> Pair("Good", "#7CB342")
+            cbr < 80 -> Pair("Excellent", "#388E3C")
+            else -> Pair("Excellent", "#1976D2") // Superior -> Excellent
         }
     }
 
     // تفسير شكل منحنى CBR
-    private fun interpretCurveShape(isCorrected: Boolean, points: List<CBRDataPoint>): Int {
-        // 🟢 (تصحيح) تم استبدال جميع R.string المفقودة بـ 0
+    private fun interpretCurveShape(isCorrected: Boolean, points: List<CBRDataPoint>): String {
         if (isCorrected) {
-            return R.string.cbr_interp_corrected // 🟢 (تصحيح)
+            return "Concave curve. Correction for surface irregularities was applied (Zero-point adjusted)."
         }
         val lastPoint = points.maxByOrNull { it.penetration }
         if (lastPoint != null && lastPoint.penetration < 7.0) {
-            return R.string.cbr_interp_stopped_early // 🟢 (تصحيح)
+            return "Test stopped before 7.5mm penetration. Data may be incomplete for full curve analysis."
         }
-        return R.string.cbr_interp_normal // 🟢 (تصحيح)
+        return "Standard convex curve. No correction was necessary."
     }
 
     // تقدير معامل المرونة (Mr) من CBR (علاقة تجريبية شائعة)
-    private fun estimateResilientModulus(cbr: Double): String { // 🟢 (تعديل)
+    private fun estimateResilientModulus(cbr: Double): String {
         // Mr (MPa) ≈ 10 * CBR (لـ CBR <= 8)
         // Mr (MPa) ≈ 17.6 * CBR^0.64 (لـ CBR > 8) - (علاقة Heukelom & Klomp)
         val mrMpa = if (cbr <= 8) 10 * cbr else 17.6 * cbr.pow(0.64)
         // Mr (psi) ≈ 1500 * CBR
         val mrPsi = 1500 * cbr
 
-        // 🟢 (تعديل) إرجاع نص منسق
+        // إرجاع نص منسق
         return String.format(Locale.US, "%.0f MPa (≈ %.0f psi)", mrMpa, mrPsi)
     }
 
     // تقدير مقاومة القص غير المصرف (Su) من CBR (للتربة المتماسكة بشكل أساسي)
-    private fun estimateShearStrength(cbr: Double): String { // 🟢 (تعديل)
+    private fun estimateShearStrength(cbr: Double): String {
         // Su (kPa) ≈ 25 * CBR (علاقة تقريبية جدًا)
         val suKPa = 25 * cbr
-        // 🟢 (تعديل) إرجاع نص منسق
+        // إرجاع نص منسق
         val suRange = when {
             suKPa < 25 -> "Very Soft (0-25 kPa)"
             suKPa < 50 -> "Soft (25-50 kPa)"
@@ -244,14 +250,13 @@ object CBRCurveAnalyzer {
 
 
     // إنشاء توصية أولية بناءً على تقييم الجودة
-    private fun generateRecommendations(qualityResId: Int): Int {
-        // 🟢 (تصحيح) تم استبدال جميع R.string المفقودة بـ 0
-        return when (qualityResId) {
-            R.string.cbr_rating_very_poor -> R.string.cbr_rec_very_poor // 🟢 (تصحيح)
-            R.string.cbr_rating_poor -> R.string.cbr_rec_poor // 🟢 (تصحيح)
-            R.string.cbr_rating_fair -> R.string.cbr_rec_fair // 🟢 (تصحيح)
-            R.string.cbr_rating_good -> R.string.cbr_rec_good // 🟢 (تصحيح)
-            else -> R.string.cbr_rec_excellent // 🟢 (تصحيح)
+    private fun generateRecommendations(qualityRating: String): String {
+        return when (qualityRating) {
+            "Very Poor" -> "Very poor subgrade. High frost potential and low strength. Unsuitable for fill without stabilization."
+            "Poor" -> "Poor to fair subgrade. High frost potential and low strength. Usable as embankment fill if moisture-controlled."
+            "Fair" -> "Good for subgrade or select fill. Check plasticity and frost susceptibility."
+            "Good" -> "Excellent material for base, subbase, or engineered fill."
+            else -> "Excellent material for base, subbase, or engineered fill." // For "Excellent"
         }
     }
 }
@@ -268,14 +273,13 @@ object CBRExampleDataGenerator {
         val curveType: String, // "normal", "soft_surface" (يحتاج تصحيح)
         val noiseFactor: Double
     ) {
-        // 🟢 (تصحيح) تم استبدال جميع R.string المفقودة بـ 0
-        WEAK_CLAY(R.string.example_desc_cbr_soft_clay, 3.0, "soft_surface", 0.05), // 🟢 (تصحيح)
-        MEDIUM_SAND(R.string.example_desc_cbr_good_subbase, 15.0, "normal", 0.03), // 🟢 (تصحيح)
-        GOOD_BASE_COURSE(R.string.example_desc_cbr_correction, 80.0, "normal", 0.02) // 🟢 (تصحيح)
+        WEAK_CLAY(R.string.example_desc_cbr_soft_clay, 3.0, "soft_surface", 0.05),
+        MEDIUM_SAND(R.string.example_desc_cbr_good_subbase, 15.0, "normal", 0.03),
+        GOOD_BASE_COURSE(R.string.example_desc_cbr_correction, 80.0, "normal", 0.02)
     }
 
     // دالة إنشاء بيانات المثال
-    fun generate(): ExampleCBRData {
+    fun generate(testId: String): ExampleCBRData { // Add testId parameter
         val profile = SoilProfile.values().random() // اختيار نوع تربة عشوائي
 
         // نقاط الاختراق القياسية (مم)
@@ -288,7 +292,7 @@ object CBRExampleDataGenerator {
         val targetLoad2_5 = (profile.targetCBR / 100.0) * refLoad25
         val targetLoad5_0 = max(targetLoad2_5, (profile.targetCBR / 100.0) * refLoad50) // الافتراض أن CBR@5.0 قد يكون أعلى قليلاً
 
-        val points = mutableListOf<CBRDataPoint>()
+        val cbrDataPoints = mutableListOf<CBRDataPoint>()
 
         // إضافة إزاحة صفرية إذا كان السطح ناعمًا
         val zeroOffset = if (profile.curveType == "soft_surface") Random.nextDouble(0.5, 1.5) else 0.0
@@ -310,9 +314,11 @@ object CBRExampleDataGenerator {
             val noise = (Random.nextDouble() - 0.5) * targetLoad * profile.noiseFactor
             val finalLoad = max(0.0, targetLoad + noise)
 
-            points.add(CBRDataPoint(pen, finalLoad))
+            cbrDataPoints.add(CBRDataPoint(pen, finalLoad))
         }
 
-        return ExampleCBRData(points, profile.descriptionResId)
+        val entities = cbrDataPoints.map { it.toCbrDataPointEntity(testId, isCorrected = (profile.curveType == "soft_surface")) }
+
+        return ExampleCBRData(entities, profile.descriptionResId)
     }
 }
