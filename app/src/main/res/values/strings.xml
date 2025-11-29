@@ -1,0 +1,974 @@
+<resources>
+    <!-- General -->
+    <string name="app_name">Soil Lab</string>
+    <string name="back">Back</string>
+    <string name="home">Home</string>
+    <string name="projects">Projects</string>
+    <string name="settings">Settings</string>
+    <string name="search_title">Search</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="more_info">More Info</string>
+    <string name="save">Save</string>
+    <string name="compute">Compute</string>
+    <string name="calculate">Calculate</string>
+    <string name="calculate_btn">Calculate Results</string>
+    <string name="load_example">Load Example Data</string>
+    <string name="load_example_btn">Load Example</string>
+    <string name="export">Export</string>
+    <string name="clear">Clear</string>
+    <string name="close">Close</string>
+    <string name="all">All</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="pass">Pass</string>
+    <string name="fail">Fail</string>
+    <string name="actions">Actions</string>
+    <string name="select_language">Select Language</string>
+    <string name="english">English</string>
+    <string name="arabic">Arabic</string>
+    <string name="language">Language</string>
+    <string name="choose_language">Choose Language</string>
+    <string name="feature_under_development">This feature is under development.</string>
+    <string name="info_awaiting_data_general">Enter data to begin analysis or load an example.</string>
+
+    <!-- Project & Borehole Management -->
+    <string name="dashboard_title">Soil Master Dashboard</string>
+    <string name="projects_title">Projects</string>
+    <string name="project_details_title">Project Details</string>
+    <string name="add_project">Add Project</string>
+    <string name="add_new_project">Add New Project</string>
+    <string name="edit_name">Edit Name</string>
+    <string name="project_name">Project Name</string>
+    <string name="client_name">Client Name</string>
+    <string name="client_label">Client</string>
+    <string name="location">Location</string>
+    <string name="location_label">Location</string>
+    <string name="delete_project">Delete Project</string>
+    <string name="no_projects_found">No projects found. Click the button to add a new one.</string>
+    <string name="active_projects">Active Projects</string>
+    <string name="completed">Completed</string>
+    <string name="all_projects">All Projects</string>
+    <string name="filter_by_project">Filter by Project</string>
+    <string name="borehole_details_title">Borehole Details</string>
+    <string name="add_borehole">Add Borehole</string>
+    <string name="add_new_borehole">Add New Borehole</string>
+    <string name="delete_borehole">Delete Borehole</string>
+    <string name="borehole_name_label">Borehole Name (e.g., BH-01)</string>
+    <string name="depth_label">Depth</string>
+    <string name="borehole_depth_m_label">Depth (m)</string>
+    <string name="total_boreholes">Total Boreholes</string>
+    <string name="no_boreholes_found">No boreholes found. Click the button to add a new one.</string>
+    <string name="search_projects_boreholes">Search projects &amp; boreholes...</string>
+    <string name="search_borehole_hint">Search boreholes...</string>
+    <string name="search_hint">Search by Borehole or Sample No.</string>
+
+    <!-- Context Selector & Linking -->
+    <string name="context_select_existing">Select Existing</string>
+    <string name="context_create_new">Create New</string>
+    <string name="no_projects_found_context">No projects found. Please navigate to the "Create New" tab to start.</string>
+    <string name="no_boreholes_in_project">This project has no boreholes.</string>
+    <string name="context_create_project_and_borehole">Create a New Project and Borehole</string>
+    <string name="context_select_project_prompt">Select a project to add the borehole to...</string>
+    <string name="context_select_existing_project">Select an Existing Project</string>
+    <string name="borehole_linked">Borehole Linked</string>
+    <string name="borehole_not_linked">No Borehole Linked</string>
+    <string name="borehole_link_optional_desc">Report is unlinked. Link it to a project to save, or manually enter borehole/sample info.</string>
+    <string name="borehole_link">Link to Project</string>
+    <string name="borehole_unlink">Unlink</string>
+
+    <!-- General / Shared Messages -->
+    <string name="error_loading_report">Error loading report data.</string>
+    <string name="error_invalid_numbers">Please enter valid numeric values.</string>
+    <string name="error_fill_info_and_compute">Please fill all required fields and calculate.</string>
+    <string name="error_borehole_link_required">Please link a borehole to this test.</string>
+    <string name="success_report_saved">Report saved successfully.</string>
+    <string name="error_saving_report">Failed to save report.</string>
+    <string name="example_data_loaded_no_compute">Example data loaded. Press Calculate to view results.</string>
+    <string name="measurements">Measurements</string>
+    <string name="analysis_results">Analysis Results</string>
+    <string name="confirm_deletion">Are you sure you want to delete this item?</string>
+    <string name="reports_hub">Reports Hub</string>
+
+    <!-- Sieve Analysis & Classification (USCS) -->
+    <string name="pass_pct_col">%% Passing</string>
+    <string name="uscs_gw">Well-graded gravel</string>
+    <string name="uscs_gp">Poorly graded gravel</string>
+    <string name="uscs_gc">Clayey gravel</string>
+    <string name="uscs_gm">Silty gravel</string>
+    <string name="uscs_sw">Well-graded sand</string>
+    <string name="uscs_sp">Poorly graded sand</string>
+    <string name="uscs_sc">Clayey sand</string>
+    <string name="uscs_sm">Silty sand</string>
+
+    <!-- Aggregate Specific Gravity (ASTM C127/C128) -->
+    <string name="agg_coarse_c127">Coarse Aggregate (ASTM C127)</string>
+    <string name="agg_fine_c128">Fine Aggregate (ASTM C128)</string>
+    <string name="agg_dry_mass_a">Oven-Dry Mass in Air (A)</string>
+    <string name="agg_ssd_mass_b">SSD Mass in Air (B)</string>
+    <string name="agg_submerged_mass_c">Submerged Mass in Water (C)</string>
+    <string name="agg_pyc_water_b">Mass of Pycnometer + Water (B)</string>
+    <string name="agg_pyc_sample_water_c">Mass of Pycnometer + Sample + Water (C)</string>
+    <string name="agg_ssd_mass_s">SSD Mass of Sample (S)</string>
+    <string name="agg_bulk_dry_sg">Bulk Specific Gravity (Dry)</string>
+    <string name="agg_bulk_ssd_sg">Bulk Specific Gravity (SSD)</string>
+    <string name="agg_apparent_sg">Apparent Specific Gravity</string>
+    <string name="agg_absorption">Absorption (%%)</string>
+    <string name="agg_sg_abs_title">Specific Gravity &amp; Absorption</string>
+
+    <!-- Clay Lumps & Friable Particles -->
+    <string name="clay_lumps_data_title">Test Data</string>
+    <string name="clay_lumps_initial_weight">Initial Weight (g)</string>
+    <string name="clay_lumps_final_weight">Weight After Washing (g)</string>
+    <string name="clay_lumps_spec_limit">Max Limit (%%)</string>
+    <string name="clay_lumps_percent_loss">Percentage of Clay Lumps (%%)</string>
+    <string name="clay_lumps_weight_loss">Total Weight Loss (g)</string>
+
+    <!-- Sand Equivalent -->
+    <string name="sand_eq_setup_title">Test Setup</string>
+    <string name="sand_eq_spec_limit">Min Spec Limit</string>
+    <string name="sand_eq_readings_title">Readings</string>
+    <string name="sand_eq_clay_reading">Clay Reading</string>
+    <string name="sand_eq_sand_reading">Sand Reading</string>
+    <string name="sand_eq_add_reading">Add Specimen</string>
+    <string name="sand_eq_average_result">Average Sand Equivalent</string>
+    <string name="sand_eq_individual_results">Individual Results</string>
+
+    <!-- Proctor / Compaction -->
+    <string name="proctor_mc_calculator_title">Moisture Content Calculator</string>
+    <string name="proctor_mc_can_wet">Wt. Can + Wet Soil</string>
+    <string name="proctor_mc_can_dry">Wt. Can + Dry Soil</string>
+    <string name="proctor_mc_can_weight">Wt. Can</string>
+    <string name="error_mc_calculation">Error in MC Calculation</string>
+
+    <!-- CBR -->
+    <string name="cbr_rec_very_poor">Very Poor (Subgrade)</string>
+    <string name="cbr_rec_poor">Poor to Fair (Subgrade)</string>
+    <string name="cbr_rec_fair">Fair (Subbase)</string>
+    <string name="cbr_rec_good">Good (Base/Subbase)</string>
+    <string name="cbr_rec_excellent">Excellent (Base)</string>
+    <string name="data_point_display">Penetration: %1$s mm | Load: %2$s kN</string>
+
+    <!-- Atterberg Limits -->
+    <string name="example_desc_cl">Example: Lean Clay (CL)</string>
+    <string name="example_desc_ch">Example: Fat Clay (CH)</string>
+    <string name="example_desc_ml">Example: Typical Silt (ML)</string>
+    <string name="flow_curve_analysis">Flow Curve</string>
+    <string name="plasticity_chart_analysis">Plasticity Chart</string>
+    <string name="correlation_r2">R² Correlation: %s</string>
+    <string name="graphical_analysis">Graphical Analysis</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_quick_services_title">Quick Services</string>
+    <string name="dashboard_at_a_glance">At a Glance</string>
+    <string name="dashboard_manage_projects">Manage Projects</string>
+    <string name="dashboard_info">Select a test to begin. You will be prompted to link it to a borehole.</string>
+    <string name="dashboard_recent_activity">Recent Activity</string>
+    <string name="dashboard_no_recent_activity">No recent activity. Start a new test or create a project.</string>
+
+    <!-- Test Hub -->
+    <string name="available_tests">Available Tests</string>
+    <string name="services_title">Services</string>
+    <string name="module_offline">Module is offline.</string>
+    <string name="hub_sieve">Sieve (Soil)</string>
+    <string name="hub_sieve_agg">Sieve (Aggregate)</string>
+    <string name="hub_atterberg">Atterberg Limits</string>
+    <string name="hub_proctor">Proctor Test</string>
+    <string name="hub_cbr">CBR Test</string>
+    <string name="hub_specific_gravity">Specific Gravity (Soil)</string>
+    <string name="hub_specific_gravity_agg">Specific Gravity (Agg.)</string>
+    <string name="hub_field_density">Field Density</string>
+    <string name="hub_resilient_modulus">Resilient Modulus</string>
+    <string name="hub_aggregate_tests">Aggregate Quality Tests</string>
+    <string name="shear_strength_tests">Shear Strength Tests</string>
+    <string name="settlement_tests">Settlement Tests</string>
+
+    <!-- Test Titles -->
+    <string name="sieve_title">Sieve Analysis</string>
+    <string name="atterberg_title">Atterberg Limits</string>
+    <string name="proctor_title">Proctor Compaction Test</string>
+    <string name="cbr_title">CBR Test</string>
+    <string name="gs_title">Specific Gravity</string>
+    <string name="sand_cone_title">Sand Cone</string>
+    <string name="la_abrasion_title">Aggregate Abrasion (L.A)</string>
+    <string name="particle_shape_title">Particle Shape</string>
+    <string name="soundness_title">Soundness</string>
+    <string name="clay_lumps_title">Clay Lumps</string>
+    <string name="sand_equivalent_title">Sand Equivalent</string>
+    <string name="resilient_modulus_title">Resilient Modulus</string>
+    <string name="oversize_correction_title">Oversize Correction</string>
+    <string name="direct_shear_title">Direct Shear</string>
+    <string name="unconfined_title">Unconfined Compression</string>
+    <string name="triaxial_title">Triaxial</string>
+    <string name="consolidation_title">Consolidation</string>
+    <string name="hydrometer_title">Hydrometer</string>
+    <string name="permeability_title">Permeability</string>
+    <string name="dcp_title">DCP Test</string>
+    <string name="strength_title">Material Strength</string>
+    <string name="fwd_title">FWD Test</string>
+    <string name="agg_sg_title">Aggregate Specific Gravity</string>
+    <string name="unit_weight_title">Unit Weight</string>
+
+    <!-- Test Info Section -->
+    <string name="project_identifiers">Project &amp; Sample Identifiers</string>
+    <string name="location_bh">Location/Borehole</string>
+    <string name="sample_no">Sample No.</string>
+    <string name="sample_description">Sample Description</string>
+    <string name="tested_by">Tested By</string>
+    <string name="checked_by">Checked By</string>
+    <string name="test_date">Test Date</string>
+    <string name="test_method">Test method</string>
+
+    <!-- Sieve Analysis -->
+    <string name="sieve_analysis_title">Sieve Analysis Test</string>
+    <string name="parameters_label">Test Parameters</string>
+    <string name="sample_type_label">Sample Type</string>
+    <string name="sample_type_soil">Soil Sample</string>
+    <string name="sample_type_aggregate">Aggregate Sample</string>
+    <string name="sieve_initial_weight_g">Initial Dry Weight (g)</string>
+    <string name="total_sample_weight_g">Total Sample Weight (g)</string>
+    <string name="washed_sample_question">Washed Sample?</string>
+    <string name="dry_weight_after_wash_g">Dry Weight After Wash (g)</string>
+    <string name="sieve_classification_params">Classification Inputs</string>
+    <string name="liquid_limit_abbr">L.L</string>
+    <string name="plastic_limit_abbr">P.L</string>
+    <string name="sieve_data_header">Sieve Data</string>
+    <string name="sieve_header_name">Sieve</string>
+    <string name="sieve_header_retained">Cum. Retained (g)</string>
+    <string name="sieve_header_cum_retained">%% Cum. Retained</string>
+    <string name="sieve_header_passing">%% Passing</string>
+    <string name="sieve_retained_weights">Cumulative Retained Weights</string>
+    <string name="sieve_retained_weight_g">Retained (g)</string>
+    <string name="add_sieve_btn">Add Sieve</string>
+    <string name="results_analysis_title">Results Analysis</string>
+    <string name="sieve_summary_properties">Summary Properties</string>
+    <string name="sieve_percent_gravel">Gravel (%%)</string>
+    <string name="sieve_percent_sand">Sand (%%)</string>
+    <string name="sieve_percent_fines">Fines (%%)</string>
+    <string name="gravel_pct">Gravel %%</string>
+    <string name="sand_pct">Sand %%</string>
+    <string name="fines_pct">Fines %%</string>
+    <string name="sieve_cu">Uniformity Coefficient (Cu)</string>
+    <string name="sieve_cc">Gradation Coefficient (Cc)</string>
+    <string name="sieve_fineness_modulus">Fineness Modulus (FM)</string>
+    <string name="sieve_material_loss">Material Loss</string>
+    <string name="classification_label">Classification:</string>
+    <string name="warnings_label">Warnings:</string>
+    <string name="sieve_gradation_curve">Grain Size Distribution Curve</string>
+    <string name="sieve_classify_button">Calculate &amp; Classify with Soil Master</string>
+    <string name="info_sieve_automatic">Results are auto-calculated. Enter Atterberg limits for full classification.</string>
+    <string name="spec_compare_title">Specification Comparison:</string>
+    <string name="spec_select">Select Specification</string>
+    <string name="spec_none">None</string>
+    <string name="spec_custom">Define New Custom Specification...</string>
+    <string name="custom_spec_panel_title">Custom Specification Editor</string>
+    <string name="spec_name_label">Specification Name</string>
+    <string name="min_passing">Min %% Passing</string>
+    <string name="max_passing">Max %% Passing</string>
+    <string name="save_spec">Save Specification</string>
+    <string name="spec_saudi_base_a">Saudi MOT - Base Course (A)</string>
+    <string name="spec_saudi_subbase">Saudi MOT - Subbase</string>
+    <string name="spec_astm_c33_fine">ASTM C33 - Fine Aggregate</string>
+    <string name="spec_astm_c33_57">ASTM C33 - Coarse Aggregate #57</string>
+    <string name="spec_astm_c33_67">ASTM C33 - Coarse Aggregate #67</string>
+    <string name="spec_superpave_19">Superpave (19.0mm NMAS)</string>
+
+    <!-- Atterberg Limits -->
+    <string name="flow_curve_tab">Flow Curve</string>
+    <string name="plasticity_chart_tab">Plasticity Chart</string>
+    <string name="calculation_method">Calculation Method</string>
+    <string name="liquid_limit_input">Liquid Limit // Data Entry</string>
+    <string name="plastic_limit_input">Plastic Limit // Data Entry</string>
+    <string name="add_ll_sample">Add LL Sample</string>
+    <string name="add_pl_sample">Add PL Sample</string>
+    <string name="blows">Blows</string>
+    <string name="water_content_percent">Water Content %%</string>
+    <string name="liquid_limit">Liquid Limit (LL)</string>
+    <string name="plastic_limit">Plastic Limit (PL)</string>
+    <string name="plasticity_index">Plasticity Index (PI)</string>
+    <string name="soil_classification">Soil Classification</string>
+    <string name="info_awaiting_data_atterberg">Enter LL and PL data points to begin analysis or load an example.</string>
+
+    <!-- Proctor Test -->
+    <string name="proctor_setup_title">Test Setup</string>
+    <string name="proctor_test_type_label">Test Type</string>
+    <string name="proctor_standard">Standard Proctor</string>
+    <string name="proctor_modified">Modified Proctor</string>
+    <string name="proctor_mold_weight_g">Mold Weight (g)</string>
+    <string name="proctor_mold_volume_cm3">Mold Volume (cm³)</string>
+    <string name="proctor_specific_gravity">Specific Gravity (Gs)</string>
+    <string name="proctor_data_entry_title">Test Point Entry</string>
+    <string name="proctor_wet_soil_mold_g">Wet Soil + Mold (g)</string>
+    <string name="proctor_moisture_content_percent">Moisture Content (%%)</string>
+    <string name="proctor_results_title">Test Results</string>
+    <string name="proctor_mdd">Maximum Dry Density (MDD)</string>
+    <string name="proctor_omc">Optimum Moisture Content (OMC)</string>
+    <string name="proctor_field_sim_title">Field Compaction Simulator</string>
+    <string name="proctor_field_mc_percent">Field Moisture Content (%%)</string>
+    <string name="proctor_required_compaction">Required Compaction (%%)</string>
+    <string name="proctor_achievable_density">Achievable Dry Density</string>
+    <string name="proctor_acceptable_mc_range">Acceptable Moisture Range</string>
+    <string name="proctor_predicted_cbr">Predicted CBR (Soaked)</string>
+    <string name="proctor_swell_potential">Swell Potential</string>
+
+    <!-- CBR Test -->
+    <string name="cbr_input_parameters">Test Parameters &amp; Data Entry</string>
+    <string name="test_purpose_label">Test Purpose</string>
+    <string name="purpose_subgrade">Subgrade</string>
+    <string name="purpose_subbase">Sub-base</string>
+    <string name="purpose_base_course">Base Course</string>
+    <string name="proving_ring_factor">Proving Ring Factor (kN/div)</string>
+    <string name="moisture_percent">Moisture (%%)</string>
+    <string name="dry_density">Dry Density (t/m³)</string>
+    <string name="surcharge_kg">Surcharge (kg)</string>
+    <string name="soaking_days">Soaking (days)</string>
+    <string name="required_cbr">Required CBR (%%)</string>
+    <string name="data_points">Data Points</string>
+    <string name="penetration_mm">Penetration (mm)</string>
+    <string name="dial_reading">Dial Reading (mm)</string>
+    <string name="add_point">Add</string>
+    <string name="cbr_analysis_results">Analysis Results</string>
+    <string name="cbr_at_2_5">CBR @ 2.5 mm</string>
+    <string name="load_at_2_5">Load @ 2.5 mm</string>
+    <string name="cbr_at_5_0">CBR @ 5.0 mm</string>
+    <string name="load_at_5_0">Load @ 5.0 mm</string>
+    <string name="curve_corrected">Curve Corrected</string>
+    <string name="final_cbr_value">Final CBR Value</string>
+    <string name="cbr_chart_title">CBR Load-Penetration Curve</string>
+    <string name="cbr_original_curve">Original Curve</string>
+    <string name="cbr_corrected_curve">Corrected Curve</string>
+    <string name="no_data_cbr_chart">Enter data points to see the curve.</string>
+    <string name="info_awaiting_data_cbr">Enter sample info and test data to begin analysis.</string>
+
+    <!-- Specific Gravity (Gs) -->
+    <string name="gs_fine_soil_tab">Fine Soil (Pycnometer)</string>
+    <string name="gs_coarse_agg_tab">Coarse Agg. (Basket)</string>
+    <string name="gs_results_title">Results</string>
+    <string name="gs_specific_gravity">Specific Gravity (Gs)</string>
+    <string name="gs_specific_gravity_ssd">Specific Gravity (SSD)</string>
+    <string name="gs_water_absorption">Water Absorption</string>
+    <string name="gs_fine_soil_title">Fine Soil Data (ASTM D854)</string>
+    <string name="gs_pycnometer_number">Pycnometer Number</string>
+    <string name="gs_mass_pycnometer_g">Mass of Pycnometer (g)</string>
+    <string name="gs_mass_pycnometer_dry_soil_g">Mass of Pycnometer + Dry Soil (g)</string>
+    <string name="gs_mass_pycnometer_soil_water_g">Mass of Pycnometer + Soil + Water (g)</string>
+    <string name="gs_mass_pycnometer_water_g">Mass of Pycnometer + Water (g)</string>
+    <string name="gs_test_temperature_c">Test Temperature (°C)</string>
+    <string name="gs_coarse_agg_title">Coarse Aggregate Data (ASTM C127)</string>
+    <string name="gs_mass_dry_g">Mass of Dry Sample (g)</string>
+    <string name="gs_mass_ssd_g">Mass of SSD Sample (g)</string>
+    <string name="gs_mass_submerged_g">Mass of Submerged Sample (g)</string>
+
+    <!-- Sand Cone (Field Density) -->
+    <string name="sandcone_calibration_title">Sand Calibration (AASHTO T 191)</string>
+    <string name="sandcone_sand_density_g_cm3">Bulk Density of Sand (g/cm³)</string>
+    <string name="sandcone_cone_weight_g">Weight of Sand in Cone (g)</string>
+    <string name="sandcone_field_test_title">Field Test Data</string>
+    <string name="sandcone_initial_weight_g">Initial Wt. (Jar+Cone+Sand) (g)</string>
+    <string name="sandcone_final_weight_g">Final Wt. (Jar+Cone+Sand) (g)</string>
+    <string name="sandcone_wet_soil_weight_g">Weight of Wet Soil from Hole (g)</string>
+    <string name="sandcone_proctor_link_title">Compaction Control</string>
+    <string name="sandcone_select_proctor_label">Reference Proctor Test</string>
+    <string name="sandcone_select_proctor">Select Proctor Report</string>
+    <string name="sandcone_no_proctor">Manual Entry (No Report)</string>
+    <string name="sandcone_manual_mdd_g_cm3">Manual Max Dry Density (g/cm³)</string>
+    <string name="sandcone_results_title">Field Density Results</string>
+    <string name="sandcone_sand_in_hole_g">Weight of Sand in Hole (g)</string>
+    <string name="sandcone_hole_volume_cm3">Volume of Hole (cm³)</string>
+    <string name="sandcone_wet_density_g_cm3">Wet Density (g/cm³)</string>
+    <string name="sandcone_dry_density_g_cm3">Dry Density (g/cm³)</string>
+    <string name="sandcone_mdd_g_cm3">Max Dry Density (MDD) (g/cm³)</string>
+    <string name="sandcone_compaction_percent">Compaction (%%)</string>
+    <string name="required_compaction_display">Required: %1$s%%</string>
+
+    <!-- Aggregate Quality Tests -->
+    <string name="agg_setup_tab">Setup</string>
+    <string name="agg_data_tab">Data</string>
+    <string name="agg_results_tab">Results</string>
+
+    <!-- LA Abrasion -->
+    <string name="agg_la_abrasion_title">Aggregate Abrasion (L.A)</string>
+    <string name="agg_la_setup_title">LA Abrasion Test Setup</string>
+    <string name="agg_la_grading_label">Grading (A, B, C, D)</string>
+    <string name="agg_initial_weight_g">Initial Weight (g)</string>
+    <string name="agg_final_weight_g">Final Weight (g)</string>
+    <string name="agg_la_spec_limit_percent">LA Spec Limit (%%)</string>
+    <string name="agg_la_abrasion_loss">LA Abrasion Loss</string>
+    <string name="agg_loss_weight_g">Weight Loss (g)</string>
+
+    <!-- Particle Shape -->
+    <string name="particle_shape_reports">Particle Shape Reports</string>
+    <string name="particle_shape_type_label">Particle Type</string>
+    <string name="particle_type_flat">Flat</string>
+    <string name="particle_type_elongated">Elongated</string>
+    <string name="particle_type_flat_elongated">Flat and Elongated</string>
+    <string name="particle_type_flaky">Flaky</string>
+    <string name="particle_shape_ratio_label">Dimensional Ratio</string>
+    <string name="ratio_label">Ratio</string>
+    <string name="agg_total_weight_test_fraction">Total Weight (g)</string>
+    <string name="particle_shape_weight_exceeding_g">Weight Exceeding Ratio (g)</string>
+    <string name="particle_shape_spec_limit_percent">Spec Limit (%%)</string>
+    <string name="max_limit_percent">Max Limit (%%)</string>
+    <string name="particle_shape_percent_exceeding_ratio">%% %1$s (&gt; %2$s)</string>
+    <string name="particle_shape_percent_exceeding_ratio_short">%% Exceeding (%1$s)</string>
+
+    <!-- Soundness Test -->
+    <string name="soundness_sodium_sulfate">Sodium Sulfate</string>
+    <string name="soundness_magnesium_sulfate">Magnesium Sulfate</string>
+
+    <!-- Other Aggregate Tests -->
+    <string name="agg_unit_weight_test">Aggregate Unit Weight</string>
+    <string name="relative_density">Relative Density (for sands)</string>
+
+    <!-- Shear & Settlement Tests -->
+    <!-- Direct Shear -->
+    <string name="direct_shear_test">Direct Shear Test</string>
+    <string name="direct_shear_test_astm_d3080">Direct Shear Test (ASTM D3080)</string>
+    <string name="sample_parameters">Sample Parameters</string>
+    <string name="specimen_data">Specimen Data</string>
+    <string name="specimen">Specimen</string>
+    <string name="normal_stress_kpa">Normal Stress (kPa)</string>
+    <string name="peak_shear_stress_kpa">Peak Shear Stress (kPa)</string>
+    <string name="residual_shear_stress_kpa_optional">Residual Shear Stress (kPa) (Optional)</string>
+    <string name="peak_strength_parameters">Peak Strength Parameters</string>
+    <string name="peak_cohesion_c_kpa">Cohesion (c) (kPa)</string>
+    <string name="peak_friction_angle_phi_degrees">Friction Angle (φ) (degrees)</string>
+    <string name="residual_strength_parameters">Residual Strength Parameters</string>
+    <string name="residual_cohesion_cr_kpa">Residual Cohesion (cr) (kPa)</string>
+    <string name="residual_friction_angle_phir_degrees">Residual Friction Angle (φr) (degrees)</string>
+    <!-- Unconfined Compression -->
+    <string name="unconfined_compression_test">Unconfined Compression</string>
+    <string name="unconfined_compression_test_astm_d2166">Unconfined Compression Test (ASTM D2166)</string>
+    <string name="test_readings">Test Readings</string>
+    <string name="peak_load_n">Peak Load (N)</string>
+    <string name="strain_at_failure_percent">Strain at Failure (%%)</string>
+    <string name="initial_area_m2">Initial Area (m²)</string>
+    <string name="corrected_area_m2">Corrected Area (m²)</string>
+    <string name="strength_parameters">Strength Parameters</string>
+    <string name="unconfined_compressive_strength_qu_kpa">Unconfined Compressive Strength (Qu) (kPa)</string>
+    <string name="shear_strength_su_kpa">Shear Strength (Su) (kPa)</string>
+    <!-- Triaxial Test -->
+    <string name="triaxial_test_uu">Triaxial Test (UU)</string>
+    <string name="triaxial_test_astm_d2850">Triaxial Test UU (ASTM D2850)</string>
+    <string name="confining_stress_s3_kpa">Confining Stress (σ3) (kPa)</string>
+    <string name="deviator_stress_ds_kpa">Deviator Stress (Δσ) (kPa)</string>
+    <string name="uu_strength_parameters">Strength Parameters (UU)</string>
+    <string name="cohesion_c_kpa">Cohesion (c) (kPa)</string>
+    <string name="friction_angle_phi_degrees">Friction Angle (φ) (degrees)</string>
+    <!-- Consolidation -->
+    <string name="consolidation_test">Consolidation Test</string>
+    <string name="consolidation_test_astm_d2435">Consolidation Test (ASTM D2435)</string>
+    <string name="specific_gravity_gs">Specific Gravity (Gs)</string>
+    <string name="initial_moisture_percent">Initial Moisture (%%)</string>
+    <string name="final_moisture_percent">Final Moisture (%%)</string>
+    <string name="consolidation_readings">Consolidation Readings</string>
+    <string name="pressure_kpa">Pressure (kPa)</string>
+    <string name="final_dial_reading_mm">Final Dial Reading (mm)</string>
+    <string name="initial_void_ratio_e0">Initial Void Ratio (e₀)</string>
+    <string name="compression_index_cc">Compression Index (Cc)</string>
+    <string name="recompression_index_cr">Recompression Index (Cr)</string>
+    <string name="preconsolidation_pressure_pc_kpa">Preconsolidation Pressure (Pc) (kPa)</string>
+
+    <!-- Advanced & Other Tests -->
+    <string name="resilient_modulus_test">Resilient Modulus (Mr)</string>
+    <string name="mr_info_awaiting_data">Enter sample dimensions and deformation data to calculate the K-Theta model.</string>
+    <string name="mr_setup_title">Sample &amp; Test Setup</string>
+    <string name="mr_sample_height">Sample Height (mm)</string>
+    <string name="mr_sample_diameter">Sample Diameter (mm)</string>
+    <string name="mr_test_type_label">Test Type (AASHTO T-307)</string>
+    <string name="mr_type_subgrade">Subgrade Soil</string>
+    <string name="mr_type_base">Base/Subbase Aggregate</string>
+    <string name="mr_sequence_title">Test Sequence Data</string>
+    <string name="mr_sequence_label">Sequence %d</string>
+    <string name="mr_confining_stress">Confining Stress (σ_c)</string>
+    <string name="mr_cyclic_stress">Cyclic Stress (σ_d)</string>
+    <string name="mr_resilient_deformation">Resilient Deformation (mm)</string>
+    <string name="mr_results_title">Results (K-Theta Model)</string>
+    <string name="mr_k1">K1 (Coefficient)</string>
+    <string name="mr_k2">K2 (Exponent)</string>
+    <string name="mr_r_squared">R² (Goodness of Fit)</string>
+    <string name="mr_equation">Equation</string>
+    <string name="mr_chart_title">Mr vs. Bulk Stress (Log-Log)</string>
+    <string name="mr_chart_points">Test Points (Log-Log)</string>
+    <string name="mr_chart_fit_line">K-Theta Fit Line</string>
+    <string name="permeability_test">Permeability Test</string>
+    <string name="dcp_test">DCP Test</string>
+    <string name="material_strength_test">Material Strength Test (UCS/ITS)</string>
+    <string name="fwd_test">FWD Test (Falling Weight Deflectometer)</string>
+    <string name="agg_sg_test">Aggregate Specific Gravity</string>
+    <string name="hydrometer_analysis">Hydrometer Analysis</string>
+    <string name="hydrometer_readings">Hydrometer Readings</string>
+
+    <!-- Oversize Correction -->
+    <string name="oversize_fine_fraction">Fine Fraction Data (Proctor)</string>
+    <string name="oversize_percent_fine">Percent of Fines (Pf) %%</string>
+    <string name="oversize_fine_water_content">Water Content of Fines (wf) %%</string>
+    <string name="oversize_fine_dry_density">Dry Density of Fines (γd,f)</string>
+    <string name="oversize_coarse_fraction">Coarse Fraction Data (Oversize)</string>
+    <string name="oversize_percent_coarse">Percent of Coarse (Pc) %%</string>
+    <string name="oversize_coarse_water_content">Water Content of Coarse (wc) %%</string>
+    <string name="oversize_coarse_spec_gravity">Specific Gravity of Coarse (Gs,c)</string>
+    <string name="oversize_unit_weight_water">Unit Weight of Water (γw)</string>
+    <string name="oversize_results">Corrected Results (Total)</string>
+    <string name="oversize_corrected_density">Corrected Dry Density (γd,T)</string>
+    <string name="oversize_corrected_water_content">Corrected Water Content (wT) %%</string>
+
+    <!-- Reports Hub -->
+    <string name="reports_hub_title">Reports Data Hub</string>
+    <string name="reports_hub_title_short">Reports</string>
+    <string name="no_reports_found">No reports found in the data archive.</string>
+    <string name="load_data">Load Data</string>
+    <string name="sort_options">Sort Options</string>
+    <string name="date_newest_first">Date (Newest First)</string>
+    <string name="date_oldest_first">Date (Oldest First)</string>
+    <string name="bh_no_az">BH No. (A-Z)</string>
+    <string name="bh_no_za">BH No. (Z-A)</string>
+    <string name="sieve_reports">Sieve Analysis Reports</string>
+    <string name="atterberg_reports">Atterberg Limits Reports</string>
+    <string name="proctor_reports">Proctor Reports</string>
+    <string name="cbr_reports">CBR Test Reports</string>
+    <string name="gs_reports">Specific Gravity Reports</string>
+    <string name="sandcone_reports">Field Density Reports</string>
+    <string name="resilient_modulus_reports">Resilient Modulus Reports</string>
+    <string name="oversize_correction_reports_title">Oversize Correction Reports</string>
+    <string name="report_card_bh">BH: %1$s / Sample: %2$s</string>
+    <string name="report_card_date">Date: %1$s</string>
+    <string name="report_card_class">Class.</string>
+    <string name="report_card_ll">LL</string>
+    <string name="report_card_pi">PI</string>
+    <string name="report_card_final_cbr">Final CBR</string>
+    <string name="report_card_quality">Quality</string>
+    <string name="report_card_mdd">MDD</string>
+    <string name="report_card_omc">OMC</string>
+    <string name="report_card_gs">Gs</string>
+    <string name="report_card_compaction">Compaction</string>
+    <string name="report_card_la_loss">LA Loss</string>
+    <string name="report_card_mr_k1">K1</string>
+    <string name="report_card_mr_k2">K2</string>
+    <string name="report_card_mr_r2">R²</string>
+
+    <!-- Search -->
+    <string name="search_hub_title">Search Hub</string>
+    <string name="search_prompt">Enter 3 or more characters to search all reports.</string>
+    <string name="no_search_results">No results found for your query.</string>
+
+    <!-- Map & GPS -->
+    <string name="global_map_title">Global Sites Map</string>
+    <string name="borehole_location">Borehole Location</string>
+    <string name="get_gps_location">Get Accurate GPS Location</string>
+    <string name="gps_fetching_location">Fetching accurate location...</string>
+    <string name="gps_fetching_progress">Fetching location (%1$d/10)... Accuracy: ±%2$.1f m</string>
+    <string name="gps_fetch_complete">Location fixed. Accuracy: ±%1$.1f m</string>
+    <string name="gps_permission_denied">Permission denied. Last known location is used.</string>
+    <string name="project_location_desc">Project location or coordinates (e.g., 26.42, 50.08)</string>
+    <string name="borehole_latitude">Latitude</string>
+    <string name="borehole_longitude">Longitude</string>
+    <string name="tooltip_map_type">Map</string>
+    <string name="tooltip_heatmap">Heatmap</string>
+    <string name="tooltip_3d_mode">3D Mode</string>
+    <string name="tooltip_kml">KML</string>
+    <string name="tooltip_draw_tools">Drawing Tools</string>
+    <string name="toggle_satellite_view">Toggle Satellite View</string>
+    <string name="map_draw_area">Draw Area</string>
+    <string name="map_measure_distance">Measure Distance</string>
+    <string name="map_clear_selection">Clear Drawing</string>
+    <string name="clear_drawing">Clear</string>
+    <string name="map_total_distance">Total Distance: %.1f m</string>
+    <string name="map_apply_filter">Apply Polygon Filter</string>
+    <string name="map_reset_filter">Reset Filter</string>
+    <string name="map_default_instruction">Choose a tool: Draw Area (Filter) or Measure Distance.</string>
+    <string name="map_draw_instruction">Tap on the map to add polygon points. Click "Apply Filter" when done.</string>
+    <string name="map_measure_instruction">Tap on the map to add points. Total distance will be shown.</string>
+    <string name="map_filter_active_instruction">Filter is active. Click "Reset Filter" to show all sites.</string>
+    <string name="map_polygon_instruction_start">Start drawing area: tap the first point on the map.</string>
+    <string name="map_polygon_instruction_continue">Continue drawing by adding more points to define the shape.</string>
+    <string name="map_polygon_instruction_finish">Tap the last point to close the polygon, then press "Apply Filter".</string>
+    <string name="map_measure_instruction_start">Start measuring distance: tap the first point on the map.</string>
+    <string name="map_measure_instruction_continue">Add more points to measure the total path length.</string>
+    <string name="area_info_message">Area: %1$s sq. meters</string>
+    <string name="manage_area_prompt">What would you like to do with this area?</string>
+    <string name="edit_area_title">Edit Area</string>
+    <string name="name_area_title">Name Area</string>
+    <string name="area_name_label">Area Name</string>
+    <string name="delete_area">Delete</string>
+    <string name="delete_area_confirmation_message">Are you sure you want to delete "%1$s"? This action cannot be undone.</string>
+    <string name="place_area">Place Area</string>
+    <string name="place_measurement">Place Measurement</string>
+    <string name="save_changes">Save Changes</string>
+    <string name="save_and_apply">Save and Apply</string>
+    <string name="load_kml">Load KML</string>
+    <string name="unload_kml">Unload KML</string>
+    <string name="kml_file_pinned">KML File Currently Pinned</string>
+    <string name="kml_pin_it_prompt">Pin It</string>
+    <string name="filter_active_title">Filter Active</string>
+    <string name="clear_filter">Clear Filter</string>
+    <string name="drawing_mode_draw">Draw</string>
+    <string name="drawing_mode_measure">Measure</string>
+    <string name="drawing_mode_rectangle">Rectangle</string>
+    <string name="zoom_in">Zoom In</string>
+    <string name="zoom_out">Zoom Out</string>
+
+    <!-- AI & Engineering Commentary -->
+    <string name="smart_report_title">Smart Engineering Report</string>
+    <string name="sieve_ai_commentary">AI Engineering Commentary</string>
+    <string name="sieve_ai_recommendation">Recommended Use</string>
+    <string name="prediction_panel_title">AI Engineering Predictions</string>
+    <string name="predicted_omc">Predicted OMC</string>
+    <string name="predicted_mdd">Predicted MDD</string>
+    <string name="predicted_cbr">Predicted CBR</string>
+    <string name="advanced_geo_insights">Advanced Geo-Insights</string>
+    <string name="behavior_analysis">Behavior Analysis</string>
+    <string name="engineering_properties">Engineering Properties</string>
+    <string name="cbr_engineering_properties">Engineering Properties</string>
+    <string name="recommendations">Recommendations</string>
+    <string name="quality_assessment">Quality Assessment</string>
+    <string name="swell_potential_label">Swell Potential</string>
+    <string name="compressibility_label">Compressibility</string>
+    <string name="frost_susceptibility">Frost Susceptibility</string>
+    <string name="est_permeability">Est. Permeability (k)</string>
+    <string name="soil_quality_rating">Soil Quality Rating:</string>
+    <string name="curve_interpretation">Curve Interpretation</string>
+    <string name="est_resilient_modulus">Est. Resilient Modulus (Mr)</string>
+    <string name="est_shear_strength">Est. Shear Strength (Su)</string>
+    <string name="est_subgrade_modulus">Est. Subgrade Modulus (k)</string>
+    <string name="primary_recommendation">Primary Recommendation</string>
+
+    <!-- Soil Classification Names & Descriptions -->
+    <string name="uscs_gw_desc">Well-graded Gravel (GW). Excellent foundation and base material, very stable.</string>
+    <string name="uscs_gp_desc">Poorly-graded Gravel (GP). Good drainage, but requires confinement.</string>
+    <string name="uscs_gm_desc">Silty Gravel (GM). Good material, but can be frost-susceptible.</string>
+    <string name="uscs_gc_desc">Clayey Gravel (GC). Good to fair material. Clay binder provides strength but also swell potential.</string>
+    <string name="uscs_sw_desc">Well-graded Sand (SW). Excellent foundation and fill material, good drainage.</string>
+    <string name="uscs_sp_desc">Poorly-graded Sand (SP). Good drainage, but may be unstable and requires confinement.</string>
+    <string name="uscs_sm_desc">Silty Sand (SM). Fair material, but can be frost-susceptible and has lower strength when wet.</string>
+    <string name="uscs_sc_desc">Clayey Sand (SC). Fair to good material. Properties are a mix of sand and clay.</string>
+    <string name="uscs_cl_name">Lean Clay</string>
+    <string name="uscs_cl_desc">Low to medium plasticity clay (CL). Fair subgrade when compacted.</string>
+    <string name="uscs_ml_name">Silt</string>
+    <string name="uscs_ml_desc">Low plasticity silt (ML). Fair to poor subgrade, frost susceptible.</string>
+    <string name="uscs_ch_name">Fat Clay</string>
+    <string name="uscs_ch_desc">High plasticity clay (CH). High shrink/swell potential, poor subgrade.</string>
+    <string name="uscs_mh_name">Elastic Silt</string>
+    <string name="uscs_mh_desc">High compressibility, significant frost heave potential.</string>
+    <string name="uscs_cl_ml_name">Silty Clay</string>
+    <string name="uscs_cl_ml_desc">Low plasticity silty clay (CL-ML). Borderline soil with properties of both silt and clay.</string>
+    <string name="uscs_dual_desc">Dual classification soil.</string>
+    <string name="uscs_sw_sm_desc">Well-graded Sand with Silt (SW-SM)</string>
+    <string name="uscs_sp_sm_desc">Poorly-graded Sand with Silt (SP-SM)</string>
+    <string name="uscs_sw_sc_desc">Well-graded Sand with Clay (SW-SC)</string>
+    <string name="uscs_sp_sc_desc">Poorly-graded Sand with Clay (SP-SC)</string>
+    <string name="uscs_gw_gm_desc">Well-graded Gravel with Silt (GW-GM)</string>
+    <string name="uscs_gp_gm_desc">Poorly-graded Gravel with Silt (GP-GM)</string>
+    <string name="uscs_gw_gc_desc">Well-graded Gravel with Clay (GW-GC)</string>
+    <string name="uscs_gp_gc_desc">Poorly-graded Gravel with Clay (GP-GC)</string>
+    <string name="uscs_sc_sm_desc">Silty-Clayey Sand (SC-SM). Borderline soil with properties of both silt and clay fines.</string>
+    <string name="uscs_gc_gm_desc">Silty-Clayey Gravel (GC-GM). Borderline soil with properties of both silt and clay fines.</string>
+    <string name="uscs_na_desc">Atterberg Limits are required to classify this soil.</string>
+    <string name="uscs_unknown_name">Unknown Fine Soil</string>
+    <string name="uscs_unknown_desc">Classification could not be determined.</string>
+
+    <!-- AI Behavior Enums & Ratings -->
+    <string name="swell_very_low">Very Low</string>
+    <string name="swell_low">Low</string>
+    <string name="swell_medium">Medium</string>
+    <string name="swell_high">High</string>
+    <string name="swell_very_high">Very High</string>
+    <string name="comp_very_low">Very Low</string>
+    <string name="comp_low">Low</string>
+    <string name="comp_medium">Medium</string>
+    <string name="comp_high">High</string>
+    <string name="comp_very_high">Very High</string>
+    <string name="frost_low">Low</string>
+    <string name="frost_medium">Medium</string>
+    <string name="frost_high">High</string>
+    <string name="frost_neg">Negligible</string>
+    <string name="frost_v_high">Very High</string>
+    <string name="cbr_rating_very_poor">Very Poor (CBR &lt; 3)</string>
+    <string name="cbr_rating_poor">Poor (CBR 3–7)</string>
+    <string name="cbr_rating_fair">Fair (CBR 7–20)</string>
+    <string name="cbr_rating_good">Good (CBR 20–50)</string>
+    <string name="cbr_rating_excellent">Excellent (CBR &gt; 50)</string>
+    <string name="cbr_rating_very_good">Very Good</string>
+
+    <!-- AI Recommendations -->
+    <string name="rec_cat_foundation">Foundation Support</string>
+    <string name="rec_cat_pavement">Pavement Subgrade</string>
+    <string name="rec_cat_earthworks">Earthworks/Fill</string>
+    <string name="rec_cat_slopes">Slopes</string>
+    <string name="rec_cat_compaction">Compaction</string>
+    <string name="rec_cat_drainage">Drainage &amp; Frost</string>
+    <string name="rec_use_base_subgrade">Excellent material for base, subbase, or engineered fill.</string>
+    <string name="rec_use_subgrade_select_fill">Good for subgrade or select fill. Check plasticity and frost susceptibility.</string>
+    <string name="rec_use_sand_fill_drainage">Good as drainage fill or sand cushion. May require confinement.</string>
+    <string name="rec_use_poor_subgrade_embankment">Poor subgrade. High frost potential and low strength. Usable as embankment fill if moisture-controlled.</string>
+    <string name="rec_use_very_poor_subgrade_expansive">Very poor subgrade. High plasticity and/or swell potential. Unsuitable for fill without stabilization.</string>
+    <string name="rec_use_default">Classification is N/A. Cannot provide recommendation.</string>
+    <string name="rec_found_ch">Very poor support. High swell potential. Requires special design (e.g., stiffened raft, suspended slab, or soil replacement/stabilization).</string>
+    <string name="rec_found_mh">Poor support. High compressibility. Risk of significant settlement. Consider ground improvement or deep foundations.</string>
+    <string name="rec_found_default">Fair to good support. Conventional shallow foundations likely suitable. Verify bearing capacity.</string>
+    <string name="rec_comp_ch_mh">Difficult to compact. Very sensitive to moisture content. Use heavy tamping rollers. Do not compact on the dry side of optimum.</string>
+    <string name="rec_comp_cl_ml">Fair compaction properties. Sensitive to moisture. Use sheepsfoot or pneumatic rollers.</string>
+    <string name="rec_comp_default">Good compaction properties. Use standard equipment.</string>
+    <string name="rec_drain_ml_mh">Very high frost heave potential. Requires adequate drainage and/or non-frost-susceptible cover.</string>
+    <string name="rec_drain_default">Low to medium frost potential. Standard drainage recommended.</string>
+
+    <!-- AI Quality Assessment & Warnings -->
+    <string name="improve_add_points">Data quality is POOR. At least 3 points are required by ASTM D4318 for a valid Liquid Limit curve.</string>
+    <string name="improve_check_correlation">Data quality is FAIR. The correlation coefficient (R²) is below 0.95, indicating data points are not well-aligned. Re-check calculations or re-run test points.</string>
+    <string name="improve_pl_gt_ll">Data quality is UNACCEPTABLE. The Plastic Limit (PL) cannot be higher than the Liquid Limit (LL). Please check your test results.</string>
+    <string name="ai_comment_gravel_warning">AI: USCS classified as Gravel (G), but gravel percentage is low (&lt;15%%). Classification may be borderline.</string>
+    <string name="ai_comment_sand_warning">AI: USCS classified as Sand (S), but sand percentage is low (&lt;15%%). Classification may be borderline.</string>
+    <string name="ai_comment_grading_missing">AI: Soil is Well-Graded (W), but grading coefficients (Cu, Cc) could not be calculated. Check D10, D30, D60 values.</string>
+    <string name="ai_comment_grading_mismatch">AI: Soil is Poorly-Graded (P), but grading coefficients (Cu, Cc) meet requirements for Well-Graded. Please verify calculations.</string>
+    <string name="ai_comment_ch_low_pi">AI: Soil classified as A-7-6 or CH, but Plasticity Index seems low (&lt;30) for this class. Verify Atterberg Limits.</string>
+    <string name="ai_comment_a4_high_pi">AI: Soil classified as A-4 (silty), but Plasticity Index (&gt;10) is in the range of A-6 (clayey). Verify Atterberg Limits.</string>
+    <string name="ai_comment_fines_no_atterberg">AI: Fines content is high (&gt;35%%), but Atterberg Limits were not provided. Classification is incomplete and likely incorrect.</string>
+    <string name="ai_comment_default">AI: Classification results appear consistent with input data.</string>
+
+    <!-- Example Data Descriptions -->
+    <string name="example_cl">Example: Typical Lean Clay (CL)</string>
+    <string name="example_ch">Example: Typical Fat Clay (CH)</string>
+    <string name="example_ml">Example: Typical Silt (ML)</string>
+    <string name="example_mh">Example: Typical Elastic Silt (MH)</string>
+    <string name="example_proctor_sp">Example: Poorly-Graded Sand (Modified Proctor)</string>
+    <string name="example_proctor_cl">Example: Lean Clay (Standard Proctor)</string>
+    <string name="example_proctor_gw">Example: Well-Graded Gravel (Modified Proctor)</string>
+    <string name="example_gs_fine">Example: Fine-Grained Soil (Pycnometer Method)</string>
+    <string name="example_gs_coarse">Example: Coarse Aggregate (ASTM C127)</string>
+    <string name="example_sand_cone">Example: Field Density Test (Sand Cone)</string>
+    <string name="example_la_abrasion">Example: LA Abrasion Test (Grading A)</string>
+    <string name="example_particle_shape">Example: Particle Shape (3:1 Ratio)</string>
+    <string name="example_soundness">Example: Soundness Test (Sodium Sulfate)</string>
+    <string name="example_clay_lumps">Example: Clay Lumps Test</string>
+    <string name="example_sand_equivalent">Example: Sand Equivalent Test</string>
+    <string name="example_desc_cbr_soft_clay">Example: Soft Clay (CL) - Expect low CBR, high swell, and curve correction.</string>
+    <string name="example_desc_cbr_good_subbase">Example: Good Subbase (A-1-b) - Expect high CBR and a normal curve.</string>
+    <string name="example_desc_cbr_correction">Example: Well-graded material (A-1-a) that was not properly seated, requiring correction.</string>
+
+    <!-- PDF Report Strings -->
+    <string name="rep_project">Project</string>
+    <string name="rep_sample_no">Sample No</string>
+    <string name="rep_borehole">Borehole</string>
+    <string name="rep_depth">Depth</string>
+    <string name="rep_date_tested">Date Tested</string>
+    <string name="rep_material_desc">Material Desc.</string>
+    <string name="rep_tested_by">Tested By</string>
+    <string name="rep_sampled_by">Sampled By</string>
+    <string name="rep_sieve_size_mm">Size (mm)</string>
+    <string name="rep_percent_ret">%% Ret</string>
+    <string name="rep_percent_pass">%% Pass</string>
+    <string name="rep_axis_x">Sieve Size / Grain Diameter (mm)</string>
+    <string name="rep_axis_y">Percent Passing (%%)</string>
+    <string name="rep_classification_title">Classification</string>
+    <string name="rep_remarks_title">Remarks</string>
+    <string name="aashto_label">AASHTO Classification</string>
+    <string name="material_type_label">Type of Material</string>
+    <string name="subgrade_rating_label">Subgrade Rating</string>
+    <string name="mat_granular">Granular Materials (35%% or less passing No.200)</string>
+    <string name="mat_silt_clay">Silt-Clay Materials (&gt;35%% passing No.200)</string>
+    <string name="rate_excellent_good">Excellent to Good</string>
+    <string name="rate_fair_poor">Fair to Poor</string>
+    <string name="desc_stone_fragments">Stone Fragments, Gravel and Sand</string>
+    <string name="desc_fine_sand">Fine Sand</string>
+    <string name="desc_silty_clayey_gravel">Silty or Clayey Gravel and Sand</string>
+    <string name="desc_silty_soils">Silty Soils</string>
+    <string name="desc_clayey_soils">Clayey Soils</string>
+    <string name="desc_clayey_high_plasticity">Clayey Soils (High Plasticity)</string>
+
+    <!-- General Error & Info Messages -->
+    <string name="error_at_least_two_points">At least two data points are required.</string>
+    <string name="error_at_least_one_point">At least one data point is required.</string>
+    <string name="error_at_least_three_points_proctor">At least 3 points are required to calculate the Proctor curve.</string>
+    <string name="error_regression_failed">Calculation failed. Cannot fit a valid curve to the data points.</string>
+    <string name="error_add_ll_pl_samples">Please add at least one data point for both LL and PL.</string>
+    <string name="error_invalid_pl_values">Cannot calculate Plastic Limit from the entered data.</string>
+    <string name="error_invalid_ll_values">Cannot calculate Liquid Limit from the entered data.</string>
+    <string name="error_insufficient_range">Cannot calculate. Penetration range is insufficient.</string>
+    <string name="error_fill_info_compute_mdd">Please fill sample info, compute results, and provide MDD (select a report or enter manually).</string>
+    <string name="example_data_loaded">Example data loaded. Press "Compute".</string>
+    <string name="error_spec_name_empty">Specification name cannot be empty.</string>
+    <string name="error_spec_limits_empty">Please define at least one limit for the specification.</string>
+    <string name="success_spec_saved">Custom specification saved successfully!</string>
+    <string name="error_invalid_particle_shape_weights">Invalid weights. Initial weight must be positive, and exceeding weight must be non-negative and not greater than initial weight.</string>
+    <string name="error_invalid_sample_height">Invalid sample dimensions. Height and diameter must be positive numbers.</string>
+    <string name="error_fill_all_deformations">Please enter resilient deformation values for all 15 sequences.</string>
+    <string name="error_project_id_missing">Error: Project ID is missing. Returning to dashboard.</string>
+    <string name="error_borehole_id_missing">Error: Borehole ID is missing. Cannot save report.</string>
+    <string name="warning_high_material_loss">Warning: Material loss exceeds 2%%!</string>
+    <string name="error_calculation_failed">Error: Calculation failed. Check input.</string>
+    <string name="report_saved_success">Report saved successfully!</string>
+    <string name="cbr_calc_success">Calculation successful.</string>
+    <string name="cbr_calc_warning_5mm">Warning: CBR value at 5.0 mm is higher. Retesting is recommended.</string>
+    <string name="cbr_interp_corrected">Concave curve. Correction for surface irregularities was applied (Zero-point adjusted).</string>
+    <string name="cbr_interp_stopped_early">Test stopped before 7.5mm penetration. Data may be incomplete for full curve analysis.</string>
+    <string name="cbr_interp_normal">Standard convex curve. No correction was necessary.</string>
+
+    <!-- Info Tooltips -->
+    <string name="tap_for_details">Tap for details</string>
+    <string name="info_d10_title">D10 (Effective Size)</string>
+    <string name="info_d10_content">The grain diameter for which 10% of the soil is finer. It is a key indicator of soil permeability and erodibility.</string>
+    <string name="info_d30_title">D30</string>
+    <string name="info_d30_content">The grain diameter for which 30% of the soil is finer. It is primarily used in the calculation of the Coefficient of Gradation (Cc).</string>
+    <string name="info_d60_title">D60</string>
+    <string name="info_d60_content">The grain diameter for which 60% of the soil is finer. It is used with D10 to determine the Coefficient of Uniformity (Cu).</string>
+    <string name="info_cu_title">Cu (Coefficient of Uniformity)</string>
+    <string name="info_cu_content">Calculated as D60 / D10. A value > 4 (for gravel) or > 6 (for sand) indicates a well-graded soil with a wide range of particle sizes.</string>
+    <string name="info_cc_title">Cc (Coefficient of Gradation)</string>
+    <string name="info_cc_content">Calculated as (D30)² / (D10 * D60). A value between 1 and 3 indicates a smooth, continuous gradation, a condition for well-graded soils.</string>
+    <string name="info_fm_title">FM (Fineness Modulus)</string>
+    <string name="info_fm_content">An index of the fineness of an aggregate. Calculated by summing the cumulative percentages retained on a specified series of sieves and dividing by 100. Primarily used for fine aggregate in concrete mix design.</string>
+    <string name="info_prediction_title">AI Prediction</string>
+    <string name="info_prediction_content">This value is an estimate generated by Soil Master using Multiple Linear Regression (MLR) models. These models are based on scientifically published empirical correlations from geotechnical literature, linking index properties (gradation, Atterberg limits) to engineering behavior. This provides a reliable preliminary assessment but does not replace laboratory testing for final design.</string>
+    <string name="info_final_cbr_title">Final CBR Value</string>
+    <string name="info_final_cbr_content">The California Bearing Ratio (CBR) is a penetration test for evaluating the mechanical strength of subgrades and basecourses. The final value is typically the CBR at 2.5 mm penetration, unless the value at 5.0 mm is higher, in which case re-testing is required.</string>
+    <string name="info_corrected_title">Curve Correction</string>
+    <string name="info_corrected_content">Correction is applied when the initial portion of the curve is concave, indicating surface irregularities or seating issues. A tangent is drawn from the steepest part of the curve, and its intersection with the x-axis becomes the new zero-point for penetration readings.</string>
+    <string name="info_mr_title">Resilient Modulus (Mr)</string>
+    <string name="info_mr_content">An estimate of the materials stiffness, which is critical for flexible pavement design. It is predicted from CBR using empirical correlations (e.g., Mr (psi) = 1500 * CBR). This provides a preliminary design value.</string>
+    <string name="info_su_title">Undrained Shear Strength (Su)</string>
+    <string name="info_su_content">For cohesive soils, the CBR can provide an estimate of the undrained shear strength, which represents the soils resistance to shear failure under constant volume. A common correlation is Su (kPa) ≈ 20 * CBR.</string>
+    <string name="info_k_title">Modulus of Subgrade Reaction (k)</string>
+    <string name="info_k_content">A key parameter for rigid pavement design, representing the support provided by the subgrade. It relates the pressure on the subgrade to its deflection. It is often estimated from CBR for preliminary design purposes.</string>
+    <string name="info_gs_title">Importance of Specific Gravity (Gs)</string>
+    <string name="info_gs_content">This value is crucial for quality control. It is used to calculate and plot the Zero Air Voids (ZAV) curve on the chart. The ZAV curve represents the theoretical maximum density. The actual compaction curve must always lie below this line; if it crosses, it indicates an error in the test data or the assumed Gs value.</string>
+    <string name="info_swell_title">Swell Potential</string>
+    <string name="info_swell_content">An estimate of the soils tendency to increase in volume (swell) when exposed to moisture. It is primarily influenced by the type and amount of clay minerals (plasticity) and the initial dry density. High swell potential can cause significant damage to structures.</string>
+
+    <!-- New strings from DashboardScreen.kt and SharedComponents.kt -->
+    <string name="toolbox">Toolbox</string>
+    <string name="global_search">Global Search</string>
+    <string name="offline_maps">Offline Maps</string>
+    <string name="kml_layers">KML Layers</string>
+    <string name="export_map">Export Map</string>
+    <string name="change_language">Change Language</string>
+    <string name="location_not_available">Location not available</string>
+    <string name="file_exported_successfully">File exported successfully</string>
+    <string name="export_failed">Export failed: %s</string>
+    <string name="searching_for">Searching for: %s</string>
+    <string name="voice_search_not_available">Voice search not available</string>
+    <string name="offline_map_prompt">Working in a remote area? Download the map.</string>
+    <string name="download">Download</string>
+    <string name="map_not_ready_yet">Map not ready yet, please try again</string>
+    <string name="no_data_to_export">No data to export</string>
+    <string name="speak_to_search">Speak to search...</string>
+    <string name="menu">Menu</string>
+    <string name="voice_search">Voice Search</string>
+    <string name="toggle_map_view">Toggle Map View</string>
+    <string name="result_prefix">Result: %s %%</string>
+    <string name="validation_status">Validation Status</string>
+    <string name="collapse">Collapse</string>
+    <string name="expand">Expand</string>
+
+    <!-- Strings from AddSpecificationScreen.kt -->
+    <string name="sieve_limits_title">Sieve Limits</string>
+    <string name="add_limit_btn">Add Limit</string>
+    <string name="size_mm_label">Size (mm)</string>
+    <string name="min_passing_short">Min %%</string>
+    <string name="max_passing_short">Max %%</string>
+    <string name="delete">Delete</string>
+
+    <!-- Strings from SieveAnalysisScreenImproved.kt -->
+    <string name="edit_report_header">Edit Report Header</string>
+    <string name="export_pdf">Export PDF</string>
+    <string name="open_report">Open Report</string>
+    <string name="no_pdf_viewer_found">No PDF Viewer found</string>
+    <string name="not_linked">Not Linked</string>
+    <string name="weighing_method_label">Weighing Method</string>
+    <string name="weighing_method_individual">Individual</string>
+    <string name="weighing_method_cumulative">Cumulative</string>
+    <string name="cumul_g_label">Cumul. (g)</string>
+    <string name="ret_g_label">Ret. (g)</string>
+    <string name="sieve_size_mm">%.2f mm</string>
+    <string name="percent_value_format">%.1f%%</string>
+    <string name="quality_alert_material_loss">Quality Alert: Material Loss is %s</string>
+    <string name="uscs_label">USCS</string>
+    <string name="not_available_abbr">N/A</string>
+    <string name="report_header_title">Report Header</string>
+    <string name="close_drawer">Close Drawer</string>
+    <string name="no_data_available">No data available</string>
+    <string name="gradation_label">Gradation</string>
+    <string name="upper_limit_label">Upper Limit</string>
+    <string name="lower_limit_label">Lower Limit</string>
+    <string name="cu_abbr">Cu</string>
+    <string name="cc_abbr">Cc</string>
+    <string name="d60_abbr">D60</string>
+    <string name="d10_abbr">D10</string>
+    <string name="select_specification_default">Select Specification</string>
+
+    <!-- Strings from SieveAnalysisViewModel.kt -->
+    <string name="error_saving_report_message">Save Failed: %s</string>
+    <string name="error_failed_to_save_spec">Failed to save spec</string>
+    <string name="no_results_available_error">No results available</string>
+    <string name="error_failed_to_save_to_downloads">Failed to save to Downloads</string>
+    <string name="export_failed_generic">Export Failed</string>
+
+    <!-- Strings from SieveLogic.kt -->
+    <string name="sieve_1_inch">1"</string>
+    <string name="sieve_3_4_inch">3/4"</string>
+    <string name="sieve_3_8_inch">3/8"</string>
+    <string name="sieve_no_4">#4</string>
+    <string name="sieve_no_10">#10</string>
+    <string name="sieve_no_20">#20</string>
+    <string name="sieve_no_40">#40</string>
+    <string name="sieve_no_60">#60</string>
+    <string name="sieve_no_140">#140</string>
+    <string name="sieve_no_200">#200</string>
+    <string name="sieve_pan">Pan</string>
+    <string name="sieve_2_inch">2"</string>
+    <string name="sieve_1_1_2_inch">1 1/2"</string>
+    <string name="sieve_1_2_inch">1/2"</string>
+    <string name="sieve_no_8">#8</string>
+    <string name="sieve_no_16">#16</string>
+    <string name="sieve_no_30">#30</string>
+    <string name="sieve_no_50">#50</string>
+    <string name="sieve_no_100">#100</string>
+    <string name="spec_astm_d1241_type1_base">ASTM D1241 Type I (Base)</string>
+    <string name="commentary_well_graded">Gradation is WELL-GRADED. </string>
+    <string name="commentary_poorly_graded">Gradation is POORLY-GRADED. </string>
+    <string name="commentary_high_fines_moisture_sensitivity">High fines content suggests moisture sensitivity. </string>
+    <string name="commentary_significant_clay_behavior">Significant clay behavior expected. </string>
+    <string name="commentary_silty_behavior_frost">Silty behavior: check frost susceptibility. </string>
+    <string name="commentary_dominant_gravel_stability">Dominant gravel fraction suggests high stability when compacted. </string>
+    <string name="spec_fail_message">Size %1$.2fmm: %2$s (Req: %3$.1f-%4$.1f)</string>
+
+    <!-- New strings for DashboardSheetContent -->
+    <string name="laboratory_tests_title">Laboratory Tests</string>
+    <string name="recent_projects_title">Recent Projects</string>
+    <string name="view_all">View All</string>
+    <string name="agg_unit_weight_simple_title">Aggregate Unit Weight</string>
+    <string name="triaxial_simple_title">Triaxial Test</string>
+
+    <string name="time_min">Time (min)</string>
+    <string name="reading_r">Reading (R)</string>
+    <string name="temperature_c">Temp (°C)</string>
+    <string name="calculate_results">Calculate Results</string>
+    <string name="calculated_results">Calculated Results</string>
+    <string name="time">Time</string>
+    <string name="r_corr">R(corr)</string>
+    <string name="d_mm">D (mm)</string>
+    <string name="percent_finer">%% Finer</string>
+    <string name="test_setup">Test Setup</string>
+    <string name="soil_weight_ws">Weight of Dry Soil (Ws)</string>
+    <string name="hydrometer_type">Hydrometer Type (151H/152H)</string>
+    <string name="corrections">Corrections</string>
+    <string name="meniscus_cm">Meniscus Correction (Cm)</string>
+    <string name="zero_cz">Zero Correction (Cz)</string>
+    <string name="dispersing_cd">Dispersing Agent Correction (Cd)</string>
+    <string name="calib_temp_c">Calibration Temp (°C)</string>
+
+    <!-- Permeability Test -->
+    <string name="calculate_k">Calculate Permeability (k)</string>
+    <string name="constant_head">Constant Head</string>
+    <string name="falling_head">Falling Head</string>
+    <string name="constant_head_inputs_astm_d2434">Constant Head Inputs (ASTM D2434)</string>
+    <string name="sample_length_l">Sample Length (L) cm</string>
+    <string name="sample_area_a">Sample Area (A) cm²</string>
+    <string name="constant_head_diff_h">Head Difference (h) cm</string>
+    <string name="time_t">Time (t) sec</string>
+    <string name="quantity_q">Quantity of Flow (Q) cm³</string>
+    <string name="falling_head_inputs_astm_d5084">Falling Head Inputs (ASTM D5084)</string>
+    <string name="standpipe_area_a">Standpipe Area (a) cm²</string>
+    <string name="initial_head_h1">Initial Head (h1) cm</string>
+    <string name="final_head_h2">Final Head (h2) cm</string>
+    <string name="permeability_k">Permeability (k)</string>
+</resources>
