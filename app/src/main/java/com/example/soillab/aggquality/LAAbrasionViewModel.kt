@@ -1,48 +1,41 @@
 package com.example.soillab.aggquality
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
 import com.example.soillab.aggquality.repo.AggQualityRepository
+import com.example.soillab.data.ProjectDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.Borehole
-import com.example.soillab.repository.ProjectRepository
+import com.example.soillab.reports.BaseReportViewModel
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
 data class LAAbrasionUiState(
-    val testInfo: TestInfo = TestInfo(),
-    val laAbrasionData: LAAbrasionData = LAAbrasionData(),
-    val laAbrasionResult: LAAbrasionResult? = null,
+    val report: LAAbrasionReport = LAAbrasionReport(),
     val isLoading: Boolean = false,
-    val currentLaReportId: String? = null,
+    val isCalculated: Boolean = false,
     val selectedBorehole: Borehole? = null
-)
+) {
+    val testInfo: TestInfo get() = report.testInfo
+    val laAbrasionData: LAAbrasionData get() = report.data
+    val laAbrasionResult: LAAbrasionResult? get() = report.result
+}
 
 @HiltViewModel
 class LAAbrasionViewModel @Inject constructor(
     private val repository: AggQualityRepository,
-    private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<LAAbrasionReport, LAAbrasionUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(LAAbrasionUiState())
     val uiState: StateFlow<LAAbrasionUiState> = _uiState.asStateFlow()
@@ -54,156 +47,134 @@ class LAAbrasionViewModel @Inject constructor(
     val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
 
     init {
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
-        }
+        loadInitialData()
     }
 
-    private fun initNewReport() {
-        viewModelScope.launch {
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update {
-                it.copy(
-                    selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
-                    currentLaReportId = null
-                )
-            }
-        }
-    }
-
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId == null || reportId == "new") return
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val report = repository.getLaAbrasionReport(reportId)
-            if (report != null) {
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
-                    projectRepository.getBoreholeById(report.boreholeId)
-                } else null
-
+            
+            val initialBorehole = if (boreholeId.isNotEmpty() && boreholeId != "new") {
+                 projectDao.getBoreholeById(boreholeId)
+             } else {
+                 null
+             }
+             
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
                 _uiState.update {
                     it.copy(
-                        testInfo = report.testInfo,
-                        laAbrasionData = report.data,
-                        laAbrasionResult = report.result,
-                        currentLaReportId = report.id,
-                        selectedBorehole = linkedBorehole,
-                        isLoading = false
+                        report = LAAbrasionReport(
+                            id = UUID.randomUUID().toString(),
+                            boreholeId = if (boreholeId == "new") null else boreholeId,
+                            testInfo = newInfo
+                        ),
+                        isLoading = false,
+                        selectedBorehole = initialBorehole
                     )
                 }
             } else {
-                _userMessage.emit(R.string.error_loading_report)
-                _uiState.update { it.copy(isLoading = false) }
+                repository.getLaAbrasionReport(reportId)?.let { report ->
+                    val reportBorehole = report.boreholeId?.let { projectDao.getBoreholeById(it) } ?: initialBorehole
+                    _uiState.update { it.copy(report = report, isLoading = false, isCalculated = report.result != null, selectedBorehole = reportBorehole) }
+                } ?: _uiState.update { it.copy(isLoading = false, selectedBorehole = initialBorehole) }
             }
         }
     }
 
+    //region UI Event Handlers
     fun onTestInfoChange(newInfo: TestInfo) {
-        val updatedInfo = if (_uiState.value.selectedBorehole != null) {
-            newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.boreholeName ?: newInfo.boreholeNo)
-        } else newInfo
-        _uiState.update { it.copy(testInfo = updatedInfo) }
+        _uiState.update { it.copy(report = it.report.copy(testInfo = newInfo)) }
     }
 
     fun onDataChange(newData: LAAbrasionData) {
-        _uiState.update { it.copy(laAbrasionData = newData) }
+        _uiState.update { it.copy(report = it.report.copy(data = newData, result = null), isCalculated = false) }
     }
 
-    fun calculate() {
-        val result = AggregateQualityCalculator.calculateLAAbrasion(_uiState.value.laAbrasionData)
-        if (result == null) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
-            _uiState.update { it.copy(laAbrasionResult = null) }
-        } else {
-            _uiState.update { it.copy(laAbrasionResult = result) }
+    fun requestBoreholeLink() {
+        viewModelScope.launch {
+            _onRequestBoreholeLink.emit(Unit)
         }
     }
 
+    fun onBoreholeSelected(borehole: Borehole) {
+         _uiState.update {
+            it.copy(
+                selectedBorehole = borehole,
+                report = it.report.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    testInfo = it.report.testInfo.copy(
+                        boreholeNo = borehole.boreholeName,
+                        boreholeId = borehole.boreholeId.toString()
+                    )
+                )
+            )
+        }
+    }
+    
+    fun loadExampleData() {
+        val exampleData = LAAbrasionData(
+            grading = "B",
+            initialWeight = "5000",
+            finalWeight = "3500",
+            specLimit = "40"
+        )
+         _uiState.update { it.copy(report = it.report.copy(data = exampleData, result = null), isCalculated = false) }
+         calculate()
+    }
+    
+    fun loadReportForEditing(reportId: String?) {
+        if (reportId != null && reportId != "new" && reportId != this.reportId) {
+             viewModelScope.launch {
+                _uiState.update { it.copy(isLoading = true) }
+                repository.getLaAbrasionReport(reportId)?.let { report ->
+                     val reportBorehole = report.boreholeId?.let { projectDao.getBoreholeById(it) }
+                    _uiState.update { it.copy(report = report, isLoading = false, isCalculated = report.result != null, selectedBorehole = reportBorehole) }
+                } ?: _uiState.update { it.copy(isLoading = false) }
+             }
+        }
+    }
+    //endregion
+
+    fun calculate() {
+        val report = _uiState.value.report
+        val result = AggregateQualityCalculator.calculateLAAbrasion(report.data)
+        if (result == null) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
+            _uiState.update { it.copy(report = it.report.copy(result = null), isCalculated = false) }
+        } else {
+            _uiState.update { it.copy(report = it.report.copy(result = result), isCalculated = true) }
+        }
+    }
+
+    override fun createSummary(report: LAAbrasionReport): ReportSummary {
+        val result = report.result ?: throw IllegalStateException("Cannot create summary without a result")
+        val summaryText = "Loss: ${String.format(Locale.US, "%.1f", result.percentLoss)}% (${report.data.grading})"
+        return ReportSummary(
+            reportId = report.id,
+            boreholeId = report.boreholeId,
+            testType = AppScreen.LA_ABRASION_TEST.name,
+            sampleNo = report.testInfo.sampleNo,
+            testDate = report.testInfo.testDate,
+            summaryText = summaryText
+        )
+    }
+
+    fun getCurrentReport(): LAAbrasionReport? {
+        val report = _uiState.value.report
+        return if (report.result != null) report else null
+    }
+
     fun saveReport() {
-        val state = _uiState.value
-        if (state.laAbrasionResult == null) {
+        val reportToSave = _uiState.value.report
+        if (reportToSave.result == null) {
             viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
             return
         }
 
-        if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_borehole_link_required)
-                _onRequestBoreholeLink.emit(Unit)
-            }
-            return
+        executeSave(reportToSave) {
+            repository.saveLaAbrasionReport(it)
+            viewModelScope.launch { _userMessage.emit(R.string.success_report_saved) }
         }
-
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId.toString() ?: boreholeId
-
-        viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val report = LAAbrasionReport(
-                    id = state.currentLaReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = linkedBoreholeId,
-                    testInfo = state.testInfo,
-                    data = state.laAbrasionData,
-                    result = state.laAbrasionResult
-                )
-                repository.saveLaAbrasionReport(report)
-
-                val summaryText = "Loss: ${String.format(Locale.US, "%.1f", state.laAbrasionResult.percentLoss)}% (${state.laAbrasionData.grading})"
-                val summary = ReportSummary(
-                    reportId = report.id,
-                    boreholeId = report.boreholeId,
-                    testType = AppScreen.LA_ABRASION_TEST.name, // 🟢 تصحيح: استخدام .name
-                    sampleNo = report.testInfo.sampleNo,
-                    testDate = report.testInfo.testDate,
-                    summaryText = summaryText
-                )
-                reportDao.insertReportSummary(summary)
-
-                _uiState.update { it.copy(currentLaReportId = report.id, isLoading = false) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (e: Exception) {
-                _userMessage.emit(R.string.error_saving_report)
-                _uiState.update { it.copy(isLoading = false) }
-            }
-        }
-    }
-
-    fun loadExampleData() {
-        viewModelScope.launch {
-            val exampleData = LAAbrasionExampleDataGenerator.generate()
-            _uiState.update {
-                it.copy(
-                    testInfo = it.testInfo.copy(sampleDescription = "Example: L.A. Abrasion (Grading ${exampleData.data.grading})"),
-                    laAbrasionData = exampleData.data,
-                    laAbrasionResult = null
-                )
-            }
-            _userMessage.emit(R.string.example_data_loaded_no_compute)
-        }
-    }
-
-    fun getCurrentReport(): LAAbrasionReport? {
-        val state = _uiState.value
-        if (state.laAbrasionResult == null) {
-            return null
-        }
-        return LAAbrasionReport(
-            id = state.currentLaReportId ?: UUID.randomUUID().toString(),
-            boreholeId = state.selectedBorehole?.boreholeId.toString() ?: boreholeId,
-            testInfo = state.testInfo,
-            data = state.laAbrasionData,
-            result = state.laAbrasionResult
-        )
-    }
-
-    fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) {
-        _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) }
-    }
-    fun onBoreholeUnlink() {
-        _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) }
     }
 }

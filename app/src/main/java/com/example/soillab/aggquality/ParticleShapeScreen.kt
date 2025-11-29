@@ -1,19 +1,13 @@
-
 package com.example.soillab.aggquality
 
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
@@ -22,7 +16,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,18 +26,15 @@ import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
-import com.example.soillab.reports.ParticleShapeReportRenderer
 import com.example.soillab.ui.components.*
-import com.example.soillab.ui.theme.Green500
 import kotlinx.coroutines.launch
-import java.util.*
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ParticleShapeScreen(
     viewModel: ParticleShapeViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel(),
-    reportIdToLoad: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -57,15 +47,9 @@ fun ParticleShapeScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
-    }
-    LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { msgId ->
-            msgId?.let { snackbarHostState.showSnackbar(context.getString(it)) }
+        viewModel.userMessage.collect { messageRes ->
+            messageRes?.let { snackbarHostState.showSnackbar(context.getString(it)) }
         }
-    }
-    LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
     }
 
     if (showBoreholeSelector) {
@@ -73,12 +57,12 @@ fun ParticleShapeScreen(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onBoreholeCreated(borehole)
                 showBoreholeSelector = false
             }
         )
@@ -88,7 +72,7 @@ fun ParticleShapeScreen(
         drawerState = drawerState,
         drawerContent = {
             ParticleShapeDrawerContent(
-                testInfo = uiState.testInfo,
+                testInfo = uiState.report.testInfo,
                 onTestInfoChange = viewModel::onTestInfoChange,
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
@@ -100,110 +84,59 @@ fun ParticleShapeScreen(
                     title = { Text(stringResource(R.string.particle_shape_title), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
-                        IconButton(onClick = { viewModel.saveReport() }) {
-                            Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
-                        }
-                        IconButton(onClick = {
-                            val report = viewModel.getCurrentReport()
-                            if (report != null) {
-                                ParticleShapeReportRenderer.createPdf(context, report, projectViewModel.uiState.value.currentProject)
-                            } else {
-                                Toast.makeText(context, "Please save the report first", Toast.LENGTH_SHORT).show()
-                            }
-                        }) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.export_pdf))
+                        IconButton(onClick = viewModel::saveReport) {
+                            Icon(Icons.Default.Save, contentDescription = "Save")
                         }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { padding ->
+        ) { paddingValues ->
             LazyColumn(
                 modifier = Modifier
-                    .padding(padding)
+                    .padding(paddingValues)
+                    .padding(horizontal = 16.dp)
                     .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .background(MaterialTheme.colorScheme.surface),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 item {
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
                         IdentityRow(
                             label = stringResource(R.string.location_bh),
-                            value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                            onAction = { viewModel.requestBoreholeLink() },
-                            actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                            value = uiState.report.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.report.boreholeId?.isNotBlank() == true) Icons.Default.LinkOff else Icons.Default.Link
                         )
                     }
                 }
-
                 item {
-                    SectionCard(title = stringResource(R.string.measurements), icon = Icons.Outlined.Tune) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Particle Type", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = uiState.particleShapeData.particleType == ParticleShapeType.FLAKY,
-                                    onClick = { viewModel.onDataChange(uiState.particleShapeData.copy(particleType = ParticleShapeType.FLAKY)) },
-                                    label = { Text("Flaky") }
-                                )
-                                FilterChip(
-                                    selected = uiState.particleShapeData.particleType == ParticleShapeType.ELONGATED,
-                                    onClick = { viewModel.onDataChange(uiState.particleShapeData.copy(particleType = ParticleShapeType.ELONGATED)) },
-                                    label = { Text("Elongated") }
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            NeuralInput(
-                                value = uiState.particleShapeData.initialWeight,
-                                onValueChange = { viewModel.onDataChange(uiState.particleShapeData.copy(initialWeight = it)) },
-                                label = "Total Weight of Test Fraction (g)",
-                                keyboardType = KeyboardType.Number
-                            )
-                            NeuralInput(
-                                value = uiState.particleShapeData.weightExceedingRatio,
-                                onValueChange = { viewModel.onDataChange(uiState.particleShapeData.copy(weightExceedingRatio = it)) },
-                                label = "Weight Exceeding Ratio (g)",
-                                keyboardType = KeyboardType.Number
-                            )
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                NeuralInput(
-                                    value = uiState.particleShapeData.ratio,
-                                    onValueChange = { viewModel.onDataChange(uiState.particleShapeData.copy(ratio = it)) },
-                                    label = "Ratio (e.g. 1:3)",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                NeuralInput(
-                                    value = uiState.particleShapeData.specLimit,
-                                    onValueChange = { viewModel.onDataChange(uiState.particleShapeData.copy(specLimit = it)) },
-                                    label = "Max Limit (%)",
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
+                    ParticleShapeInputParameters(
+                        data = uiState.report.data,
+                        onDataChange = viewModel::onDataChange
+                    )
                 }
 
                 item {
                     ActionButtons(
-                        onCompute = { viewModel.calculate() },
-                        onLoadExample = viewModel::loadExampleData
+                        onCompute = viewModel::calculate,
+                        onLoadExample = { /* viewModel::loadExampleData if implemented */ }
                     )
                 }
 
-                if (uiState.particleShapeResult != null) {
-                    item {
-                        ParticleShapeResultPanel(
-                            data = uiState.particleShapeData,
-                            result = uiState.particleShapeResult!!
-                        )
+                item {
+                    AnimatedVisibility(visible = uiState.isCalculated && uiState.report.result != null) {
+                        uiState.report.result?.let { result ->
+                            ParticleShapeResultSection(result = result)
+                        }
                     }
                 }
             }
@@ -232,9 +165,7 @@ fun ParticleShapeDrawerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer))
-                }
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
             }
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
@@ -243,38 +174,44 @@ fun ParticleShapeDrawerContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ParticleShapeResultPanel(
+fun ParticleShapeInputParameters(
     data: ParticleShapeData,
-    result: ParticleShapeResult
+    onDataChange: (ParticleShapeData) -> Unit
 ) {
-    val specLimitValue = data.specLimit.toDoubleOrNull()
-    val isPass = specLimitValue == null || result.percentExceedingRatio <= specLimitValue
-    val particleTypeText = if (data.particleType == ParticleShapeType.FLAKY) "Flaky" else "Elongated"
-
-    SectionCard(title = stringResource(R.string.analysis_results), icon = Icons.Default.Analytics) {
-        Column(modifier = Modifier.padding(top = 8.dp)) {
-            if (specLimitValue != null) {
-                val (text, color) = if (isPass) {
-                    Pair(stringResource(R.string.pass), Green500)
-                } else {
-                    Pair(stringResource(R.string.fail), MaterialTheme.colorScheme.error)
+    SectionCard(title = stringResource(R.string.parameters_label), icon = Icons.Outlined.Tune) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var expanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                OutlinedTextField(
+                    value = stringResource(id = data.particleType.displayResId),
+                    onValueChange = {}, readOnly = true,
+                    label = { Text(stringResource(R.string.particle_shape_type_label)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                )
+                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    ParticleShapeType.values().forEach { type ->
+                        DropdownMenuItem(text = { Text(stringResource(id = type.displayResId)) }, onClick = { onDataChange(data.copy(particleType = type)); expanded = false })
+                    }
                 }
-                Box(
-                    modifier = Modifier.fillMaxWidth().background(color, MaterialTheme.shapes.medium).padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = text, color = Color.White, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(12.dp))
             }
-
-            ResultDisplay(
-                title = "Percent $particleTypeText (Ratio ${data.ratio})",
-                value = "${String.format(Locale.US, "%.1f", result.percentExceedingRatio)}%",
-                isPrimary = true,
-                valueColor = if (specLimitValue == null) MaterialTheme.colorScheme.primary else if (isPass) Green500 else MaterialTheme.colorScheme.error
-            )
+            NeuralInput(value = data.ratio, onValueChange = { onDataChange(data.copy(ratio = it)) }, label = "Ratio (e.g., 3:1)")
+            NeuralInput(value = data.initialWeight, onValueChange = { onDataChange(data.copy(initialWeight = it)) }, label = "Initial Weight (g)", keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.weightExceedingRatio, onValueChange = { onDataChange(data.copy(weightExceedingRatio = it)) }, label = "Weight Exceeding Ratio (g)", keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.specLimit, onValueChange = { onDataChange(data.copy(specLimit = it)) }, label = "Specification Limit (%)", keyboardType = KeyboardType.Decimal)
         }
+    }
+}
+
+@Composable
+fun ParticleShapeResultSection(result: ParticleShapeResult) {
+    DataPanel(title = stringResource(R.string.analysis_results)) {
+        ResultDisplay(
+            title = stringResource(R.string.particle_shape_percent_exceeding_ratio_short),
+            value = "${String.format(Locale.US, "%.1f", result.percentExceedingRatio)}%",
+            isPrimary = true
+        )
     }
 }

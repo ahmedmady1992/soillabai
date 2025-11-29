@@ -3,10 +3,12 @@ package com.example.soillab.fielddensity
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -39,12 +41,23 @@ data class SandConeResult(
     @Ignore @Transient var requiredCompaction: Double = 95.0
 )
 
-@Entity(tableName = "sand_cone_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(
+    tableName = "sand_cone_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class SandConeReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String = "",
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     @Embedded var calibrationData: SandConeCalibrationData = SandConeCalibrationData(),
     @Embedded var fieldTestData: SandConeFieldData = SandConeFieldData(),
     var selectedProctorId: String? = null,

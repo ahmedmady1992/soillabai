@@ -24,13 +24,11 @@ import java.util.Locale
 import java.util.UUID
 
 // =========================================================================
-// 🏗️ 1. Main Database Entities (الجداول الرئيسية)
+// 🏗️ 1. Main Database Entities
 // =========================================================================
 
-@Entity(tableName = "projects")
 @Serializable
-data class Project(
-    @PrimaryKey
+data class ProjectLegacy(
     val id: String = UUID.randomUUID().toString(),
     var name: String = "",
     var client: String = "",
@@ -38,9 +36,9 @@ data class Project(
     var consultant: String = "",
     var contractor: String = "",
     var description: String = "",
-    var startDate: String = "", // Added back for compatibility
+    var startDate: String = "", 
     var dateCreated: String = SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date()),
-    val createdAt: Long = System.currentTimeMillis() // Added back for compatibility
+    val createdAt: Long = System.currentTimeMillis() 
 )
 
 @Entity(tableName = "custom_specifications")
@@ -55,33 +53,38 @@ data class Specification(
 )
 
 // =========================================================================
-// 📝 2. Shared Data Models (نماذج البيانات المشتركة)
+// 📝 2. Shared Data Models
 // =========================================================================
 
 @Serializable
 data class TestInfo(
-    val projectId: String = "", // Added back
-    val sampleId: String = "", // Added back
+    val projectId: String = "", 
+    var boreholeId: String = "", // Kept for logic, collisions handled by @Embedded prefix in Entities
+    val sampleId: String = "", 
     var boreholeNo: String = "",
     var sampleNo: String = "",
     var sampleDescription: String = "",
-    var depth: String = "",          // النص المدخل (مثلاً: "1.5 - 3.0m")
-    var description: String = "",    // الوصف الهندسي
-    var date: String = "", // Added back
+    var depth: String = "",          
+    var description: String = "",    
+    var date: String = "", 
     var testDate: String = SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date()),
     var testedBy: String = "",
     var checkedBy: String = "",
-    // حقول إضافية للمنطق الهندسي (اختياري)
+    var consultant: String = "", 
+    var contractor: String = "", 
+    var projectName: String = "", 
+    var clientName: String = "",  
+    var location: String = "",    
     var depthFrom: Double = 0.0,
     var depthTo: Double = 0.0
 )
 
 @Serializable
 data class SpecificationLimit(
-    var name: String = "", // Added back for compatibility
-    var min: Double? = null, // Added back for compatibility
-    var max: Double? = null, // Added back for compatibility
-    var unit: String = "", // Added back for compatibility
+    var name: String = "", 
+    var min: Double? = null, 
+    var max: Double? = null, 
+    var unit: String = "", 
     var sieveOpening: Double = 0.0,
     var minPassing: Float = 0f,
     var maxPassing: Float = 100f
@@ -93,12 +96,12 @@ data class SpecificationLimit(
 @Serializable
 data class CoreSieve(
     val name: String,
-    val opening: Double, // الحجم بالملم
-    val retainedWeight: String = "", // الإدخال كنص
-    val cumulativeRetained: Double = 0.0, // نتيجة
-    val percentPassing: Double = 0.0, // نتيجة
-    val percentRetained: Double = 0.0, // نتيجة
-    val specMin: Double? = null, // للمقارنة بالمواصفات
+    val opening: Double, 
+    val retainedWeight: String = "", 
+    val cumulativeRetained: Double = 0.0, 
+    val percentPassing: Double = 0.0, 
+    val percentRetained: Double = 0.0, 
+    val specMin: Double? = null, 
     val specMax: Double? = null
 ) {
     companion object {
@@ -123,18 +126,18 @@ data class FloatPair(
 )
 
 @Serializable
-data class DataPoint(val x: Double, val y: Double) // Added back
+data class DataPoint(val x: Double, val y: Double) 
 
 @Serializable
 data class MoistureRange(
     var minMc: Float = 0f,
     var maxMc: Float = 0f,
-    val min: Float = 0f, // Added back
-    val max: Float = 0f  // Added back
+    val min: Float = 0f, 
+    val max: Float = 0f  
 )
 
 // =========================================================================
-// 🧠 3. Advanced Analysis Models (نماذج التحليل الذكي)
+// 🧠 3. Advanced Analysis Models
 // =========================================================================
 
 @Serializable
@@ -144,7 +147,6 @@ data class AdvancedClassificationResult(
     var engineeringProperties: EngineeringProperties = EngineeringProperties(),
     var constructionRecommendations: List<ConstructionRecommendation> = emptyList(),
     var qualityAssessment: QualityAssessment = QualityAssessment(),
-    // Legacy fields for compatibility
     val mainClassification: String = "",
     val secondaryClassification: String? = null,
     val description: String = "",
@@ -186,8 +188,8 @@ data class ConstructionRecommendation(
     var recommendationResId: Int = 0,
     var priority: Priority = Priority.LOW,
     var technicalBasis: String = "",
-    val category: String = "", // Added back
-    val recommendation: String = "" // Added back
+    val category: String = "", 
+    val recommendation: String = "" 
 )
 
 @Serializable
@@ -199,14 +201,14 @@ data class QualityAssessment(
 )
 
 // =========================================================================
-// 🏷️ 4. Enums (التعدادات)
+// 🏷️ 4. Enums
 // =========================================================================
 
 @Serializable
 enum class SwellPotential { VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH }
 
 @Serializable
-enum class Compressibility { NEGLIGIBLE, VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH } // Merged
+enum class Compressibility { NEGLIGIBLE, VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH } 
 
 @Serializable
 enum class Permeability { VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH }
@@ -220,25 +222,25 @@ enum class SampleType(val displayNameResId: Int) {
 enum class FrostSusceptibility { NONE, VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH }
 
 @Serializable
-enum class ShearStrength { VERY_SOFT, VERY_LOW, SOFT, LOW, FIRM, MEDIUM, STIFF, HIGH, VERY_STIFF, HARD, VERY_HIGH } // Merged
+enum class ShearStrength { VERY_SOFT, VERY_LOW, SOFT, LOW, FIRM, MEDIUM, STIFF, HIGH, VERY_STIFF, HARD, VERY_HIGH } 
 
 @Serializable
 enum class Priority { LOW, MEDIUM, HIGH, CRITICAL }
 
 @Serializable
-enum class DataQuality { EXCELLENT, GOOD, FAIR, POOR, UNACCEPTABLE, UNUSABLE } // Merged
+enum class DataQuality { EXCELLENT, GOOD, FAIR, POOR, UNACCEPTABLE, UNUSABLE } 
 
 @Serializable
 enum class ReliabilityLevel { VERY_HIGH, HIGH, MEDIUM, LOW, VERY_LOW }
 
 @Serializable
-enum class ComplianceLevel { PASS, FAIL, FULL, PARTIAL, MINIMAL, NON_COMPLIANT, UNKNOWN } // Merged
+enum class ComplianceLevel { PASS, FAIL, FULL, PARTIAL, MINIMAL, NON_COMPLIANT, UNKNOWN } 
 
 @Serializable
 enum class SeverityLevel { LOW, MEDIUM, HIGH, CRITICAL }
 
 // =========================================================================
-// ✅ 5. Validation Models (التحقق من الصحة)
+// ✅ 5. Validation Models
 // =========================================================================
 
 @Serializable
@@ -246,8 +248,8 @@ data class ValidationResult(
     var isValid: Boolean = false,
     var warnings: List<ValidationWarning> = emptyList(),
     var errors: List<ValidationError> = emptyList(),
-    val qualityScore: Int = 100, // Added back
-    val dataQuality: DataQuality = DataQuality.GOOD // Added back
+    val qualityScore: Int = 100, 
+    val dataQuality: DataQuality = DataQuality.GOOD 
 )
 
 @Serializable
@@ -261,11 +263,11 @@ data class ValidationWarning(
 data class ValidationError(
     var code: String = "",
     var message: String = "",
-    var field: String? = "" // Changed to nullable string for compatibility
+    var field: String? = "" 
 )
 
 // =========================================================================
-// 🛠️ 6. Helpers & Serializers (المساعدات والمسلسلات)
+// 🛠️ 6. Helpers & Serializers
 // =========================================================================
 
 object ClosedFloatRangeSerializer : KSerializer<ClosedRange<Float>> {
@@ -320,7 +322,7 @@ fun Compressibility.displayString(): String {
         Compressibility.MEDIUM -> R.string.comp_medium
         Compressibility.HIGH -> R.string.comp_high
         Compressibility.VERY_HIGH -> R.string.comp_very_high
-        Compressibility.NEGLIGIBLE -> R.string.comp_very_low // Fallback
+        Compressibility.NEGLIGIBLE -> R.string.comp_very_low
     }
     return stringResource(id = resId)
 }

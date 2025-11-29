@@ -187,7 +187,7 @@ fun UnitWeightScreen(
                     }
                 }
                 item {
-                    ActionButtons(onCompute = { viewModel.calculate() }, onLoadExample = viewModel::loadExampleData)
+                    ActionButtons(onCompute = { viewModel.calculate() }, onLoadExample = viewModel::loadAndSaveSampleData)
                 }
 
                 if (uiState.isCalculated) {
@@ -204,6 +204,7 @@ fun UnitWeightScreen(
         }
     }
 }
+
 
 
 @OptIn(ExperimentalMaterial3Api::class)

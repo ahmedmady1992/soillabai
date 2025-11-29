@@ -1,5 +1,6 @@
 package com.example.soillab.fwd.repo
 
+import com.example.soillab.data.FwdDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.fwd.FwdReport
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,7 @@ interface FwdRepository {
 }
 
 class FwdRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: FwdDao
 ) : FwdRepository {
 
     override val allReports: Flow<List<FwdReport>> =

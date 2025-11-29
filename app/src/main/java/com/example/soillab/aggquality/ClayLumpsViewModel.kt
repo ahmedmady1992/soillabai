@@ -1,179 +1,154 @@
-
 package com.example.soillab.aggquality
 
 import android.content.Context
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.example.soillab.R
 import com.example.soillab.aggquality.repo.AggQualityRepository
+import com.example.soillab.data.ProjectDao
+import com.example.soillab.data.ReportDao
+import com.example.soillab.data.ReportSummary
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.Borehole
-import com.example.soillab.repository.ProjectRepository
-import com.example.soillab.reports.PdfGenerator
+import com.example.soillab.project.Project
+import com.example.soillab.reports.BaseReportViewModel
+import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfileDao
+import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.channels.Channel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
+
+data class ClayLumpsUiState(
+    val report: ClayLumpsReport = ClayLumpsReport(),
+    val isLoading: Boolean = false,
+    val isCalculated: Boolean = false
+)
 
 @HiltViewModel
 class ClayLumpsViewModel @Inject constructor(
     private val repository: AggQualityRepository,
-    private val projectRepository: ProjectRepository
-) : ViewModel() {
+    private val pdfEngine: PdfReportEngine,
+    private val profileDao: OrganizationProfileDao,
+    @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
+    savedStateHandle: SavedStateHandle
+) : BaseReportViewModel<ClayLumpsReport, ClayLumpsUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(ClayLumpsUiState())
     val uiState: StateFlow<ClayLumpsUiState> = _uiState.asStateFlow()
 
-    private val _uiEvents = Channel<UiEvent>()
-    val uiEvents = _uiEvents.receiveAsFlow()
+    private val _userMessage = MutableSharedFlow<Int?>()
+    val userMessage = _userMessage.asSharedFlow()
 
+    init {
+        loadInitialData()
+    }
+
+    private fun loadInitialData() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
+                _uiState.update {
+                    it.copy(
+                        report = ClayLumpsReport(
+                            id = UUID.randomUUID().toString(),
+                            boreholeId = if (boreholeId == "new") null else boreholeId,
+                            testInfo = newInfo
+                        ),
+                        isLoading = false
+                    )
+                }
+            } else {
+                repository.getClayLumpsReport(reportId)?.let { report ->
+                    _uiState.update { it.copy(report = report, isLoading = false, isCalculated = report.result != null) }
+                } ?: _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    //region UI Event Handlers
     fun onTestInfoChange(newInfo: TestInfo) {
-        _uiState.update { it.copy(testInfo = newInfo) }
+        _uiState.update { it.copy(report = it.report.copy(testInfo = newInfo)) }
     }
 
-    fun onDataChange(newData: ClayLumpsData) {
-        _uiState.update { it.copy(data = newData) }
-    }
-
-    fun onBoreholeSelected(borehole: Borehole) {
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
         _uiState.update {
             it.copy(
-                selectedBorehole = borehole,
-                testInfo = it.testInfo.copy(
-                    boreholeNo = borehole.boreholeName,
-                    sampleNo = "" // Clear sample number for user to input
+                report = it.report.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    testInfo = it.report.testInfo.copy(
+                        boreholeId = borehole.boreholeId.toString(),
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project.projectName,
+                        clientName = project.clientName ?: "",
+                        location = project.location ?: ""
+                    )
                 )
             )
         }
     }
 
-    fun onBoreholeUnlink() {
-        _uiState.update { it.copy(selectedBorehole = null) }
+    fun onBoreholeCreated(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                report = it.report.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    testInfo = it.report.testInfo.copy(
+                        boreholeId = borehole.boreholeId.toString(),
+                        boreholeNo = borehole.boreholeName
+                    )
+                )
+            )
+        }
     }
 
+    fun onDataChange(newData: ClayLumpsData) {
+        _uiState.update { it.copy(report = it.report.copy(data = newData, result = null), isCalculated = false) }
+    }
+    //endregion
+
     fun calculate() {
-        val data = _uiState.value.data
-        val result = AggregateQualityCalculator.calculateClayLumps(data)
+        val report = _uiState.value.report
+        val result = AggregateQualityCalculator.calculateClayLumps(report.data)
 
         if (result != null) {
-            _uiState.update { it.copy(result = result) }
+            _uiState.update { it.copy(report = it.report.copy(result = result), isCalculated = true) }
         } else {
-            viewModelScope.launch { _uiEvents.send(UiEvent.ShowSnackbar("Please enter valid numeric values. Final weight cannot be greater than initial weight.")) }
+            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
+            _uiState.update { it.copy(report = it.report.copy(result = null), isCalculated = false) }
         }
+    }
+
+    override fun createSummary(report: ClayLumpsReport): ReportSummary {
+        val result = report.result ?: throw IllegalStateException("Cannot create summary without a result")
+        val summaryText = "Loss: ${String.format(Locale.US, "%.1f", result.percentLoss)}%"
+        return ReportSummary(
+            reportId = report.id,
+            boreholeId = report.boreholeId,
+            testType = AppScreen.CLAY_LUMPS_TEST.name,
+            sampleNo = report.testInfo.sampleNo,
+            testDate = report.testInfo.testDate,
+            summaryText = summaryText
+        )
     }
 
     fun saveReport() {
-        viewModelScope.launch {
-            val currentState = _uiState.value
-            val selectedBorehole = currentState.selectedBorehole
-            if (selectedBorehole == null) {
-                _uiEvents.send(UiEvent.ShowSnackbar("Please link a borehole to this test."))
-                _uiEvents.send(UiEvent.RequestBoreholeLink)
-                return@launch
-            }
-            if(currentState.result == null){
-                _uiEvents.send(UiEvent.ShowSnackbar("Please calculate the results before saving."))
-                return@launch
-            }
-
-
-            val report = ClayLumpsReport(
-                id = currentState.reportId ?: UUID.randomUUID().toString(),
-                boreholeId = selectedBorehole.boreholeId.toString(),
-                testInfo = currentState.testInfo,
-                data = currentState.data,
-                result = currentState.result
-            )
-
-            try {
-                repository.saveClayLumpsReport(report)
-                _uiState.update { it.copy(reportId = report.id) }
-                _uiEvents.send(UiEvent.ShowSnackbar("Report saved successfully."))
-            } catch (e: Exception) {
-                _uiEvents.send(UiEvent.ShowSnackbar("Error saving report: ${e.message}"))
-            }
+        val reportToSave = _uiState.value.report
+        if (reportToSave.result == null) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
+            return
         }
-    }
 
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId == null || reportId == "new") return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val report = repository.getClayLumpsReport(reportId)
-
-
-            if (report != null) {
-                val borehole = projectRepository.getBoreholeById(report.boreholeId)
-                _uiState.update {
-                    it.copy(
-                        reportId = report.id,
-                        testInfo = report.testInfo,
-                        data = report.data,
-                        result = report.result,
-                        selectedBorehole = borehole,
-                        isLoading = false
-                    )
-                }
-            } else {
-                 _uiState.update { it.copy(isLoading = false) }
-                 _uiEvents.send(UiEvent.ShowSnackbar("Error loading report data."))
-            }
+        executeSave(reportToSave) {
+            repository.saveClayLumpsReport(it)
+            viewModelScope.launch { _userMessage.emit(R.string.success_report_saved) }
         }
-    }
-
-    fun exportReportToPdf(context: Context) {
-        viewModelScope.launch {
-            val currentState = _uiState.value
-            val selectedBorehole = currentState.selectedBorehole
-            if (selectedBorehole == null || currentState.result == null) {
-                _uiEvents.send(UiEvent.ShowSnackbar("Please link and calculate a report before exporting."))
-                return@launch
-            }
-
-            val project = projectRepository.getProjectById(selectedBorehole.projectId)
-
-            val report = ClayLumpsReport(
-                id = currentState.reportId ?: UUID.randomUUID().toString(),
-                boreholeId = selectedBorehole.boreholeId.toString(),
-                testInfo = currentState.testInfo,
-                data = currentState.data,
-                result = currentState.result
-            )
-
-            if (project != null) {
-                PdfGenerator.createClayLumpsPdf(context, report, project)
-            } else {
-                _uiEvents.send(UiEvent.ShowSnackbar("Could not find project details for exporting."))
-            }
-        }
-    }
-
-
-    fun loadExampleData() {
-        _uiState.value = _uiState.value.copy(
-            data = ClayLumpsData(
-                initialWeight = "1250.5",
-                finalWeight = "1241.0",
-                specLimit = "1.0"
-            ),
-            result = null
-        )
-        viewModelScope.launch { _uiEvents.send(UiEvent.ShowSnackbar("Example data loaded. Press Calculate to view results.")) }
-    }
-
-    sealed class UiEvent {
-        data class ShowSnackbar(val message: String) : UiEvent()
-        data class ShowToast(val message: String): UiEvent()
-        object RequestBoreholeLink : UiEvent()
     }
 }
-
-data class ClayLumpsUiState(
-    val reportId: String? = null,
-    val testInfo: TestInfo = TestInfo(),
-    val data: ClayLumpsData = ClayLumpsData(),
-    val result: ClayLumpsResult? = null,
-    val selectedBorehole: Borehole? = null,
-    val isLoading: Boolean = false,
-)

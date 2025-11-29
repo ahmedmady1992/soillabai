@@ -1,5 +1,6 @@
 package com.example.soillab.permeability.repo
 
+import com.example.soillab.data.PermeabilityDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.permeability.PermeabilityReport
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,7 @@ interface PermeabilityRepository {
 }
 
 class PermeabilityRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: PermeabilityDao
 ) : PermeabilityRepository {
 
     override val allReports: Flow<List<PermeabilityReport>> =

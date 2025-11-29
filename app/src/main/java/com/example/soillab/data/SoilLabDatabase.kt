@@ -21,26 +21,23 @@ import com.example.soillab.data.offline.MapTileEntity
 import com.example.soillab.data.offline.OfflineMapDao
 import com.example.soillab.dcp.DcpReport
 import com.example.soillab.directshear.DirectShearReport
-import com.example.soillab.directshear.TriaxialTestReport
-import com.example.soillab.directshear.UnconfinedTestReport
+import com.example.soillab.triaxial.TriaxialTestReport
+import com.example.soillab.unconfined.UnconfinedTestReport
 import com.example.soillab.fielddensity.SandConeReport
 import com.example.soillab.fwd.FwdReport
 import com.example.soillab.hydrometer.HydrometerReport
 import com.example.soillab.liquidlimittest.AtterbergReport
 import com.example.soillab.permeability.PermeabilityReport
 import com.example.soillab.proctor.ProctorReport
-import com.example.soillab.data.ReportDao
+import com.example.soillab.proctor.ProctorTypeConverters
 import com.example.soillab.resilientmodulus.ResilientModulusReport
 import com.example.soillab.sieveanalysis.SieveAnalysisReport
 import com.example.soillab.specificgravity.SpecificGravityReport
 import com.example.soillab.strength.MaterialStrengthReport
 import com.example.soillab.project.Project
 import com.example.soillab.project.Borehole
-import com.example.soillab.data.Specification
-import com.example.soillab.data.ReportSummary
-import com.example.soillab.data.ReportSummaryDao
 import com.example.soillab.consolidation.ConsolidationDao
-import com.example.soillab.project.ProjectDao
+
 
 @Database(
     entities = [
@@ -75,18 +72,45 @@ import com.example.soillab.project.ProjectDao
         FwdReport::class,
         MapTileEntity::class
     ],
-    version = 13,
+    version = 23, 
     exportSchema = false
 )
-@TypeConverters(RoomConverters::class)
+@TypeConverters(RoomConverters::class, ProctorTypeConverters::class)
 abstract class SoilLabDatabase : RoomDatabase() {
 
     abstract fun reportDao(): ReportDao
+    abstract fun projectDao(): ProjectDao
+    abstract fun sieveDao(): SieveDao
+    abstract fun proctorDao(): ProctorDao
+    abstract fun cbrDao(): CbrDao
+    abstract fun sandConeDao(): SandConeDao
+    abstract fun specificGravityDao(): SpecificGravityDao
+    abstract fun aggregateReportDao(): AggregateReportDao
+    abstract fun unitWeightDao(): UnitWeightDao
+    abstract fun hydrometerDao(): HydrometerDao
+    abstract fun unconfinedDao(): UnconfinedDao
+    abstract fun directShearDao(): DirectShearDao
+    abstract fun triaxialDao(): TriaxialDao
+    abstract fun consolidationDao(): ConsolidationDao
+    abstract fun permeabilityDao(): PermeabilityDao
+    abstract fun materialStrengthDao(): MaterialStrengthDao
+    abstract fun fwdDao(): FwdDao
+    abstract fun oversizeCorrectionDao(): OversizeCorrectionDao
+    abstract fun resilientModulusDao(): ResilientModulusDao
+    abstract fun atterbergDao(): AtterbergDao
+    abstract fun clayLumpsDao(): ClayLumpsDao
+    abstract fun laAbrasionDao(): LaAbrasionDao
+    abstract fun particleShapeDao(): ParticleShapeDao
+    abstract fun sandEquivalentDao(): SandEquivalentDao
+    abstract fun soundnessDao(): SoundnessDao
+    abstract fun dcpDao(): DcpDao
     abstract fun offlineMapDao(): OfflineMapDao
     abstract fun organizationProfileDao(): OrganizationProfileDao
-    abstract fun projectDao(): ProjectDao
-    abstract fun consolidationDao(): ConsolidationDao
     abstract fun reportSummaryDao(): ReportSummaryDao
+
+    abstract fun unconfinedTestDao(): UnconfinedTestDao
+    abstract fun triaxialTestDao(): TriaxialTestDao
+    abstract fun consolidationTestDao(): ConsolidationTestDao
 
     companion object {
         @Volatile
@@ -107,7 +131,8 @@ abstract class SoilLabDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_9_10,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_19_20 
                     )
                     .fallbackToDestructiveMigration()
                     .build()
@@ -128,7 +153,7 @@ abstract class SoilLabDatabase : RoomDatabase() {
                     try {
                         db.execSQL("ALTER TABLE `$table` ADD COLUMN `boreholeId` TEXT NOT NULL DEFAULT ''")
                         db.execSQL("CREATE INDEX IF NOT EXISTS `index_${table}_boreholeId` ON `$table` (`boreholeId`)")
-                    } catch (e: Exception) { }
+                    } catch (_: Exception) { }
                 }
             }
         }
@@ -147,10 +172,10 @@ abstract class SoilLabDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 try {
                     db.execSQL("ALTER TABLE `boreholes` ADD COLUMN `latitude` REAL")
-                } catch (e: Exception) {} // Ignore if exists
+                } catch (_: Exception) {}
                 try {
                     db.execSQL("ALTER TABLE `boreholes` ADD COLUMN `longitude` REAL")
-                } catch (e: Exception) {} // Ignore if exists
+                } catch (_: Exception) {}
             }
         }
 
@@ -232,6 +257,61 @@ abstract class SoilLabDatabase : RoomDatabase() {
                 """.trimIndent())
 
                 db.execSQL("INSERT OR IGNORE INTO `organization_profile` (`id`) VALUES (0)")
+            }
+        }
+
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `unconfined_test_reports` (
+                        `id` TEXT NOT NULL,
+                        `boreholeId` TEXT NOT NULL,
+                        `boreholeNo` TEXT NOT NULL,
+                        `sampleNo` TEXT NOT NULL,
+                        `sampleDescription` TEXT NOT NULL,
+                        `testDate` TEXT NOT NULL,
+                        `testedBy` TEXT NOT NULL,
+                        `checkedBy` TEXT NOT NULL,
+                        `data` TEXT NOT NULL,
+                        `result` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_unconfined_test_reports_boreholeId` ON `unconfined_test_reports` (`boreholeId`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `triaxial_test_reports` (
+                        `id` TEXT NOT NULL,
+                        `boreholeId` TEXT NOT NULL,
+                        `boreholeNo` TEXT NOT NULL,
+                        `sampleNo` TEXT NOT NULL,
+                        `sampleDescription` TEXT NOT NULL,
+                        `testDate` TEXT NOT NULL,
+                        `testedBy` TEXT NOT NULL,
+                        `checkedBy` TEXT NOT NULL,
+                        `data` TEXT NOT NULL,
+                        `result` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_triaxial_test_reports_boreholeId` ON `triaxial_test_reports` (`boreholeId`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `consolidation_test_reports` (
+                        `id` TEXT NOT NULL,
+                        `boreholeId` TEXT NOT NULL,
+                        `boreholeNo` TEXT NOT NULL,
+                        `sampleNo` TEXT NOT NULL,
+                        `sampleDescription` TEXT NOT NULL,
+                        `testDate` TEXT NOT NULL,
+                        `testedBy` TEXT NOT NULL,
+                        `checkedBy` TEXT NOT NULL,
+                        `data` TEXT NOT NULL,
+                        `result` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_consolidation_test_reports_boreholeId` ON `consolidation_test_reports` (`boreholeId`)")
             }
         }
     }

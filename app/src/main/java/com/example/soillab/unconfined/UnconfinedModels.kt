@@ -1,12 +1,14 @@
 @file:OptIn(InternalSerializationApi::class)
 
-package com.example.soillab.directshear
+package com.example.soillab.unconfined
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -14,16 +16,24 @@ import java.util.UUID
 // --- نماذج اختبار الضغط غير المحصور (ASTM D2166) ---
 
 @Entity(
-    tableName = "unconfined_reports",
-    indices = [Index(value = ["boreholeId"])]
+    tableName = "unconfined_test_reports", // Changed from "unconfined_reports"
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
 data class UnconfinedTestReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
     var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    var data: UnconfinedTestData = UnconfinedTestData(),
-    var result: UnconfinedTestResult? = null
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded var data: UnconfinedTestData = UnconfinedTestData(),
+    @Embedded var result: UnconfinedTestResult? = null
 )
 
 @Serializable

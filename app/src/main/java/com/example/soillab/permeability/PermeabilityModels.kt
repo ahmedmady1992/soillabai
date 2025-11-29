@@ -4,9 +4,11 @@ package com.example.soillab.permeability
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -17,13 +19,21 @@ enum class PermeabilityTestType { CONSTANT_HEAD, FALLING_HEAD }
 
 @Entity(
     tableName = "permeability_reports",
-    indices = [Index(value = ["boreholeId"])]
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
 data class PermeabilityReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
     var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     var testType: PermeabilityTestType = PermeabilityTestType.CONSTANT_HEAD,
     var data: PermeabilityData = PermeabilityData(),
     var result: PermeabilityResult? = null

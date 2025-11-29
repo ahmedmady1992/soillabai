@@ -1,5 +1,6 @@
 package com.example.soillab.repository
 
+import com.example.soillab.data.ProjectDao
 import com.example.soillab.project.Borehole
 import com.example.soillab.project.Project
 import com.example.soillab.data.ReportDao
@@ -33,7 +34,7 @@ interface ProjectRepository {
  */
 @Singleton
 class ProjectRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: ProjectDao
 ) : ProjectRepository {
 
     override val projects: Flow<List<Project>> = reportDao.getAllProjects()

@@ -1,54 +1,56 @@
 package com.example.soillab.liquidlimittest
 
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
-import com.example.soillab.project.Borehole
+import com.example.soillab.data.ProjectDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.data.TestInfo
-import com.example.soillab.repository.ProjectRepository
 import com.example.soillab.liquidlimittest.repo.AtterbergRepository
+import com.example.soillab.project.Borehole
+import com.example.soillab.project.Project
+import com.example.soillab.reports.BaseReportViewModel
+import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfileDao
 import com.example.soillab.ui.navigation.AppScreen
+import androidx.core.content.FileProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.util.UUID
+import java.io.File
+import java.io.FileInputStream
+import java.util.*
 import javax.inject.Inject
-import kotlin.math.abs
-import kotlin.math.log10
-import kotlin.math.pow
 
-// --- حالة واجهة أتربرج ---
+// --- حالة واجهة أتربرج (تم إعادة هيكلتها) ---
 data class AtterbergUiState(
-    val llSamples: List<LiquidLimitSample> = emptyList(),
-    val plSamples: List<PlasticLimitSample> = emptyList(),
-    val llSampleInput: LiquidLimitSample = LiquidLimitSample(),
-    val plSampleInput: PlasticLimitSample = PlasticLimitSample(),
-    val testInfo: TestInfo = TestInfo(),
-    val calculationResult: CalculationResult? = null,
+    val report: AtterbergReport = AtterbergReport(),
+    val llSampleInput: LiquidLimitSample = LiquidLimitSample(), // For UI input binding
+    val plSampleInput: PlasticLimitSample = PlasticLimitSample(), // For UI input binding
     val isLoading: Boolean = false,
-    val currentReportId: String? = null,
-    val selectedBorehole: Borehole? = null
 )
+
+// ... (AtterbergExampleDataGenerator remains the same)
 
 @HiltViewModel
 class AtterbergCoreViewModel @Inject constructor(
     private val atterbergRepository: AtterbergRepository,
-    private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao, // [New] تم حقن DAO للتعامل مع الملخصات
+    private val pdfEngine: PdfReportEngine,
+    private val profileDao: OrganizationProfileDao,
+    @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    // استقبال المعاملات من الـ Navigation
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<AtterbergReport, AtterbergUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(AtterbergUiState())
     val uiState: StateFlow<AtterbergUiState> = _uiState.asStateFlow()
@@ -56,76 +58,40 @@ class AtterbergCoreViewModel @Inject constructor(
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
 
-    // Removed _onRequestBoreholeLink and onRequestBoreholeLink
-
-    // أدوات مساعدة
-    private val validator = AISoilDataValidator()
-    private val classifier = AdvancedSoilClassifier()
-
     init {
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
-        }
+        loadInitialData()
     }
 
-    private fun initNewReport() {
-        viewModelScope.launch {
-            // محاولة جلب بيانات الجسة لتعبئة الهيدر تلقائياً
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-
-            _uiState.update {
-                it.copy(
-                    selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(
-                        boreholeNo = borehole?.boreholeName ?: ""
-                    )
-                )
-            }
-        }
-    }
-
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId.isNullOrBlank()) return
-
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val report = atterbergRepository.getReportById(reportId)
-            if (report != null) {
-                // جلب الجسّة المرتبطة إذا وجدت
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
-                    projectRepository.getBoreholeById(report.boreholeId)
-                } else null
-
+            if (isNewReport) {
+                // Initialize a new report with context from the borehole
+                val newInfo = createNewTestInfo()
                 _uiState.update {
                     it.copy(
-                        testInfo = report.testInfo,
-                        llSamples = report.llSamples,
-                        plSamples = report.plSamples,
-                        calculationResult = report.calculationResult,
-                        currentReportId = report.id,
-                        selectedBorehole = linkedBorehole,
+                        report = AtterbergReport(
+                            id = UUID.randomUUID().toString(),
+                            boreholeId = if (boreholeId == "new") null else boreholeId,
+                            testInfo = newInfo
+                        ),
                         isLoading = false
                     )
                 }
             } else {
-                _userMessage.emit(R.string.error_loading_report)
-                _uiState.update { it.copy(isLoading = false) }
+                // Load an existing report
+                atterbergRepository.getReportById(reportId)?.let { report ->
+                    _uiState.update {
+                        it.copy(report = report, isLoading = false)
+                    }
+                } ?: _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // --- دوال تحديث الحالة ---
-
+    //region UI Event Handlers
     fun onTestInfoChange(newInfo: TestInfo) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        if (currentBorehole != null) {
-            // منع تغيير اسم الجسة يدوياً إذا كانت مرتبطة
-            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = currentBorehole.boreholeName)) }
-        } else {
-            _uiState.update { it.copy(testInfo = newInfo) }
-        }
+        _uiState.update { it.copy(report = it.report.copy(testInfo = newInfo)) }
     }
 
     fun onLLBlowsChange(blows: String) {
@@ -140,17 +106,17 @@ class AtterbergCoreViewModel @Inject constructor(
         _uiState.update { it.copy(plSampleInput = it.plSampleInput.copy(waterContent = wc)) }
     }
 
-    // --- إضافة وحذف العينات ---
-
     fun addLLSample() {
-        val validation = validator.validateLiquidLimitSample(_uiState.value.llSampleInput)
-        if (validation.isValid) {
-            _uiState.update {
-                val newId = (it.llSamples.maxOfOrNull { s -> s.id } ?: 0) + 1
-                val newList = it.llSamples + it.llSampleInput.copy(id = newId)
-                it.copy(
-                    llSamples = newList.sortedBy { s -> s.blows.toIntOrNull() ?: Int.MAX_VALUE },
-                    llSampleInput = LiquidLimitSample()
+        val input = _uiState.value.llSampleInput
+        if (input.blows.toIntOrNull() != null && input.waterContent.toDoubleOrNull() != null) {
+            _uiState.update { state ->
+                val newId = (state.report.llSamples.maxOfOrNull { s -> s.id } ?: 0) + 1
+                val newList = state.report.llSamples + input.copy(id = newId)
+                state.copy(
+                    report = state.report.copy(
+                        llSamples = newList.sortedBy { s -> s.blows.toIntOrNull() ?: Int.MAX_VALUE }
+                    ),
+                    llSampleInput = LiquidLimitSample() // Clear input
                 )
             }
         } else {
@@ -159,16 +125,24 @@ class AtterbergCoreViewModel @Inject constructor(
     }
 
     fun removeLLSample(sample: LiquidLimitSample) {
-        _uiState.update { it.copy(llSamples = it.llSamples - sample, calculationResult = null) }
+        _uiState.update { state ->
+            state.copy(report = state.report.copy(
+                llSamples = state.report.llSamples - sample,
+                calculationResult = null // Invalidate result
+            ))
+        }
     }
 
     fun addPLSample() {
-        val validation = validator.validatePlasticLimitSample(_uiState.value.plSampleInput)
-        if (validation.isValid) {
-            _uiState.update {
-                val newId = (it.plSamples.maxOfOrNull { s -> s.id } ?: 0) + 1
-                val newList = it.plSamples + it.plSampleInput.copy(id = newId)
-                it.copy(plSamples = newList, plSampleInput = PlasticLimitSample())
+        val input = _uiState.value.plSampleInput
+        if (input.waterContent.toDoubleOrNull() != null) {
+            _uiState.update { state ->
+                val newId = (state.report.plSamples.maxOfOrNull { s -> s.id } ?: 0) + 1
+                val newList = state.report.plSamples + input.copy(id = newId)
+                state.copy(
+                    report = state.report.copy(plSamples = newList),
+                    plSampleInput = PlasticLimitSample() // Clear input
+                )
             }
         } else {
             viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
@@ -176,250 +150,165 @@ class AtterbergCoreViewModel @Inject constructor(
     }
 
     fun removePLSample(sample: PlasticLimitSample) {
-        _uiState.update { it.copy(plSamples = it.plSamples - sample, calculationResult = null) }
+        _uiState.update { state ->
+            state.copy(report = state.report.copy(
+                plSamples = state.report.plSamples - sample,
+                calculationResult = null // Invalidate result
+            ))
+        }
     }
 
-    // --- الحسابات ---
-
-    fun computeResults() {
-        val llData = _uiState.value.llSamples
-        val plData = _uiState.value.plSamples
-
-        if (llData.isEmpty() || plData.isEmpty()) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_add_ll_pl_samples) }
-            return
-        }
-
-        val plValue = plData.mapNotNull { it.waterContent.toFloatOrNull() }.average().toFloat()
-        if(plValue.isNaN() || plValue <= 0) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_pl_values) }
-            return
-        }
-
-        var ll: Float?
-        var bestFitLineDataPoints: List<DataPoint> = emptyList()
-        var correlationCoefficient: Float? = null // Initialized here
-        var calculationMethod: String
-
-        // حساب حد السيولة
-        if (llData.size == 1) {
-            val sample = llData.first()
-            val n = sample.blows.toIntOrNull()
-            val w = sample.waterContent.toFloatOrNull()
-            if (n != null && w != null && n > 0 && w > 0) {
-                ll = w * (n / 25.0).pow(0.121).toFloat()
-                calculationMethod = "One-Point Method (ASTM D4318)"
-            } else {
-                viewModelScope.launch { _userMessage.emit(R.string.error_invalid_ll_values) }
-                return
-            }
-        } else {
-            // Multi-point method (Regression)
-            val points = llData.mapNotNull {
-                val blows = it.blows.toFloatOrNull()
-                val wc = it.waterContent.toFloatOrNull()
-                if (blows != null && blows > 0 && wc != null) Pair(log10(blows), wc) else null
-            }
-
-            if (points.size >= 2) {
-                val (slope, intercept, rSquared) = linearRegression(points)
-                if (!slope.isNaN() && !intercept.isNaN() && slope < 0) {
-                    ll = (slope * log10(25f)) + intercept
-
-                    val wcAt10 = (slope * log10(10f)) + intercept
-                    val wcAt40 = (slope * log10(40f)) + intercept
-                    bestFitLineDataPoints = listOf(
-                        DataPoint(blows = 10f, waterContent = wcAt10),
-                        DataPoint(blows = 40f, waterContent = wcAt40)
-                    )
-                    correlationCoefficient = rSquared
-                    calculationMethod = "Multi-Point Method (ASTM D4318)"
-                } else {
-                    viewModelScope.launch { _userMessage.emit(R.string.error_regression_failed) }
-                    return
-                }
-            } else {
-                viewModelScope.launch { _userMessage.emit(R.string.error_at_least_two_points) }
-                return
-            }
-        }
-
-        val pi = (ll - plValue).coerceAtLeast(0f)
-
-        // إنشاء كائن النتيجة
-        val initialResult = CalculationResult(
-            liquidLimit = ll,
-            plasticLimit = plValue,
-            plasticityIndex = pi,
-            points = llData.mapNotNull {
-                val b = it.blows.toFloatOrNull()
-                val w = it.waterContent.toFloatOrNull()
-                if (b != null && w != null) DataPoint(b, w) else null
-            },
-            bestFitLine = bestFitLineDataPoints,
-            isNonPlastic = pi <= 0,
-            correlationCoefficient = correlationCoefficient,
-            calculationMethod = calculationMethod
-        )
-
-        // تصنيف التربة
-        val aLine = 0.73f * (ll - 20f)
-        val isAboveALine = pi > aLine
-
-        val uscsSymbol = if (pi <= 0) {
-            "ML"
-        } else if (ll < 50) {
-            if (isAboveALine && pi > 7) "CL"
-            else if (!isAboveALine || pi < 4) "ML"
-            else "CL-ML"
-        } else {
-            if (isAboveALine) "CH" else "MH"
-        }
-
-        val classification = classifier.classifySoilAdvanced(
-            ll = initialResult.liquidLimit,
-            pl = initialResult.plasticLimit,
-            pi = initialResult.plasticityIndex,
-            uscsSymbol = uscsSymbol,
-            correlation = correlationCoefficient,
-            numPoints = llData.size
-        )
-
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
         _uiState.update {
             it.copy(
-                calculationResult = initialResult.copy(
-                    soilClassification = classification.basicClassification.symbol,
-                    advancedAnalysis = classification
+                report = it.report.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    testInfo = it.report.testInfo.copy(
+                        boreholeId = borehole.boreholeId.toString(),
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project.projectName,
+                        clientName = project.clientName ?: "",
+                        location = project.location ?: ""
+                    )
                 )
             )
         }
     }
 
-    private fun linearRegression(points: List<Pair<Float, Float>>): Triple<Float, Float, Float> {
-        val n = points.size.toDouble()
-        if (n < 2) return Triple(Float.NaN, Float.NaN, Float.NaN)
+    fun onBoreholeCreated(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                report = it.report.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    testInfo = it.report.testInfo.copy(
+                        boreholeId = borehole.boreholeId.toString(),
+                        boreholeNo = borehole.boreholeName
+                    )
+                )
+            )
+        }
+    }
+    //endregion
 
-        val sumX = points.sumOf { it.first.toDouble() }
-        val sumY = points.sumOf { it.second.toDouble() }
-        val sumXY = points.sumOf { (it.first * it.second).toDouble() }
-        val sumX2 = points.sumOf { it.first.toDouble().pow(2) }
-        val sumY2 = points.sumOf { it.second.toDouble().pow(2) }
-
-        val denominator = (n * sumX2 - sumX * sumX)
-        if (abs(denominator) < 1e-9) return Triple(Float.NaN, Float.NaN, Float.NaN)
-
-        val slope = (n * sumXY - sumX * sumY) / denominator
-        val intercept = (sumY - slope * sumX) / n
-
-        val ssr = points.sumOf { (it.second.toDouble() - (slope * it.first.toDouble() + intercept)).pow(2) }
-        val sst = sumY2 - (sumY * sumY) / n
-        val rSquared = if (sst > 1e-9) 1.0 - (ssr / sst) else 1.0
-
-        return Triple(slope.toFloat(), intercept.toFloat(), rSquared.toFloat())
+    fun computeResults() {
+        val report = _uiState.value.report
+        AtterbergCalculator.calculate(report.llSamples, report.plSamples)
+            .onSuccess { (calculationResult, warnings) ->
+                _uiState.update {
+                    it.copy(report = it.report.copy(calculationResult = calculationResult))
+                }
+                warnings.forEach { msgId -> viewModelScope.launch { _userMessage.emit(msgId) } }
+            }
+            .onFailure { throwable ->
+                _uiState.update { it.copy(report = it.report.copy(calculationResult = null)) }
+                val errorMsgId = (throwable as? AtterbergCalculator.CalculationException)?.messageResId ?: R.string.error_calculation_failed
+                viewModelScope.launch { _userMessage.emit(errorMsgId) }
+            }
     }
 
-    // --- الحفظ والتحميل ---
+    override fun createSummary(report: AtterbergReport): ReportSummary {
+        val result = report.calculationResult ?: throw IllegalStateException("Cannot create summary without a calculation result.")
+        val summaryText = "LL: %.1f, PL: %.1f, PI: %.1f".format(
+            Locale.US,
+            result.liquidLimit ?: 0f,
+            result.plasticLimit ?: 0f,
+            result.plasticityIndex ?: 0f
+        )
+        return ReportSummary(
+            reportId = report.id,
+            boreholeId = report.boreholeId,
+            testType = AppScreen.ATTERBERG_LIMITS_TEST.name,
+            sampleNo = report.testInfo.sampleNo,
+            testDate = report.testInfo.testDate,
+            summaryText = summaryText
+        )
+    }
 
     fun saveReport() {
-        val state = _uiState.value
-
-        if (state.calculationResult == null) {
+        val reportToSave = _uiState.value.report
+        if (reportToSave.calculationResult == null) {
             viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
             return
         }
 
-        if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_borehole_link_required)
-                // Removed _onRequestBoreholeLink.emit(Unit)
-            }
-            return
-        }
-
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                // 1. حفظ التقرير التفصيلي
-                val report = AtterbergReport(
-                    id = state.currentReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = linkedBoreholeId,
-                    testInfo = state.testInfo,
-                    llSamples = state.llSamples,
-                    plSamples = state.plSamples,
-                    calculationResult = state.calculationResult
-                )
-
-                atterbergRepository.saveReport(report)
-
-                // 2. حفظ الملخص في الجدول الجديد [Critical Update]
-                // يتم إنشاء نص الملخص لعرضه في شاشة تفاصيل الجسّة
-                val result = state.calculationResult
-                val summaryText = "LL: %.1f%%, PL: %.1f%%, PI: %.1f%% (%s)".format(
-                    result.liquidLimit,
-                    result.plasticLimit,
-                    result.plasticityIndex,
-                    result.soilClassification
-                )
-
-                val summary = ReportSummary(
-                    reportId = report.id,
-                    boreholeId = report.boreholeId,
-                    testType = AppScreen.ATTERBERG_LIMITS_TEST.name, // الربط الصحيح مع Enum الشاشة
-                    sampleNo = report.testInfo.sampleNo,
-                    testDate = report.testInfo.testDate,
-                    summaryText = summaryText
-                )
-                reportDao.insertReportSummary(summary)
-
-                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (_: Exception) {
-                _userMessage.emit(R.string.error_saving_report)
-                _uiState.update { it.copy(isLoading = false) }
-            }
+        // Use the centralized save function from the base class
+        executeSave(reportToSave) {
+            atterbergRepository.saveReport(it)
+            viewModelScope.launch { _userMessage.emit(R.string.success_report_saved) }
         }
     }
 
     fun loadExampleData() {
-        viewModelScope.launch {
-            val example = AtterbergExampleDataGenerator.generate()
-            val description = when (example.descriptionResId) {
-                R.string.example_desc_cl -> "Example: Lean Clay (CL)"
-                R.string.example_desc_ch -> "Example: Fat Clay (CH)"
-                else -> "Example: Silt (ML)"
-            }
-
-            _uiState.update {
-                it.copy(
-                    llSamples = example.llSamples,
-                    plSamples = example.plSamples,
-                    testInfo = it.testInfo.copy(sampleDescription = description),
-                    calculationResult = null
+        val exampleLL = listOf(
+            LiquidLimitSample(id = 1, blows = "34", waterContent = "38.2"),
+            LiquidLimitSample(id = 2, blows = "28", waterContent = "36.5"),
+            LiquidLimitSample(id = 3, blows = "22", waterContent = "34.1"),
+            LiquidLimitSample(id = 4, blows = "16", waterContent = "31.8")
+        )
+        val examplePL = listOf(
+            PlasticLimitSample(id = 1, waterContent = "21.5"),
+            PlasticLimitSample(id = 2, waterContent = "21.8"),
+            PlasticLimitSample(id = 3, waterContent = "21.2")
+        )
+        _uiState.update { 
+            it.copy(
+                report = it.report.copy(
+                    llSamples = exampleLL,
+                    plSamples = examplePL,
+                    testInfo = it.report.testInfo.copy(
+                        sampleNo = "EXP-001",
+                        sampleDescription = "Brown Silty Clay"
+                    )
                 )
+            )
+        }
+        computeResults()
+    }
+
+    fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
+        val report = _uiState.value.report
+        if (report.calculationResult == null) {
+            onError("Cannot export report without calculation results.")
+            return
+        }
+        
+        viewModelScope.launch {
+            try {
+                // Fetch required data
+                val borehole = report.boreholeId?.let { projectDao.getBoreholeById(it) }
+                val project = borehole?.projectId?.let { projectDao.getProjectById(it) }
+                val profile = profileDao.getProfile()
+                    ?: throw IllegalStateException("Organization profile not found.")
+
+                // Create fallback project/borehole if null (for unlinked reports)
+                val finalBorehole = borehole ?: Borehole(
+                    boreholeId = UUID.randomUUID(),
+                    projectId = UUID.randomUUID(),
+                    boreholeName = report.testInfo.boreholeNo.ifEmpty { "N/A" },
+                    depth = null, latitude = null, longitude = null
+                )
+                val finalProject = project ?: Project(
+                    id = finalBorehole.projectId,
+                    projectName = report.testInfo.projectName.ifEmpty { "General Project" },
+                    clientName = report.testInfo.clientName.ifEmpty { "Client Name" },
+                    location = report.testInfo.location.ifEmpty { null }
+                )
+                    
+                val fileName = "Atterberg_${report.testInfo.sampleNo}_${System.currentTimeMillis()}.pdf"
+                val file = File(context.cacheDir, fileName)
+                
+                pdfEngine.generateAtterbergReport(finalProject, finalBorehole, report, profile, file)
+                
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.provider",
+                    file
+                )
+                
+                onComplete(uri)
+            } catch (e: Exception) {
+                onError(e.message ?: "Unknown error during PDF export")
             }
-            _userMessage.emit(R.string.example_data_loaded_no_compute)
-        }
-    }
-
-    // --- إدارة ربط الجسّة ---
-
-    fun onBoreholeSelected(borehole: Borehole) {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = borehole,
-                testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)
-            )
-        }
-    }
-
-    fun onBoreholeUnlink() {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = null,
-                testInfo = it.testInfo.copy(boreholeNo = "")
-            )
         }
     }
 }

@@ -11,6 +11,6 @@ interface ConsolidationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConsolidationTest(consolidationTestReport: ConsolidationTestReport)
 
-    @Query("SELECT * FROM consolidation_reports WHERE id = :reportId")
+    @Query("SELECT * FROM consolidation_test_reports WHERE id = :reportId")
     suspend fun getConsolidationTestById(reportId: String): ConsolidationTestReport?
 }

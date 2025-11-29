@@ -1,7 +1,8 @@
 package com.example.soillab.unconfined.repo
 
 import com.example.soillab.data.ReportDao
-import com.example.soillab.directshear.UnconfinedTestReport
+import com.example.soillab.data.UnconfinedDao
+import com.example.soillab.unconfined.UnconfinedTestReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -14,7 +15,7 @@ interface UnconfinedRepository {
 }
 
 class UnconfinedRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: UnconfinedDao
 ) : UnconfinedRepository {
 
     override val allReports: Flow<List<UnconfinedTestReport>> =

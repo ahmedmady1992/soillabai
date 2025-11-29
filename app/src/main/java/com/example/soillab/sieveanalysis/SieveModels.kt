@@ -2,10 +2,13 @@ package com.example.soillab.sieveanalysis
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverters
 import com.example.soillab.data.RoomConverters
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -13,12 +16,23 @@ import java.util.UUID
  * نموذج البيانات الكامل لاختبار التدرج الحبيبي
  * المهندس أحمد: تم اعتماد الهيكل الذي طلبته لدعم التصنيف والمواصفات
  */
-@Entity(tableName = "sieve_reports")
+@Entity(
+    tableName = "sieve_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @TypeConverters(RoomConverters::class)
 @Serializable
 data class SieveAnalysisReport(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
-    val boreholeId: String = "",
+    val boreholeId: String? = null, // Made nullable
 
     @Embedded(prefix = "info_")
     val testInfo: TestInfo = TestInfo(),

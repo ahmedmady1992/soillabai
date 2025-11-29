@@ -2,7 +2,7 @@ package com.example.soillab.aggregate.repo
 
 import com.example.soillab.aggregate.AggregateSgReport
 import com.example.soillab.aggregate.UnitWeightReport
-import com.example.soillab.data.ReportDao
+import com.example.soillab.data.AggregateReportDao
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -23,7 +23,7 @@ interface AggregatePropertiesRepository {
 }
 
 class AggregatePropertiesRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: AggregateReportDao
 ) : AggregatePropertiesRepository {
 
     // --- Aggregate SG ---

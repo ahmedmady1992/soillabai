@@ -129,7 +129,7 @@ class RelativeSandViewModel : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RelativeSandScreen(viewModel: RelativeSandViewModel = viewModel()) {
+fun RelativeSandScreen(viewModel: RelativeSandViewModel = viewModel(), reportIdToLoad: String) { // Added reportIdToLoad
     val context = LocalContext.current
 
     LaunchedEffect(key1 = true) {

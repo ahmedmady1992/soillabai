@@ -28,7 +28,7 @@ class SieveLogic @Inject constructor(
                 Sieve(name = context.getString(R.string.sieve_no_20), sizeMm = 0.85),
                 Sieve(name = context.getString(R.string.sieve_no_40), sizeMm = 0.425),
                 Sieve(name = context.getString(R.string.sieve_no_60), sizeMm = 0.25),
-                Sieve(name = context.getString(R.string.sieve_no_140), sizeMm = 0.106),
+                Sieve(name = context.getString(R.string.sieve_no_100), sizeMm = 0.15),
                 Sieve(name = context.getString(R.string.sieve_no_200), sizeMm = 0.075),
                 Sieve(name = context.getString(R.string.sieve_pan), sizeMm = 0.0, isPan = true)
             )
@@ -122,6 +122,7 @@ class SieveLogic @Inject constructor(
         val percentFines = p200
         val percentSand = (100.0 - percentGravel - percentFines).coerceAtLeast(0.0)
 
+        // Calculate D-values with strict interpolation
         val d10 = calculateDx(processedSieves, 10.0)
         val d30 = calculateDx(processedSieves, 30.0)
         val d60 = calculateDx(processedSieves, 60.0)
@@ -174,26 +175,54 @@ class SieveLogic @Inject constructor(
     }
 
     private fun calculateDx(sieves: List<Sieve>, targetPercent: Double): Double? {
-        val sorted = sieves.filter { !it.isPan && it.percentPassing > 0 }.sortedByDescending { it.sizeMm }
+        // Filter valid sieves. We include percentPassing >= 0 to allow interpolation down to 0%.
+        // Exclude Pan from size calculation, but ensure we have sizeMm > 0.
+        val sorted = sieves.filter { !it.isPan && it.sizeMm > 0.0 && it.percentPassing >= 0.0 }
+            .sortedByDescending { it.sizeMm }
+        
         if (sorted.isEmpty()) return null
         
-        // Handle case where targetPercent is above the largest sieve or below the smallest
-        if (targetPercent >= (sorted.firstOrNull()?.percentPassing ?: 0.0)) return sorted.first().sizeMm
-        if (targetPercent <= (sorted.lastOrNull()?.percentPassing ?: 0.0)) return sorted.last().sizeMm
+        // Strict Boundary Checks:
+        // We cannot accurately interpolate if the target percent is outside the range of our data points.
+        val maxPassing = sorted.first().percentPassing
+        val minPassing = sorted.last().percentPassing
 
+        // If target > maxPassing (e.g., target 60%, max passing 50%), we return null.
+        if (targetPercent > maxPassing + 0.001) return null
+        // If target < minPassing (e.g., target 10%, min passing 15%), we return null (D10 undefined).
+        if (targetPercent < minPassing - 0.001) return null
+
+        // Check for exact match first
+        val exact = sorted.find { abs(it.percentPassing - targetPercent) < 0.001 }
+        if (exact != null) return exact.sizeMm
+
+        // Interpolation
         for (i in 0 until sorted.size - 1) {
-            val p1 = sorted[i].percentPassing
-            val p2 = sorted[i+1].percentPassing
+            val s1 = sorted[i]
+            val s2 = sorted[i+1]
+            
+            val p1 = s1.percentPassing
+            val p2 = s2.percentPassing
+            
+            // Because sorted descending by size, usually p1 >= p2.
             if (p1 >= targetPercent && p2 <= targetPercent) {
-                val d1 = sorted[i].sizeMm
-                val d2 = sorted[i+1].sizeMm
+                val d1 = s1.sizeMm
+                val d2 = s2.sizeMm
+                
+                // Log-Linear Interpolation
+                // P = m * log(D) + c
+                if (abs(p1 - p2) < 0.0001) return d1 // Avoid division by zero
+                
                 val logD1 = log10(d1)
                 val logD2 = log10(d2)
-                if (abs(p1 - p2) < 0.0001) return d1
+                
+                // Formula: log(Dx) = log(D1) + (Target - P1) * (log(D2) - log(D1)) / (P2 - P1)
                 val logDx = logD1 + (targetPercent - p1) * (logD2 - logD1) / (p2 - p1)
+                
                 return 10.0.pow(logDx)
             }
         }
+
         return null
     }
 

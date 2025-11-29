@@ -54,10 +54,10 @@ object DirectShearCalculator {
         }
 
         return DirectShearResult(
-            peakFrictionAngle = frictionAngle,
-            peakCohesion = cohesion,
-            residualFrictionAngle = resResultData?.second,
-            residualCohesion = resResultData?.first,
+            peakFrictionAngle = frictionAngle.toDouble(),
+            peakCohesion = cohesion.toDouble(),
+            residualFrictionAngle = resResultData?.second?.toDouble(),
+            residualCohesion = resResultData?.first?.toDouble(),
             peakRegressionPoints = linePoints,
             residualRegressionPoints = resLinePoints
         )

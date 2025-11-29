@@ -6,11 +6,12 @@ import com.example.soillab.aggregate.UnitWeightReport
 import com.example.soillab.cbr.CBRReport
 import com.example.soillab.consolidation.ConsolidationTestReport
 import com.example.soillab.correction.OversizeCorrectionReport
-import com.example.soillab.data.ReportDao
 import com.example.soillab.dcp.DcpReport
 import com.example.soillab.directshear.DirectShearReport
-import com.example.soillab.directshear.TriaxialTestReport
-import com.example.soillab.directshear.UnconfinedTestReport
+// Corrected import for TriaxialTestReport
+import com.example.soillab.triaxial.TriaxialTestReport
+// Corrected import for UnconfinedTestReport
+import com.example.soillab.unconfined.UnconfinedTestReport
 import com.example.soillab.fielddensity.SandConeReport
 import com.example.soillab.fwd.FwdReport
 import com.example.soillab.hydrometer.HydrometerReport
@@ -23,6 +24,31 @@ import com.example.soillab.specificgravity.SpecificGravityReport
 import com.example.soillab.strength.MaterialStrengthReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
+
+// Add imports for specific DAOs
+import com.example.soillab.data.AtterbergDao
+import com.example.soillab.data.HydrometerDao
+import com.example.soillab.data.SieveDao
+import com.example.soillab.data.SpecificGravityDao
+import com.example.soillab.data.ProctorDao
+import com.example.soillab.data.SandConeDao
+import com.example.soillab.data.CbrDao
+import com.example.soillab.data.DcpDao
+import com.example.soillab.data.DirectShearDao
+import com.example.soillab.data.UnconfinedTestDao
+import com.example.soillab.data.TriaxialTestDao
+import com.example.soillab.data.ConsolidationTestDao
+import com.example.soillab.data.PermeabilityDao
+import com.example.soillab.data.MaterialStrengthDao
+import com.example.soillab.data.ResilientModulusDao
+import com.example.soillab.data.FwdDao
+import com.example.soillab.data.AggregateReportDao
+import com.example.soillab.data.LaAbrasionDao
+import com.example.soillab.data.ParticleShapeDao
+import com.example.soillab.data.SoundnessDao
+import com.example.soillab.data.ClayLumpsDao
+import com.example.soillab.data.SandEquivalentDao
+import com.example.soillab.data.OversizeCorrectionDao
 
 /**
  * واجهة المستودع لجميع التقارير.
@@ -92,142 +118,161 @@ interface ReportsRepository {
  * تم تصحيح استدعاءات DAO لتطابق الأسماء الموجودة في ReportDao بدقة.
  */
 class ReportsRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val atterbergDao: AtterbergDao,
+    private val sieveDao: SieveDao,
+    private val hydrometerDao: HydrometerDao,
+    private val specificGravityDao: SpecificGravityDao,
+    private val proctorDao: ProctorDao,
+    private val sandConeDao: SandConeDao,
+    private val cbrDao: CbrDao,
+    private val dcpDao: DcpDao,
+    private val directShearDao: DirectShearDao,
+    private val unconfinedTestDao: UnconfinedTestDao,
+    private val triaxialTestDao: TriaxialTestDao,
+    private val consolidationTestDao: ConsolidationTestDao,
+    private val permeabilityDao: PermeabilityDao,
+    private val materialStrengthDao: MaterialStrengthDao,
+    private val resilientModulusDao: ResilientModulusDao,
+    private val fwdDao: FwdDao,
+    private val aggregateReportDao: AggregateReportDao,
+    private val laAbrasionDao: LaAbrasionDao,
+    private val particleShapeDao: ParticleShapeDao,
+    private val soundnessDao: SoundnessDao,
+    private val clayLumpsDao: ClayLumpsDao,
+    private val sandEquivalentDao: SandEquivalentDao,
+    private val oversizeCorrectionDao: OversizeCorrectionDao
 ) : ReportsRepository {
 
     // --- Flows ---
-    override val atterbergReports = reportDao.getAllAtterbergReports()
-    override val sieveReports = reportDao.getAllSieveAnalysisReports()
-    override val hydrometerReports = reportDao.getAllHydrometerReports()
-    override val specificGravityReports = reportDao.getAllSpecificGravityReports()
+    override val atterbergReports: Flow<List<AtterbergReport>> = atterbergDao.getAllAtterbergReports()
+    override val sieveReports: Flow<List<SieveAnalysisReport>> = sieveDao.getAllSieveAnalysisReports()
+    override val hydrometerReports: Flow<List<HydrometerReport>> = hydrometerDao.getAllHydrometerReports()
+    override val specificGravityReports: Flow<List<SpecificGravityReport>> = specificGravityDao.getAllSpecificGravityReports()
 
-    override val proctorReports = reportDao.getAllProctorReports()
-    override val sandConeReports = reportDao.getAllSandConeReports()
-    override val cbrReports = reportDao.getAllCbrReports()
-    override val dcpReports = reportDao.getAllDcpReports()
+    override val proctorReports: Flow<List<ProctorReport>> = proctorDao.getAllProctorReports()
+    override val sandConeReports: Flow<List<SandConeReport>> = sandConeDao.getAllSandConeReports()
+    override val cbrReports: Flow<List<CBRReport>> = cbrDao.getAllCbrReports()
+    override val dcpReports: Flow<List<DcpReport>> = dcpDao.getAllDcpReports()
 
-    override val directShearReports = reportDao.getAllDirectShearReports()
-    override val unconfinedReports = reportDao.getAllUnconfinedTestReports()
-    override val triaxialReports = reportDao.getAllTriaxialTestReports()
-    override val consolidationReports = reportDao.getAllConsolidationTestReports()
-    override val permeabilityReports = reportDao.getAllPermeabilityReports()
-    override val materialStrengthReports = reportDao.getAllMaterialStrengthReports()
-    override val resilientModulusReports = reportDao.getAllResilientModulusReports()
-    override val fwdReports = reportDao.getAllFwdReports()
+    override val directShearReports: Flow<List<DirectShearReport>> = directShearDao.getAllDirectShearReports()
+    override val unconfinedReports: Flow<List<UnconfinedTestReport>> = unconfinedTestDao.getAllUnconfinedTestReports()
+    override val triaxialReports: Flow<List<TriaxialTestReport>> = triaxialTestDao.getAllTriaxialTestReports()
+    override val consolidationReports: Flow<List<ConsolidationTestReport>> = consolidationTestDao.getAllConsolidationTestReports()
+    override val permeabilityReports: Flow<List<PermeabilityReport>> = permeabilityDao.getAllPermeabilityReports()
+    override val materialStrengthReports: Flow<List<MaterialStrengthReport>> = materialStrengthDao.getAllMaterialStrengthReports()
+    override val resilientModulusReports: Flow<List<ResilientModulusReport>> = resilientModulusDao.getAllResilientModulusReports()
+    override val fwdReports: Flow<List<FwdReport>> = fwdDao.getAllFwdReports()
 
-    override val aggregateSgReports = reportDao.getAllAggregateSgReports()
-    override val unitWeightReports = reportDao.getAllUnitWeightReports()
-    override val laAbrasionReports = reportDao.getAllLAAbrasionReports()
-    override val particleShapeReports = reportDao.getAllParticleShapeReports()
-    override val soundnessReports = reportDao.getAllSoundnessReports()
-    override val clayLumpsReports = reportDao.getAllClayLumpsReports()
-    override val sandEquivalentReports = reportDao.getAllSandEquivalentReports()
-    override val oversizeCorrectionReports = reportDao.getAllOversizeCorrectionReports()
+    override val aggregateSgReports: Flow<List<AggregateSgReport>> = aggregateReportDao.getAllAggregateSgReports()
+    override val unitWeightReports: Flow<List<UnitWeightReport>> = aggregateReportDao.getAllUnitWeightReports()
+    override val laAbrasionReports: Flow<List<LAAbrasionReport>> = laAbrasionDao.getAllLAAbrasionReports()
+    override val particleShapeReports: Flow<List<ParticleShapeReport>> = particleShapeDao.getAllParticleShapeReports()
+    override val soundnessReports: Flow<List<SoundnessReport>> = soundnessDao.getAllSoundnessReports()
+    override val clayLumpsReports: Flow<List<ClayLumpsReport>> = clayLumpsDao.getAllClayLumpsReports()
+    override val sandEquivalentReports: Flow<List<SandEquivalentReport>> = sandEquivalentDao.getAllSandEquivalentReports()
+    override val oversizeCorrectionReports: Flow<List<OversizeCorrectionReport>> = oversizeCorrectionDao.getAllOversizeCorrectionReports()
 
     // --- Delete Implementations ---
     // تم استخدام النمط: جلب التقرير ثم حذفه (كما طلبت) مع تصحيح اسم دالة الجلب (ById عند الضرورة)
 
     override suspend fun deleteAtterbergReport(id: String) {
-        reportDao.getAtterbergReport(id)?.let { reportDao.deleteAtterbergReport(it) }
+        atterbergDao.getAtterbergReport(id)?.let { atterbergDao.deleteAtterbergReport(it) }
     }
 
     override suspend fun deleteSieveReport(id: String) {
         // Sieve يستخدم ById في الـ Dao
-        reportDao.getSieveAnalysisReportById(id)?.let { reportDao.deleteSieveAnalysisReport(it) }
+        sieveDao.getSieveAnalysisReportById(id)?.let { sieveDao.deleteSieveAnalysisReport(it) }
     }
 
     override suspend fun deleteHydrometerReport(id: String) {
         // Hydrometer يستخدم ById في الـ Dao
-        reportDao.getHydrometerReportById(id)?.let { reportDao.deleteHydrometerReport(it) }
+        hydrometerDao.getHydrometerReportById(id)?.let { hydrometerDao.deleteHydrometerReport(it) }
     }
 
     override suspend fun deleteSpecificGravityReport(id: String) {
-        reportDao.getSpecificGravityReport(id)?.let { reportDao.deleteSpecificGravityReport(it) }
+        specificGravityDao.getSpecificGravityReport(id)?.let { specificGravityDao.deleteSpecificGravityReport(it) }
     }
 
     override suspend fun deleteProctorReport(id: String) {
-        reportDao.getProctorReport(id)?.let { reportDao.deleteProctorReport(it) }
+        proctorDao.getProctorReport(id)?.let { proctorDao.deleteProctorReport(it) }
     }
 
     override suspend fun deleteSandConeReport(id: String) {
-        reportDao.getSandConeReport(id)?.let { reportDao.deleteSandConeReport(it) }
+        sandConeDao.getSandConeReport(id)?.let { sandConeDao.deleteSandConeReport(it) }
     }
 
     override suspend fun deleteCbrReport(id: String) {
-        reportDao.getCbrReport(id)?.let { reportDao.deleteCbrReport(it) }
+        cbrDao.getCbrReport(id)?.let { cbrDao.deleteCbrReport(it) }
     }
 
     override suspend fun deleteDcpReport(id: String) {
         // DCP يستخدم ById
-        reportDao.getDcpReportById(id)?.let { reportDao.deleteDcpReport(it) }
+        dcpDao.getDcpReportById(id)?.let { dcpDao.deleteDcpReport(it) }
     }
 
     override suspend fun deleteDirectShearReport(id: String) {
-        reportDao.getDirectShearReport(id)?.let { reportDao.deleteDirectShearReport(it) }
+        directShearDao.getDirectShearReport(id)?.let { directShearDao.deleteDirectShearReport(it) }
     }
 
     override suspend fun deleteUnconfinedReport(id: String) {
-        reportDao.getUnconfinedTestReport(id)?.let { reportDao.deleteUnconfinedTestReport(it) }
+        unconfinedTestDao.getUnconfinedTestReport(id)?.let { unconfinedTestDao.deleteUnconfinedTestReport(it) }
     }
 
     override suspend fun deleteTriaxialReport(id: String) {
-        reportDao.getTriaxialTestReport(id)?.let { reportDao.deleteTriaxialTestReport(it) }
+        triaxialTestDao.getTriaxialTestReport(id)?.let { triaxialTestDao.deleteTriaxialTestReport(it) }
     }
 
     override suspend fun deleteConsolidationReport(id: String) {
-        reportDao.getConsolidationTestReport(id)?.let { reportDao.deleteConsolidationTestReport(it) }
+        consolidationTestDao.getConsolidationTestReport(id)?.let { consolidationTestDao.deleteConsolidationTestReport(it) }
     }
 
     override suspend fun deletePermeabilityReport(id: String) {
         // Permeability يستخدم ById
-        reportDao.getPermeabilityReportById(id)?.let { reportDao.deletePermeabilityReport(it) }
+        permeabilityDao.getPermeabilityReportById(id)?.let { permeabilityDao.deletePermeabilityReport(it) }
     }
 
     override suspend fun deleteMaterialStrengthReport(id: String) {
         // MaterialStrength يستخدم ById
-        reportDao.getMaterialStrengthReportById(id)?.let { reportDao.deleteMaterialStrengthReport(it) }
+        materialStrengthDao.getMaterialStrengthReportById(id)?.let { materialStrengthDao.deleteMaterialStrengthReport(it) }
     }
 
     override suspend fun deleteResilientModulusReport(id: String) {
-        reportDao.getResilientModulusReport(id)?.let { reportDao.deleteResilientModulusReport(it) }
+        resilientModulusDao.getResilientModulusReport(id)?.let { resilientModulusDao.deleteResilientModulusReport(it) }
     }
 
     override suspend fun deleteFwdReport(id: String) {
-        // FWD يستخدم ById
-        reportDao.getFwdReportById(id)?.let { reportDao.deleteFwdReport(it) }
+        fwdDao.getFwdReportById(id)?.let { fwdDao.deleteFwdReport(it) }
     }
 
     override suspend fun deleteAggregateSgReport(id: String) {
-        // AggSG يستخدم ById
-        reportDao.getAggregateSgReportById(id)?.let { reportDao.deleteAggregateSgReport(it) }
+        aggregateReportDao.getAggregateSgReportById(id)?.let { aggregateReportDao.deleteAggregateSgReport(it) }
     }
 
     override suspend fun deleteUnitWeightReport(id: String) {
-        // UnitWeight يستخدم ById
-        reportDao.getUnitWeightReportById(id)?.let { reportDao.deleteUnitWeightReport(it) }
+        aggregateReportDao.getUnitWeightReportById(id)?.let { aggregateReportDao.deleteUnitWeightReport(it) }
     }
 
     override suspend fun deleteLaAbrasionReport(id: String) {
-        reportDao.getLAAbrasionReport(id)?.let { reportDao.deleteLAAbrasionReport(it) }
+        laAbrasionDao.getLAAbrasionReport(id)?.let { laAbrasionDao.deleteLAAbrasionReport(it) }
     }
 
     override suspend fun deleteParticleShapeReport(id: String) {
-        reportDao.getParticleShapeReport(id)?.let { reportDao.deleteParticleShapeReport(it) }
+        particleShapeDao.getParticleShapeReport(id)?.let { particleShapeDao.deleteParticleShapeReport(it) }
     }
 
     override suspend fun deleteSoundnessReport(id: String) {
-        reportDao.getSoundnessReport(id)?.let { reportDao.deleteSoundnessReport(it) }
+        soundnessDao.getSoundnessReport(id)?.let { soundnessDao.deleteSoundnessReport(it) }
     }
 
     override suspend fun deleteClayLumpsReport(id: String) {
-        reportDao.getClayLumpsReport(id)?.let { reportDao.deleteClayLumpsReport(it) }
+        clayLumpsDao.getClayLumpsReport(id)?.let { clayLumpsDao.deleteClayLumpsReport(it) }
     }
 
     override suspend fun deleteSandEquivalentReport(id: String) {
-        reportDao.getSandEquivalentReport(id)?.let { reportDao.deleteSandEquivalentReport(it) }
+        sandEquivalentDao.getSandEquivalentReport(id)?.let { sandEquivalentDao.deleteSandEquivalentReport(it) }
     }
 
     override suspend fun deleteOversizeCorrectionReport(id: String) {
-        reportDao.getOversizeCorrectionReport(id)?.let { reportDao.deleteOversizeCorrectionReport(it) }
+        oversizeCorrectionDao.getOversizeCorrectionReport(id)?.let { oversizeCorrectionDao.deleteOversizeCorrectionReport(it) }
     }
 }

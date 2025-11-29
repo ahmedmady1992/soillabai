@@ -1,5 +1,6 @@
 package com.example.soillab.hydrometer.repo
 
+import com.example.soillab.data.HydrometerDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.hydrometer.HydrometerReport
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,7 @@ interface HydrometerRepository {
 }
 
 class HydrometerRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: HydrometerDao
 ) : HydrometerRepository {
 
     override val allReports: Flow<List<HydrometerReport>> =

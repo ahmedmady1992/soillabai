@@ -1,6 +1,7 @@
 package com.example.soillab.fielddensity.repo
 
 import com.example.soillab.data.ReportDao
+import com.example.soillab.data.SandConeDao
 import com.example.soillab.fielddensity.SandConeReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -14,7 +15,7 @@ interface SandConeRepository {
 }
 
 class SandConeRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: SandConeDao
 ) : SandConeRepository {
 
     override val allReports: Flow<List<SandConeReport>> =
