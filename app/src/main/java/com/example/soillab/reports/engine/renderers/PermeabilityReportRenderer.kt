@@ -1,105 +1,94 @@
 package com.example.soillab.reports.engine.renderers
 
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import com.example.soillab.permeability.PermeabilityData
+import com.example.soillab.permeability.PermeabilityReport
 import com.example.soillab.permeability.PermeabilityTestType
-import java.text.DecimalFormat
-import java.util.Locale
+import java.util.*
 
 class PermeabilityReportRenderer {
-
-    private val paintSectionTitle = Paint().apply {
-        color = Color.BLACK
+    private val sectionTitlePaint = Paint().apply {
         textSize = 12f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.LEFT
-        isAntiAlias = true
-    }
-    
-    private val paintLabel = Paint().apply {
-        color = Color.DKGRAY
-        textSize = 9f
-        textAlign = Paint.Align.LEFT
-        isAntiAlias = true
     }
 
-    private val paintValue = Paint().apply {
-        color = Color.BLACK
+    private val labelPaint = Paint().apply {
+        textSize = 10f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    }
+
+    private val valuePaint = Paint().apply {
         textSize = 10f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.LEFT
-        isAntiAlias = true
+        textAlign = Paint.Align.RIGHT
     }
-    
-     private val paintResultValue = Paint().apply {
-        color = Color.rgb(0, 100, 0) // Dark Green
-        textSize = 16f
+
+    private val resultPaint = Paint().apply {
+        textSize = 14f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
-        isAntiAlias = true
-    }
-    
-    private val paintResultLabel = Paint(paintResultValue).apply{
-        textSize = 11f
-        color = Color.DKGRAY
-    }
-    
-     private val paintLine = Paint().apply {
-        color = Color.LTGRAY
-        strokeWidth = 1f
     }
 
-    fun render(canvas: Canvas, startY: Float, width: Float, testType: PermeabilityTestType, data: PermeabilityData, result: Double) {
-        var currentY = startY
-
-        // --- Title ---
-        val title = if (testType == PermeabilityTestType.CONSTANT_HEAD) "Constant Head Permeability Test (ASTM D2434)" else "Falling Head Permeability Test (ASTM D5084)"
-        canvas.drawText(title, 40f, currentY, paintSectionTitle)
-        currentY += 30
-
-        // --- Input Data Section ---
-        canvas.drawLine(40f, currentY, 40f + width, currentY, paintLine)
-        currentY += 15
+    fun render(canvas: Canvas, yPos: Float, contentWidth: Float, report: PermeabilityReport) {
+        var currentY = yPos
         
-        val col1X = 50f
-        val col2X = 200f
-        val col3X = 350f
+        // Define column positions
+        val col1LabelX = 40f
+        val col1ValueX = 270f // Right aligned value for col 1
         
-        if (testType == PermeabilityTestType.CONSTANT_HEAD) {
-            drawLabelValue(canvas, "Sample Length (L)", "${data.constHeadSampleLength} cm", col1X, currentY)
-            drawLabelValue(canvas, "Sample Area (A)", "${data.constHeadSampleArea} cm²", col2X, currentY)
-            drawLabelValue(canvas, "Constant Head (h)", "${data.constHeadHeadDiff} cm", col3X, currentY)
-            currentY += 25
-            drawLabelValue(canvas, "Time (t)", "${data.constHeadTime} sec", col1X, currentY)
-            drawLabelValue(canvas, "Quantity (Q)", "${data.constHeadQuantity} cm³", col2X, currentY)
+        val col2LabelX = contentWidth / 2f + 30f
+        val col2ValueX = contentWidth - 40f // Right aligned value for col 2
+
+        val rowHeight = 25f // Increased row height for better readability
+
+        // Draw Data Section
+        canvas.drawText("DATA", 40f, currentY, sectionTitlePaint)
+        currentY += 30f
+
+        if (report.testType == PermeabilityTestType.CONSTANT_HEAD) {
+            val data = report.data
+            
+            drawRow(canvas, "Sample Length, L (cm):", data.constHeadSampleLength, col1LabelX, col1ValueX, currentY)
+            drawRow(canvas, "Sample Area, A (cm²):", data.constHeadSampleArea, col2LabelX, col2ValueX, currentY)
+            currentY += rowHeight
+
+            drawRow(canvas, "Head Difference, h (cm):", data.constHeadHeadDiff, col1LabelX, col1ValueX, currentY)
+            drawRow(canvas, "Time, t (s):", data.constHeadTime, col2LabelX, col2ValueX, currentY)
+            currentY += rowHeight
+
+            drawRow(canvas, "Quantity of Flow, Q (cm³):", data.constHeadQuantity, col1LabelX, col1ValueX, currentY)
+            currentY += rowHeight
+
         } else {
-             drawLabelValue(canvas, "Sample Length (L)", "${data.fallHeadSampleLength} cm", col1X, currentY)
-             drawLabelValue(canvas, "Sample Area (A)", "${data.fallHeadSampleArea} cm²", col2X, currentY)
-             drawLabelValue(canvas, "Standpipe Area (a)", "${data.fallHeadStandpipeArea} cm²", col3X, currentY)
-             currentY += 25
-             drawLabelValue(canvas, "Initial Head (h1)", "${data.fallHeadInitialHead} cm", col1X, currentY)
-             drawLabelValue(canvas, "Final Head (h2)", "${data.fallHeadFinalHead} cm", col2X, currentY)
-             drawLabelValue(canvas, "Time (t)", "${data.fallHeadTime} sec", col3X, currentY)
-        }
-        currentY += 25
-        canvas.drawLine(40f, currentY, 40f + width, currentY, paintLine)
-        currentY += 50
+            val data = report.data
+            
+            drawRow(canvas, "Sample Length, L (cm):", data.fallHeadSampleLength, col1LabelX, col1ValueX, currentY)
+            drawRow(canvas, "Sample Area, A (cm²):", data.fallHeadSampleArea, col2LabelX, col2ValueX, currentY)
+            currentY += rowHeight
 
-        // --- Result Section ---
-        val resultX = (40f + width) / 2
-        canvas.drawText("Coefficient of Permeability (K)", resultX, currentY, paintResultLabel)
-        currentY += 25
-        val formattedResult = String.format(Locale.US, "%.2E", result)
-        canvas.drawText(formattedResult, resultX, currentY, paintResultValue)
-        currentY+= 15
-         canvas.drawText("cm/s", resultX, currentY, paintResultLabel)
+            drawRow(canvas, "Standpipe Area, a (cm²):", data.fallHeadStandpipeArea, col1LabelX, col1ValueX, currentY)
+            drawRow(canvas, "Time, t (s):", data.fallHeadTime, col2LabelX, col2ValueX, currentY)
+            currentY += rowHeight
+
+            drawRow(canvas, "Initial Head, h1 (cm):", data.fallHeadInitialHead, col1LabelX, col1ValueX, currentY)
+            drawRow(canvas, "Final Head, h2 (cm):", data.fallHeadFinalHead, col2LabelX, col2ValueX, currentY)
+            currentY += rowHeight
+        }
+
+        currentY += 20f
+
+        // Draw Results Section
+        canvas.drawText("RESULTS", 40f, currentY, sectionTitlePaint)
+        currentY += 35f
+
+        report.result?.let {
+            val resultText = "Coefficient of Permeability, K = ${String.format(Locale.US, "%.2E", it.permeability)} cm/s"
+            canvas.drawText(resultText, 40f, currentY, resultPaint)
+        }
     }
 
-    private fun drawLabelValue(canvas: Canvas, label: String, value: String, x: Float, y: Float) {
-        canvas.drawText(label, x, y, paintLabel)
-        canvas.drawText(value, x, y + 12, paintValue)
+    private fun drawRow(canvas: Canvas, label: String, value: String, labelX: Float, valueX: Float, y: Float) {
+        canvas.drawText(label, labelX, y, labelPaint)
+        canvas.drawText(value, valueX, y, valuePaint)
     }
 }

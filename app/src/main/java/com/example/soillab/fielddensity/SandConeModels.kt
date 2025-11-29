@@ -1,18 +1,41 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.fielddensity
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Ignore
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import java.util.UUID
 
-// --- نماذج اختبار الكثافة الحقلية (Sand Cone) ---
+// --- NEW Structured Entity ---
+
+@Entity(
+    tableName = "sand_cone_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["boreholeId"])]
+)
+@Serializable
+data class SandConeTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded(prefix = "calib_") var calibrationData: SandConeCalibrationData = SandConeCalibrationData(),
+    @Embedded(prefix = "field_") var fieldTestData: SandConeFieldData = SandConeFieldData(),
+    var selectedProctorId: String? = null,
+    @Embedded var result: SandConeResult? = null
+)
+
+// --- Data classes to be Embedded ---
+
 @Serializable
 data class SandConeCalibrationData(
     var sandDensity: String = "",
@@ -35,22 +58,16 @@ data class SandConeResult(
     var wetDensity: Double = 0.0,
     var dryDensity: Double = 0.0,
     var proctorMDD: Double? = null,
-    var compactionPercentage: Double? = null,
-    @Ignore @Transient var requiredCompaction: Double = 95.0
+    var compactionPercentage: Double? = null
 )
 
-@Entity(tableName = "sand_cone_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
-@Serializable
-data class SandConeReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    @Embedded var calibrationData: SandConeCalibrationData = SandConeCalibrationData(),
-    @Embedded var fieldTestData: SandConeFieldData = SandConeFieldData(),
-    var selectedProctorId: String? = null,
-    var result: SandConeResult? = null
+// --- POJO for grouping ---
+data class SandConeTestWithDetails(
+    @Embedded
+    val test: SandConeTest
 )
 
+// --- Example Data ---
 data class ExampleSandConeData(
     val calibrationData: SandConeCalibrationData,
     val fieldTestData: SandConeFieldData,

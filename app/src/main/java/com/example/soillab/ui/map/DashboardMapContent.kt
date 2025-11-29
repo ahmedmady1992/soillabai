@@ -18,8 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.example.soillab.project.Borehole // Corrected import
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import com.example.soillab.project.Borehole
 import com.example.soillab.kml.AdvancedKmlParser
 import com.example.soillab.kml.KmlDocument
 import com.example.soillab.kml.KmlGeometry
@@ -38,7 +41,7 @@ import java.util.Locale
 @SuppressLint("MissingPermission")
 @Composable
 fun DashboardMapContent(
-    modifier: Modifier = Modifier, // Moved to first optional parameter
+    modifier: Modifier = Modifier,
     uiState: DashboardUiState,
     onBoreholeClick: (Borehole) -> Unit,
     onMapClick: (LatLng) -> Unit,
@@ -53,6 +56,7 @@ fun DashboardMapContent(
     hasLocationPermission: Boolean = false
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
 
     val mapProperties = remember(uiState.mapStyle, uiState.is3dMode, hasLocationPermission) {
         MapProperties(
@@ -73,11 +77,23 @@ fun DashboardMapContent(
             myLocationButtonEnabled = false,
             compassEnabled = true,
             rotationGesturesEnabled = true,
-            tiltGesturesEnabled = true
+            tiltGesturesEnabled = true,
+            scrollGesturesEnabled = true,
+            zoomGesturesEnabled = true,
+            scrollGesturesEnabledDuringRotateOrZoom = true
         )
     }
 
     var kmlDocument by remember { mutableStateOf<KmlDocument?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val doc = AdvancedKmlParser.parse(context)
+            kmlDocument = doc
+        } catch (e: Exception) {
+            Log.e("DashboardMapContent", "Error loading saved KML", e)
+        }
+    }
 
     LaunchedEffect(kmlUri) {
         if (kmlUri != null) {
@@ -88,15 +104,27 @@ fun DashboardMapContent(
                 if (bounds != null) {
                     try {
                         cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, 100))
-                    } catch (_: Exception) { Log.w("MapContent", "Anim failed") } // Replaced e with _
+                    } catch (_: Exception) { Log.w("MapContent", "Anim failed") }
                 }
-            } catch (_: Exception) { kmlDocument = null } // Replaced e with _
-        } else { kmlDocument = null }
+            } catch (_: Exception) { kmlDocument = null }
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         GoogleMap(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.any { it.pressed }) {
+                                // Request parent (Scaffold/Sheet) not to intercept gestures
+                                view.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                        }
+                    }
+                },
             cameraPositionState = cameraPositionState,
             properties = mapProperties,
             uiSettings = mapUiSettings,
@@ -119,7 +147,7 @@ fun DashboardMapContent(
                 }
             }
 
-            // 🟢 المناطق المحفوظة (مع الاسم والمساحة)
+            // Regions
             uiState.savedAreas.forEach { area ->
                 if (area.points.isNotEmpty()) {
                     Polygon(
@@ -132,7 +160,6 @@ fun DashboardMapContent(
                         onClick = { onAreaClick(area) }
                     )
 
-                    // عرض اسم المنطقة والمساحة في منتصفها
                     if (area.center != null) {
                         Marker(
                             state = rememberMarkerState(position = area.center),
@@ -144,15 +171,11 @@ fun DashboardMapContent(
                 }
             }
 
-            // 🟢 الرسم الحالي (Active Drawing)
-            val drawingState = uiState.drawingState
+            // Drawing logic
             val currentPoints = uiState.currentDrawingPoints
-
             if (currentPoints.isNotEmpty()) {
-                val mode = drawingState.drawingMode
-
-                // 1. رسم الدائرة (جديد)
-                if (mode == DrawingMode.CIRCLE && currentPoints.isNotEmpty()) { // Replaced currentPoints.size >= 1 with isNotEmpty()
+                val mode = uiState.drawingState.drawingMode
+                if (mode == DrawingMode.CIRCLE && currentPoints.isNotEmpty()) {
                     val center = currentPoints[0]
                     val radius = if (currentPoints.size > 1) {
                         SphericalUtil.computeDistanceBetween(center, currentPoints[1])
@@ -168,7 +191,6 @@ fun DashboardMapContent(
                         )
                     }
                 }
-                // 2. رسم المضلع
                 else if (mode == DrawingMode.POLYGON || mode == DrawingMode.AREA_FILTER) {
                     Polygon(
                         points = currentPoints,
@@ -176,31 +198,28 @@ fun DashboardMapContent(
                         strokeColor = Color(0xFFFF5722),
                         strokeWidth = 3f
                     )
-                    // دائرة البداية (Snapping)
                     Circle(center = currentPoints.first(), radius = 20.0, fillColor = Color(0x44FF5722), strokeColor = Color(0xFFFF5722), strokeWidth = 2f)
                 }
-                // 3. رسم الخط (Polyline)
                 else if (mode == DrawingMode.POLYLINE) {
                     Polyline(points = currentPoints, color = Color(0xFFFF5722), width = 5f)
                 }
 
-                // 🟢 دبابيس عند كل نقطة يتم رسمها (لتعريف المستخدم أين ضغط)
                 currentPoints.forEachIndexed { index, point ->
                     Marker(
                         state = rememberMarkerState(position = point),
-                        icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE), // لون برتقالي لتمييزه
+                        icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE),
                         title = "Point ${index + 1}",
                         snippet = "${point.latitude}, ${point.longitude}",
-                        anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f) // تثبيت الدبوس من الأسفل
+                        anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f)
                     )
                 }
             }
 
-            // الجسات
+            // Boreholes
             uiState.boreholes.forEach { borehole ->
                 val lat = borehole.latitude; val lng = borehole.longitude
                 if (lat != null && lng != null) {
-                    Marker(state = MarkerState(position = LatLng(lat, lng)), title = borehole.boreholeName, snippet = "Depth: ${borehole.depth?.toString() ?: "N/A"}m", onClick = { onBoreholeClick(borehole); false }) // Corrected .name, .depth
+                    Marker(state = MarkerState(position = LatLng(lat, lng)), title = borehole.boreholeName, snippet = "Depth: ${borehole.depth?.toString() ?: "N/A"}m", onClick = { onBoreholeClick(borehole); false })
                 }
             }
 

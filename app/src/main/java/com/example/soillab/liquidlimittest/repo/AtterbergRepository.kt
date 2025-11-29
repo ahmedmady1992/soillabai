@@ -1,7 +1,11 @@
 package com.example.soillab.liquidlimittest.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.liquidlimittest.AtterbergReport
+import com.example.soillab.data.AtterbergDao
+import com.example.soillab.liquidlimittest.AtterbergResult
+import com.example.soillab.liquidlimittest.AtterbergTest
+import com.example.soillab.liquidlimittest.AtterbergTestWithDetails
+import com.example.soillab.liquidlimittest.LiquidLimitSampleEntity
+import com.example.soillab.liquidlimittest.PlasticLimitSampleEntity
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -10,32 +14,30 @@ import javax.inject.Inject
  * الموقع: داخل package الاختبار الخاص به (Feature-based packaging).
  */
 interface AtterbergRepository {
-    val allReports: Flow<List<AtterbergReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<AtterbergReport>>
-    suspend fun getReportById(id: String): AtterbergReport?
-    suspend fun saveReport(report: AtterbergReport)
-    suspend fun deleteReport(reportId: String)
+    val allAtterbergTestsWithDetails: Flow<List<AtterbergTestWithDetails>>
+    fun getAtterbergTestsForBorehole(boreholeId: String): Flow<List<AtterbergTestWithDetails>>
+    suspend fun getAtterbergTestById(id: String): AtterbergTestWithDetails?
+    suspend fun saveCompleteAtterbergTest(test: AtterbergTest, llSamples: List<LiquidLimitSampleEntity>, plSamples: List<PlasticLimitSampleEntity>, result: AtterbergResult)
+    suspend fun deleteAtterbergTest(testId: String)
 }
 
 class AtterbergRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val atterbergDao: AtterbergDao
 ) : AtterbergRepository {
 
-    override val allReports: Flow<List<AtterbergReport>> =
-        reportDao.getAllAtterbergReports()
+    override val allAtterbergTestsWithDetails: Flow<List<AtterbergTestWithDetails>> =
+        atterbergDao.getAllAtterbergTestsWithDetails()
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<AtterbergReport>> =
-        reportDao.getAtterbergReportsForBorehole(boreholeId)
+    override fun getAtterbergTestsForBorehole(boreholeId: String): Flow<List<AtterbergTestWithDetails>> =
+        atterbergDao.getTestsForBorehole(boreholeId)
 
-    override suspend fun getReportById(id: String): AtterbergReport? =
-        reportDao.getAtterbergReport(id)
+    override suspend fun getAtterbergTestById(id: String): AtterbergTestWithDetails? =
+        atterbergDao.getAtterbergTestById(id)
 
-    override suspend fun saveReport(report: AtterbergReport) =
-        reportDao.insertAtterbergReport(report)
+    override suspend fun saveCompleteAtterbergTest(test: AtterbergTest, llSamples: List<LiquidLimitSampleEntity>, plSamples: List<PlasticLimitSampleEntity>, result: AtterbergResult) =
+        atterbergDao.saveCompleteTest(test, llSamples, plSamples, result)
 
-    override suspend fun deleteReport(reportId: String) {
-        reportDao.getAtterbergReport(reportId)?.let {
-            reportDao.deleteAtterbergReport(it)
-        }
+    override suspend fun deleteAtterbergTest(testId: String) {
+        atterbergDao.deleteTestById(testId)
     }
 }

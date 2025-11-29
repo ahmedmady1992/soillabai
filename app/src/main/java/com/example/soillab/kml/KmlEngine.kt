@@ -12,6 +12,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
+import java.io.FileInputStream
 
 // --- نماذج البيانات المستخرجة من KML ---
 data class KmlDocument(
@@ -47,16 +48,24 @@ data class KmlStyle(
  */
 object AdvancedKmlParser {
 
-    suspend fun parse(context: Context, uri: Uri): KmlDocument = withContext(Dispatchers.IO) {
+    suspend fun parse(context: Context, uri: Uri? = null): KmlDocument = withContext(Dispatchers.IO) {
+        if (uri != null) {
+            KmlFileRepository.saveKmlFile(context, uri)
+        }
+
+        val savedFile = KmlFileRepository.getSavedKmlFile(context)
+            ?: return@withContext KmlDocument(errors = listOf("No saved KML file found."))
+
+        val inputStream = FileInputStream(savedFile)
+        return@withContext parseStream(inputStream)
+    }
+
+    private suspend fun parseStream(inputStream: InputStream): KmlDocument = withContext(Dispatchers.IO) {
         val errors = mutableListOf<String>()
         val placemarks = mutableListOf<KmlPlacemarkData>()
         val styles = mutableMapOf<String, KmlStyle>()
 
         try {
-            // 1. فتح التدفق (Stream) بذكاء
-            val inputStream = context.contentResolver.openInputStream(uri)
-                ?: return@withContext KmlDocument(errors = listOf("Could not open file stream."))
-
             // نستخدم BufferedInputStream لدعم mark/reset
             val bufferedStream = BufferedInputStream(inputStream)
             var kmlStream: InputStream = bufferedStream

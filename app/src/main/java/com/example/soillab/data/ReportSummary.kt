@@ -4,44 +4,46 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.example.soillab.project.Borehole // Corrected import for Borehole
+import com.example.soillab.project.Borehole
 
 /**
- * ReportSummary Entity
- * هذا الجدول يعمل كفهرس سريع (Index/Lookup Table) لجميع التقارير في النظام.
- * * الفائدة: بدلاً من الاستعلام عن 15 جدول مختلف لعرض قائمة "أحدث الاختبارات"،
- * نستعلم عن هذا الجدول فقط. يجب تحديثه عند حفظ أي تقرير.
+ * ReportSummary Entity (Refactored)
+ * فهرس سريع لجميع الاختبارات.
+ * يتم تحديث هذا الجدول تلقائياً عبر الـ Repository عند حفظ أي اختبار.
  */
 @Entity(
     tableName = "report_summaries",
     indices = [
         Index(value = ["boreholeId"]),
-        Index(value = ["testType"])
+        Index(value = ["testType"]),
+        Index(value = ["testDateLong"]) // فهرس للترتيب الزمني السريع
     ],
     foreignKeys = [
         ForeignKey(
             entity = Borehole::class,
-            parentColumns = ["boreholeId"], // Corrected parent column
+            parentColumns = ["boreholeId"],
             childColumns = ["boreholeId"],
-            onDelete = ForeignKey.CASCADE
+            onDelete = ForeignKey.SET_NULL
         )
     ]
 )
 data class ReportSummary(
     @PrimaryKey
-    val reportId: String, // نفس الـ UUID للتقرير الأصلي في جدوله الخاص
+    val reportId: String, // يرتبط بـ testId في جدول الاختبار (مثل atterberg_tests)
 
-    val boreholeId: String,
+    val boreholeId: String?,
 
-    val testType: String, // نخزن اسم الـ Enum كنص (مثلاً "SIEVE_ANALYSIS")
+    val testType: String, // e.g., "ATTERBERG", "PROCTOR"
 
     val sampleNo: String,
 
-    val testDate: String,
+    val testDate: String, // للعرض (String)
+    
+    val testDateLong: Long, // للفرز (Long)
 
-    val summaryText: String, // ملخص سريع للنتيجة (مثلاً: "A-1-a (0) | GW")
+    val summaryText: String, // e.g., "LL: 45, PI: 20"
 
-    val isSynced: Boolean = false,
+    val status: String = "COMPLETED", // DRAFT, COMPLETED, SYNCED
 
     val lastUpdated: Long = System.currentTimeMillis()
 )
