@@ -1,9 +1,11 @@
 package com.example.soillab.consolidation.repo
 
-import com.example.soillab.consolidation.ConsolidationTestReport
-import java.util.UUID
+import com.example.soillab.consolidation.*
+import kotlinx.coroutines.flow.Flow
 
 interface ConsolidationRepository {
-    suspend fun saveReport(report: ConsolidationTestReport)
-    suspend fun getReportById(reportId: String): ConsolidationTestReport?
+    fun getTestsForBorehole(boreholeId: String): Flow<List<ConsolidationTestWithDetails>>
+    suspend fun getTestById(id: String): ConsolidationTestWithDetails?
+    suspend fun saveTest(test: ConsolidationTest, readings: List<ConsolidationReadingEntity>, result: ConsolidationResult)
+    suspend fun deleteTest(id: String)
 }

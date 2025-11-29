@@ -1,37 +1,31 @@
 package com.example.soillab.correction.repo
 
-import com.example.soillab.correction.OversizeCorrectionReport
-import com.example.soillab.data.ReportDao
+import com.example.soillab.correction.OversizeCorrectionTest
+import com.example.soillab.correction.OversizeCorrectionTestWithDetails
+import com.example.soillab.data.OversizeCorrectionDao
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface OversizeCorrectionRepository {
-    val allReports: Flow<List<OversizeCorrectionReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<OversizeCorrectionReport>>
-    suspend fun getReportById(id: String): OversizeCorrectionReport?
-    suspend fun saveReport(report: OversizeCorrectionReport)
-    suspend fun deleteReport(id: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<OversizeCorrectionTestWithDetails>>
+    suspend fun getTestById(id: String): OversizeCorrectionTestWithDetails?
+    suspend fun saveTest(test: OversizeCorrectionTest)
+    suspend fun deleteTest(id: String)
 }
 
 class OversizeCorrectionRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val dao: OversizeCorrectionDao
 ) : OversizeCorrectionRepository {
 
-    override val allReports: Flow<List<OversizeCorrectionReport>> =
-        reportDao.getAllOversizeCorrectionReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<OversizeCorrectionTestWithDetails>> =
+        dao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<OversizeCorrectionReport>> =
-        reportDao.getOversizeCorrectionReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): OversizeCorrectionTestWithDetails? =
+        dao.getOversizeCorrectionTestById(id)
 
-    override suspend fun getReportById(id: String): OversizeCorrectionReport? =
-        reportDao.getOversizeCorrectionReport(id)
+    override suspend fun saveTest(test: OversizeCorrectionTest) =
+        dao.saveTest(test)
 
-    override suspend fun saveReport(report: OversizeCorrectionReport) =
-        reportDao.insertOversizeCorrectionReport(report)
-
-    override suspend fun deleteReport(id: String) {
-        reportDao.getOversizeCorrectionReport(id)?.let {
-            reportDao.deleteOversizeCorrectionReport(it)
-        }
-    }
+    override suspend fun deleteTest(id: String) =
+        dao.deleteTestById(id)
 }

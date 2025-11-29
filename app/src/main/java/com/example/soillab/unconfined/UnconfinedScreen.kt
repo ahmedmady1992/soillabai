@@ -1,11 +1,18 @@
 package com.example.soillab.unconfined
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
@@ -13,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -20,37 +28,36 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
-import com.example.soillab.directshear.UnconfinedTestResult
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
+import com.example.soillab.ui.navigation.AppScreen
+import com.example.soillab.util.RewardedAdManager
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.text.DecimalFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnconfinedScreen(
-    viewModel: UnconfinedViewModel,
-    projectViewModel: ProjectViewModel,
-    onNavigateUp: () -> Unit
+    viewModel: UnconfinedViewModel = hiltViewModel(),
+    projectViewModel: ProjectViewModel = hiltViewModel(),
+    onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val context = LocalContext.current
+    var isExporting by remember { mutableStateOf(false) }
 
-
-    // --- منطق ربط الجسّة ---
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { snackbarHostState.showSnackbar("Action Completed") }
+        RewardedAdManager.loadAd(context)
+        viewModel.userMessage.collect { messageRes ->
+            messageRes?.let { snackbarHostState.showSnackbar(context.getString(it)) }
+        }
     }
 
     if (showBoreholeSelector) {
@@ -58,12 +65,12 @@ fun UnconfinedScreen(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onBoreholeCreated(borehole)
                 showBoreholeSelector = false
             }
         )
@@ -82,198 +89,138 @@ fun UnconfinedScreen(
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(stringResource(R.string.unconfined_title), fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    title = { 
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.unconfined_test), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(AppScreen.UNCONFINED_TEST.standard, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     },
+                    navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1e3emfl_w8G29D5ZIYMBB8HUdCYJ2Zjqu?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D2166")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
+
+                        IconButton(onClick = {
+                            val activity = context as Activity
+                            RewardedAdManager.showAd(activity) {
+                                isExporting = true
+                                viewModel.exportToPdf(
+                                    onComplete = { uri ->
+                                        isExporting = false
+                                        val pdfIntent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, "application/pdf")
+                                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        }
+                                        context.startActivity(pdfIntent)
+                                    },
+                                    onError = { msg ->
+                                        isExporting = false
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+                            }
+                        }, enabled = !isExporting && uiState.isCalculated && uiState.result != null) {
+                            if (isExporting) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            else Icon(Icons.Default.PictureAsPdf, contentDescription = "Export to PDF")
+                        }
+
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
+                            Icon(Icons.Outlined.EditNote, contentDescription = "Edit Report Header")
                         }
-                        IconButton(onClick = viewModel::saveReport) {
-                            Icon(Icons.Default.Save, contentDescription = "Save")
-                        }
+                        IconButton(onClick = viewModel::saveReport) { Icon(Icons.Default.Save, "Save") }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { padding ->
+        ) { paddingValues ->
             LazyColumn(
                 modifier = Modifier
-                    .padding(padding)
+                    .padding(paddingValues)
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 item {
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            IdentityRow(
-                                label = stringResource(R.string.location_bh),
-                                value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                                onAction = { viewModel.requestBoreholeLink() },
-                                actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
-                            )
-                        }
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.boreholeId != null) Icons.Default.LinkOff else Icons.Default.Link
+                        )
                     }
                 }
                 item {
                     DataPanel(title = stringResource(R.string.measurements)) {
-                        NeuralInput(
-                            value = uiState.data.sampleDiameter,
-                            onValueChange = viewModel::onDiameterChange,
-                            label = "Diameter (mm)"
-                        )
-                        NeuralInput(
-                            value = uiState.data.sampleHeight,
-                            onValueChange = viewModel::onHeightChange,
-                            label = "Height (mm)"
-                        )
-                        NeuralInput(
-                            value = uiState.data.sampleMass,
-                            onValueChange = viewModel::onMassChange,
-                            label = "Mass (g)"
-                        )
-
-                        Divider(modifier = Modifier.padding(vertical = 8.dp))
-
-                        NeuralInput(
-                            value = uiState.data.maxLoad,
-                            onValueChange = viewModel::onLoadChange,
-                            label = "Max Load (N / kgf)"
-                        )
-                        NeuralInput(
-                            value = uiState.data.axialDeformation,
-                            onValueChange = viewModel::onDeformationChange,
-                            label = "Axial Deformation (mm)"
-                        )
+                        NeuralInput(value = uiState.data.sampleDiameter, onValueChange = { viewModel.onDataChange(uiState.data.copy(sampleDiameter = it)) }, label = "Sample Diameter (mm)", keyboardType = KeyboardType.Decimal)
+                        NeuralInput(value = uiState.data.sampleHeight, onValueChange = { viewModel.onDataChange(uiState.data.copy(sampleHeight = it)) }, label = "Sample Height (mm)", keyboardType = KeyboardType.Decimal)
+                        NeuralInput(value = uiState.data.sampleMass, onValueChange = { viewModel.onDataChange(uiState.data.copy(sampleMass = it)) }, label = "Sample Mass (g)", keyboardType = KeyboardType.Decimal)
+                        NeuralInput(value = uiState.data.maxLoad, onValueChange = { viewModel.onDataChange(uiState.data.copy(maxLoad = it)) }, label = "Max Load at Failure (N)", keyboardType = KeyboardType.Decimal)
+                        NeuralInput(value = uiState.data.axialDeformation, onValueChange = { viewModel.onDataChange(uiState.data.copy(axialDeformation = it)) }, label = "Axial Deformation (mm)", keyboardType = KeyboardType.Decimal)
                     }
                 }
                 item {
-                    Button(
-                        onClick = viewModel::calculateResults,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.calculate))
-                    }
+                    ActionButtons(
+                        onCompute = { viewModel.calculateResults() }, 
+                        onLoadExample = { viewModel.loadExampleData() }
+                    )
                 }
                 item {
-                    if (uiState.result != null) {
-                        UnconfinedResultSection(result = uiState.result!!)
+                    AnimatedVisibility(visible = uiState.isCalculated && uiState.result != null) {
+                        uiState.result?.let { UnconfinedResultSection(result = it) }
                     }
                 }
             }
         }
     }
 }
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UnconfinedDrawerContent(
-    testInfo: TestInfo,
-    onTestInfoChange: (TestInfo) -> Unit,
-    onCloseDrawer: () -> Unit
-) {
+fun UnconfinedDrawerContent(testInfo: TestInfo, onTestInfoChange: (TestInfo) -> Unit, onCloseDrawer: () -> Unit) {
     ModalDrawerSheet {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.report_header_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer))
-                }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
             }
             HorizontalDivider()
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text(stringResource(R.string.sample_no)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text(stringResource(R.string.borehole_depth_m_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text(stringResource(R.string.sample_description)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text(stringResource(R.string.test_date)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text(stringResource(R.string.tested_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text(stringResource(R.string.checked_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(Modifier.height(8.dp))
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
 
-
 @Composable
-fun UnconfinedResultSection(result: UnconfinedTestResult) {
-    val df = DecimalFormat("#.##")
-
+fun UnconfinedResultSection(result: com.example.soillab.unconfined.UnconfinedTestResult) {
     DataPanel(title = stringResource(R.string.analysis_results)) {
-        // Strength Parameters
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            ResultDisplay(
-                title = "Unconfined Strength (qu)",
-                value = "${df.format(result.unconfinedCompressiveStrength)} kPa",
-                isPrimary = true
-            )
-            ResultDisplay(
-                title = "Shear Strength (Su)",
-                value = "${df.format(result.shearStrength)} kPa"
-            )
-        }
-
-        Divider()
-
-        // Physical Properties
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("Strain at Failure", style = MaterialTheme.typography.labelMedium)
-                Text("${df.format(result.axialStrain)} %", style = MaterialTheme.typography.bodyLarge)
-            }
-            Column {
-                Text("Corrected Area", style = MaterialTheme.typography.labelMedium)
-                Text(String.format(Locale.US, "%.4f m²", result.correctedArea), style = MaterialTheme.typography.bodyLarge)
-            }
-        }
+        ResultDisplay(title = "Unconfined Compressive Strength (Qu)", value = "${String.format(Locale.US, "%.2f", result.unconfinedCompressiveStrength)} kPa", isPrimary = true)
+        ResultDisplay(title = "Shear Strength (Su)", value = "${String.format(Locale.US, "%.2f", result.shearStrength)} kPa")
+        HorizontalDivider()
+        ResultDisplay(title = "Axial Strain", value = "${String.format(Locale.US, "%.2f", result.axialStrain)} %")
     }
 }

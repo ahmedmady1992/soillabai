@@ -13,7 +13,11 @@ object AggregateQualityCalculator {
 
         val loss = initial - final
         val percentLoss = (loss / initial) * 100.0
-        return LAAbrasionResult(loss, percentLoss)
+        
+        val limit = data.specLimit.toDoubleOrNull()
+        val isPassing = if (limit != null) percentLoss <= limit else false
+        
+        return LAAbrasionResult(loss, percentLoss, isPassing)
     }
 
     // حساب شكل الحبيبات (ASTM D4791)
@@ -51,7 +55,6 @@ object AggregateQualityCalculator {
 
         val finalWeightedLoss = totalWeightedLoss / totalInitialWeight
         return SoundnessTestResult(
-            individualLosses = individualLosses,
             weightedAverageLoss = finalWeightedLoss * 100.0 // كنسبة مئوية
         )
     }
@@ -84,7 +87,6 @@ object AggregateQualityCalculator {
 
         val average = results.average()
         return SandEquivalentResult(
-            individualResults = results,
             averageResult = average
         )
     }
@@ -126,8 +128,17 @@ object ParticleShapeExampleDataGenerator {
 }
 
 object SoundnessExampleDataGenerator {
+    private fun generateStandardFractions(): List<SoundnessFraction> {
+        return listOf(
+            SoundnessFraction(sieveSize = "19mm - 12.5mm"),
+            SoundnessFraction(sieveSize = "12.5mm - 9.5mm"),
+            SoundnessFraction(sieveSize = "9.5mm - 4.75mm"),
+            SoundnessFraction(sieveSize = "4.75mm - 2.36mm")
+        )
+    }
+
     fun generate(): SoundnessExampleData {
-        val fractions = SoundnessData.standardFractions().map {
+        val fractions = generateStandardFractions().map {
             val initial = Random.nextDouble(500.0, 1000.0)
             val loss = initial * Random.nextDouble(0.05, 0.12) // 5-12% loss
             it.copy(
@@ -185,3 +196,10 @@ object SandEquivalentExampleDataGenerator {
         )
     }
 }
+
+// Missing Example Data Classes (added based on usage in this file)
+data class ExampleLAAbrasionData(val data: LAAbrasionData, val descriptionResId: Int)
+data class ExampleParticleShapeData(val data: ParticleShapeData, val descriptionResId: Int)
+data class SoundnessExampleData(val data: SoundnessData, val descriptionResId: Int)
+data class ClayLumpsExampleData(val data: ClayLumpsData, val descriptionResId: Int)
+data class SandEquivalentExampleData(val data: SandEquivalentData, val descriptionResId: Int)

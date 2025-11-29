@@ -1,37 +1,32 @@
 package com.example.soillab.specificgravity.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.specificgravity.SpecificGravityReport
+import com.example.soillab.data.SpecificGravityDao
+import com.example.soillab.specificgravity.SpecificGravityTest
+import com.example.soillab.specificgravity.SpecificGravityTestWithDetails
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface SpecificGravityRepository {
-    val allReports: Flow<List<SpecificGravityReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<SpecificGravityReport>>
-    suspend fun getReportById(id: String): SpecificGravityReport?
-    suspend fun saveReport(report: SpecificGravityReport)
-    suspend fun deleteReport(id: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<SpecificGravityTestWithDetails>>
+    suspend fun getTestById(id: String): SpecificGravityTestWithDetails?
+    suspend fun saveTest(test: SpecificGravityTest)
+    suspend fun deleteTest(id: String)
 }
 
 class SpecificGravityRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val specificGravityDao: SpecificGravityDao
 ) : SpecificGravityRepository {
 
-    override val allReports: Flow<List<SpecificGravityReport>> =
-        reportDao.getAllSpecificGravityReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<SpecificGravityTestWithDetails>> =
+        specificGravityDao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<SpecificGravityReport>> =
-        reportDao.getSpecificGravityReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): SpecificGravityTestWithDetails? =
+        specificGravityDao.getSpecificGravityTest(id)
 
-    override suspend fun getReportById(id: String): SpecificGravityReport? =
-        reportDao.getSpecificGravityReport(id)
+    override suspend fun saveTest(test: SpecificGravityTest) =
+        specificGravityDao.saveTest(test)
 
-    override suspend fun saveReport(report: SpecificGravityReport) =
-        reportDao.insertSpecificGravityReport(report)
-
-    override suspend fun deleteReport(id: String) {
-        reportDao.getSpecificGravityReport(id)?.let {
-            reportDao.deleteSpecificGravityReport(it)
-        }
+    override suspend fun deleteTest(id: String) {
+        specificGravityDao.deleteTestById(id)
     }
 }

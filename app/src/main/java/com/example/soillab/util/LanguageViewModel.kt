@@ -1,31 +1,33 @@
 package com.example.soillab.util
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.soillab.data.repository.LanguageRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 @HiltViewModel
 class LanguageViewModel @Inject constructor(
-    application: Application
-) : AndroidViewModel(application) {
+    private val localeManager: LocaleManager,
+    private val repository: LanguageRepository
+) : ViewModel() {
 
-    private val _currentLanguage = MutableStateFlow(LocaleUtils.getLanguage(application))
-    val currentLanguage: StateFlow<String> = _currentLanguage
+    // Always source the current language from the flow, but start with the effective system language
+    val currentLanguage: StateFlow<String> = repository.languageFlow
+        .map { it.code }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = localeManager.getEffectiveLanguageCode()
+        )
 
-    private val _isLanguageSelected = MutableStateFlow(LocaleUtils.isLanguageSelected(application))
-    val isLanguageSelected: StateFlow<Boolean> = _isLanguageSelected
-
-    fun setLanguage(language: String) {
-        viewModelScope.launch {
-            val context = getApplication<Application>().applicationContext
-            LocaleUtils.setLocale(context, language)
-            _currentLanguage.value = language
-            _isLanguageSelected.value = true
-        }
+    fun setLanguage(code: String) {
+        val language = Language.getByCode(code)
+        // Explicitly trigger update in manager
+        localeManager.updateLanguage(language, viewModelScope)
     }
 }
