@@ -1,6 +1,7 @@
 package com.example.soillab.sieveanalysis
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
@@ -12,18 +13,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Tune
@@ -45,9 +47,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.BoreholeContextSelector
+import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.IdentityRow
 import com.example.soillab.ui.components.NeuralInput
 import com.example.soillab.ui.components.SectionCard
+import com.example.soillab.ui.components.TestInfoSection
+import com.example.soillab.ui.navigation.AppScreen
 import com.github.mikephil.charting.charts.LineChart
 import com.github.mikephil.charting.components.XAxis
 import com.github.mikephil.charting.data.Entry
@@ -56,6 +62,7 @@ import com.github.mikephil.charting.data.LineDataSet
 import com.github.mikephil.charting.formatter.ValueFormatter
 import com.github.mikephil.charting.interfaces.datasets.ILineDataSet
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
 
@@ -63,14 +70,18 @@ import kotlin.math.pow
 @Composable
 fun SieveAnalysisScreenImproved(
     viewModel: SieveAnalysisViewModel = hiltViewModel(),
+    projectViewModel: ProjectViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
-    onNavigateToSettings: () -> Unit,
     onNavigateToAddSpec: () -> Unit
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showAddSieveDialog by remember { mutableStateOf(false) }
+
+    var showBoreholeSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
         viewModel.userMessage.collect { message ->
@@ -79,16 +90,40 @@ fun SieveAnalysisScreenImproved(
     }
 
     var isExporting by remember { mutableStateOf(false) }
-
-    // Retrieve string resources outside the lambda
     val openReportString = stringResource(R.string.open_report)
     val noPdfViewerFoundString = stringResource(R.string.no_pdf_viewer_found)
+
+    if (showAddSieveDialog) {
+        AddSieveDialog(
+            onDismiss = { showAddSieveDialog = false },
+            onSieveAdded = { name, size ->
+                viewModel.addSieve(name, size)
+                showAddSieveDialog = false
+            }
+        )
+    }
+
+    if (showBoreholeSelector) {
+        BoreholeContextSelector(
+            viewModel = projectViewModel,
+            sheetState = sheetState,
+            onDismiss = { showBoreholeSelector = false },
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
+                showBoreholeSelector = false
+            },
+            onBoreholeCreated = { borehole ->
+                viewModel.onBoreholeCreated(borehole)
+                showBoreholeSelector = false
+            }
+        )
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             SieveDrawerContent(
-                testInfo = state.testInfo,
+                testInfo = uiState.report.testInfo,
                 onTestInfoChange = { viewModel.onTestInfoChange(it) },
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
@@ -97,11 +132,38 @@ fun SieveAnalysisScreenImproved(
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(stringResource(R.string.sieve_analysis_title), fontWeight = FontWeight.Bold) },
+                    title = { 
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.sieve_analysis_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(AppScreen.SIEVE_ANALYSIS.standard, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    },
                     navigationIcon = {
-                        IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                        IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1mN3zISbAPdAD_4Z_TI9o_jgFeRQ5vlaw?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D422 / D6913")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
+
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
@@ -111,19 +173,19 @@ fun SieveAnalysisScreenImproved(
                             viewModel.exportToPdf(
                                 onComplete = { uri ->
                                     isExporting = false
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    val pdfIntent = Intent(Intent.ACTION_VIEW).apply {
                                         setDataAndType(uri, "application/pdf")
                                         flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                                     }
                                     try {
-                                        context.startActivity(Intent.createChooser(intent, openReportString))
-                                    } catch (e: Exception) {
+                                        context.startActivity(Intent.createChooser(pdfIntent, openReportString))
+                                    } catch (_: Exception) {
                                         Toast.makeText(context, noPdfViewerFoundString, Toast.LENGTH_SHORT).show()
                                     }
                                 },
-                                onError = { error ->
+                                onError = { _ ->
                                     isExporting = false
-                                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, context.getString(R.string.export_failed_generic), Toast.LENGTH_LONG).show()
                                 }
                             )
                         }, enabled = !isExporting) {
@@ -147,11 +209,10 @@ fun SieveAnalysisScreenImproved(
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             IdentityRow(
                                 label = stringResource(R.string.location_bh),
-                                value = state.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                                onAction = { viewModel.requestBoreholeLink() },
-                                actionIcon = if (state.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                                value = uiState.report.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                                onAction = { showBoreholeSelector = true },
+                                actionIcon = if (uiState.report.boreholeId?.isNotBlank() == true) Icons.Default.LinkOff else Icons.Default.Link
                             )
-                            // The rest of the fields are now in the drawer
                         }
                     }
                 }
@@ -162,47 +223,69 @@ fun SieveAnalysisScreenImproved(
                             SegmentedControl(
                                 label = stringResource(R.string.sample_type_label),
                                 options = listOf(stringResource(R.string.sample_type_soil), stringResource(R.string.sample_type_aggregate)),
-                                selectedIndex = if (state.parameters.sampleType == SampleType.SOIL) 0 else 1,
+                                selectedIndex = if (uiState.report.parameters.sampleType == SampleType.SOIL) 0 else 1,
                                 onOptionSelected = { viewModel.onSampleTypeChanged(if (it == 0) SampleType.SOIL else SampleType.AGGREGATE) }
                             )
 
                             SegmentedControl(
                                 label = stringResource(R.string.weighing_method_label),
                                 options = listOf(stringResource(R.string.weighing_method_individual), stringResource(R.string.weighing_method_cumulative)),
-                                selectedIndex = if (state.parameters.weighingMethod == WeighingMethod.INDIVIDUAL) 0 else 1,
-                                onOptionSelected = { viewModel.onParameterChange(state.parameters.copy(weighingMethod = if (it == 0) WeighingMethod.INDIVIDUAL else WeighingMethod.CUMULATIVE)) }
+                                selectedIndex = if (uiState.report.parameters.weighingMethod == WeighingMethod.INDIVIDUAL) 0 else 1,
+                                onOptionSelected = { viewModel.onParameterChange(uiState.report.parameters.copy(weighingMethod = if (it == 0) WeighingMethod.INDIVIDUAL else WeighingMethod.CUMULATIVE)) }
                             )
 
                             NeuralInput(
-                                value = state.parameters.initialWeight,
-                                onValueChange = { viewModel.onParameterChange(state.parameters.copy(initialWeight = it)) },
+                                value = uiState.report.parameters.initialWeight,
+                                onValueChange = { viewModel.onParameterChange(uiState.report.parameters.copy(initialWeight = it)) },
                                 label = stringResource(R.string.sieve_initial_weight_g),
                                 keyboardType = KeyboardType.Decimal
                             )
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = state.parameters.isWashed, onCheckedChange = { viewModel.onParameterChange(state.parameters.copy(isWashed = it)) })
+                                Checkbox(checked = uiState.report.parameters.isWashed, onCheckedChange = { viewModel.onParameterChange(uiState.report.parameters.copy(isWashed = it)) })
                                 Text(stringResource(R.string.washed_sample_question), style = MaterialTheme.typography.bodyMedium)
                             }
 
-                            if (state.parameters.isWashed) {
+                            if (uiState.report.parameters.isWashed) {
                                 NeuralInput(
-                                    value = state.parameters.dryWeightAfterWash,
-                                    onValueChange = { viewModel.onParameterChange(state.parameters.copy(dryWeightAfterWash = it)) },
+                                    value = uiState.report.parameters.dryWeightAfterWash,
+                                    onValueChange = { viewModel.onParameterChange(uiState.report.parameters.copy(dryWeightAfterWash = it)) },
                                     label = stringResource(R.string.dry_weight_after_wash_g),
                                     keyboardType = KeyboardType.Decimal
                                 )
+                            }
+
+                            if (uiState.report.parameters.sampleType == SampleType.SOIL) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    NeuralInput(
+                                        value = uiState.report.parameters.liquidLimit,
+                                        onValueChange = { viewModel.onParameterChange(uiState.report.parameters.copy(liquidLimit = it)) },
+                                        label = stringResource(R.string.liquid_limit_abbr),
+                                        keyboardType = KeyboardType.Decimal,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    NeuralInput(
+                                        value = uiState.report.parameters.plasticLimit,
+                                        onValueChange = { viewModel.onParameterChange(uiState.report.parameters.copy(plasticLimit = it)) },
+                                        label = stringResource(R.string.plastic_limit_abbr),
+                                        keyboardType = KeyboardType.Decimal,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 item {
-                    SectionCard(title = stringResource(R.string.spec_select), icon = Icons.Outlined.Assignment) {
+                    SectionCard(title = stringResource(R.string.spec_select), icon = Icons.AutoMirrored.Outlined.Assignment) {
                         var expanded by remember { mutableStateOf(false) }
                         Box {
                             OutlinedTextField(
-                                value = state.selectedSpec?.name ?: stringResource(R.string.select_specification_default),
+                                value = if (uiState.selectedSpec != null) uiState.selectedSpec!!.name else stringResource(R.string.select_specification_default),
                                 onValueChange = {}, readOnly = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
@@ -210,10 +293,10 @@ fun SieveAnalysisScreenImproved(
                             )
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.fillMaxWidth(0.9f)) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.spec_none)) }, onClick = { viewModel.onSpecSelected(null); expanded = false })
-                                state.availableSpecs.forEach { spec ->
+                                uiState.availableSpecs.forEach { spec ->
                                     DropdownMenuItem(text = { Text(spec.name) }, onClick = { viewModel.onSpecSelected(spec); expanded = false })
                                 }
-                                Divider()
+                                HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.spec_custom), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
                                     onClick = { onNavigateToAddSpec(); expanded = false },
@@ -231,10 +314,10 @@ fun SieveAnalysisScreenImproved(
                     }
                 }
 
-                items(state.sieves) { sieve ->
+                items(uiState.report.sieves) { sieve ->
                     SieveInputRow(
                         sieve = sieve,
-                        method = state.parameters.weighingMethod,
+                        method = uiState.report.parameters.weighingMethod,
                         onWeightChange = { viewModel.onSieveWeightChange(sieve.id, it) },
                         onDelete = { viewModel.removeSieve(sieve.id) }
                     )
@@ -242,7 +325,7 @@ fun SieveAnalysisScreenImproved(
 
                 item {
                     OutlinedButton(
-                        onClick = { viewModel.addSieve("Custom", 0.0) },
+                        onClick = { showAddSieveDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -252,12 +335,95 @@ fun SieveAnalysisScreenImproved(
                     }
                 }
 
-                if (state.result != null) {
-                    item { AnalysisResultsSection(state.result!!, state.sieves, state.selectedSpec) }
+                if (uiState.result != null) {
+                    val selectedSpec = uiState.selectedSpec
+                    item { AnalysisResultsSection(uiState.result!!, uiState.report.sieves, selectedSpec) }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddSieveDialog(onDismiss: () -> Unit, onSieveAdded: (String, Double) -> Unit) {
+    val standardSieves = listOf(
+        "3\"" to 75.0, "2\"" to 50.0, "1 1/2\"" to 37.5, "1\"" to 25.0,
+        "3/4\"" to 19.0, "1/2\"" to 12.5, "3/8\"" to 9.5,
+        "#4" to 4.75, "#8" to 2.36, "#10" to 2.0, "#16" to 1.18,
+        "#20" to 0.85, "#30" to 0.60, "#40" to 0.425, "#50" to 0.30,
+        "#60" to 0.25, "#100" to 0.15, "#200" to 0.075
+    )
+
+    var selectedIndex by remember { mutableIntStateOf(0) }
+    var customName by remember { mutableStateOf("") }
+    var customSize by remember { mutableStateOf("") }
+    var isCustom by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_sieve_btn), fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !isCustom, onClick = { isCustom = false })
+                    Text("Standard Sieve")
+                    Spacer(Modifier.width(16.dp))
+                    RadioButton(selected = isCustom, onClick = { isCustom = true })
+                    Text("Custom")
+                }
+
+                if (!isCustom) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedTextField(
+                            value = standardSieves[selectedIndex].first,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Select Sieve") },
+                            trailingIcon = { IconButton(onClick = { expanded = true }) { Icon(Icons.Default.ArrowDropDown, null) } },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            standardSieves.forEachIndexed { index, (name, _) ->
+                                DropdownMenuItem(text = { Text(name) }, onClick = { selectedIndex = index; expanded = false })
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = customName,
+                        onValueChange = { customName = it },
+                        label = { Text("Designation (e.g. #4)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = customSize,
+                        onValueChange = { customSize = it },
+                        label = { Text("Size (mm)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (isCustom) {
+                    val size = customSize.toDoubleOrNull() ?: 0.0
+                    if (customName.isNotEmpty() && size > 0) {
+                        onSieveAdded(customName, size)
+                    }
+                } else {
+                    val (name, size) = standardSieves[selectedIndex]
+                    onSieveAdded(name, size)
+                }
+            }) {
+                Text(stringResource(R.string.add_sieve_btn))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -290,45 +456,8 @@ fun SieveDrawerContent(
                 }
             }
             HorizontalDivider()
-
             Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text(stringResource(R.string.sample_no)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text(stringResource(R.string.borehole_depth_m_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text(stringResource(R.string.sample_description)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text(stringResource(R.string.test_date)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text(stringResource(R.string.tested_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text(stringResource(R.string.checked_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
@@ -394,7 +523,7 @@ fun SieveInputRow(sieve: Sieve, method: WeighingMethod, onWeightChange: (String)
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1.5f)) {
+            Column(Modifier.weight(0.9f)) {
                 Text(sieve.name, fontWeight = FontWeight.ExtraBold)
                 if (!sieve.isPan) Text(stringResource(R.string.sieve_size_mm, sieve.sizeMm), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
             }
@@ -402,11 +531,11 @@ fun SieveInputRow(sieve: Sieve, method: WeighingMethod, onWeightChange: (String)
             NeuralInput(
                 value = sieve.retainedWeight,
                 onValueChange = onWeightChange,
-                modifier = Modifier.weight(1.2f),
+                modifier = Modifier.weight(1.5f),
                 label = if(method == WeighingMethod.CUMULATIVE) stringResource(R.string.cumul_g_label) else stringResource(R.string.ret_g_label)
             )
 
-            Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+            Column(Modifier.weight(0.9f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
                 Text(stringResource(R.string.pass_pct_col), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                 Text(
                     stringResource(R.string.percent_value_format, sieve.percentPassing),
@@ -435,7 +564,7 @@ fun AnalysisResultsSection(result: SieveCalculationResult, sieves: List<Sieve>, 
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.quality_alert_material_loss, String.format("%.2f", result.errorPercent)), color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(stringResource(R.string.quality_alert_material_loss, String.format(Locale.ROOT, "%.2f", result.errorPercent)), color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
         }
@@ -484,14 +613,17 @@ fun AnalysisResultsSection(result: SieveCalculationResult, sieves: List<Sieve>, 
         }
 
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Row(
-                Modifier
-                    .padding(16.dp)
-                    .fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                ParamInfo(stringResource(R.string.cu_abbr), String.format("%.2f", result.cu ?: 0.0))
-                ParamInfo(stringResource(R.string.cc_abbr), String.format("%.2f", result.cc ?: 0.0))
-                ParamInfo(stringResource(R.string.d60_abbr), String.format("%.2f", result.d60 ?: 0.0))
-                ParamInfo(stringResource(R.string.d10_abbr), String.format("%.2f", result.d10 ?: 0.0))
+            Column(Modifier.padding(16.dp)) {
+                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                    ParamInfo(stringResource(R.string.cu_abbr), result.cu?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "-")
+                    ParamInfo(stringResource(R.string.cc_abbr), result.cc?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "-")
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                    ParamInfo(stringResource(R.string.d60_abbr), result.d60?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "-")
+                    ParamInfo("D30", result.d30?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "-")
+                    ParamInfo(stringResource(R.string.d10_abbr), result.d10?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "-")
+                }
             }
         }
     }
@@ -535,7 +667,7 @@ fun SieveGraphProfessional(sieves: List<Sieve>, spec: SieveSpecification?) {
                     setLabelCount(6, true)
                     valueFormatter = object : ValueFormatter() {
                         override fun getAxisLabel(value: Float, axis: com.github.mikephil.charting.components.AxisBase?): String {
-                            return String.format("%.2f", 10f.pow(-value))
+                            return String.format(Locale.ROOT, "%.2f", 10f.pow(-value))
                         }
                     }
                 }

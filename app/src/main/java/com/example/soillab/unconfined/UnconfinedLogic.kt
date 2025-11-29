@@ -1,7 +1,7 @@
 package com.example.soillab.unconfined
 
-import com.example.soillab.directshear.UnconfinedTestData
-import com.example.soillab.directshear.UnconfinedTestResult
+import com.example.soillab.unconfined.UnconfinedTestData
+import com.example.soillab.unconfined.UnconfinedTestResult
 import kotlin.math.PI
 import kotlin.math.pow
 

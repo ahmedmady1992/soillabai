@@ -1,377 +1,152 @@
 package com.example.soillab.liquidlimittest
 
 import com.example.soillab.R
-import com.example.soillab.data.*
-import java.util.Locale
-import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
-import kotlin.math.sqrt
-import kotlin.random.Random
-import kotlin.math.atan
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.PI
-import kotlin.math.absoluteValue
-import kotlin.math.max
-import kotlin.math.exp
-import kotlin.math.min
 
-class AISoilDataValidator {
-    // التحقق من صحة عينة حد السيولة
-    fun validateLiquidLimitSample(sample: LiquidLimitSample): ValidationResult {
-        val errors = mutableListOf<ValidationError>()
-        val warnings = mutableListOf<ValidationWarning>()
-        val blows = sample.blows.toIntOrNull() // عدد الضربات
-        val waterContent = sample.waterContent.toFloatOrNull() // المحتوى المائي
-        // التحقق من عدد الضربات
-        if (blows == null || blows <= 0) errors.add(
-            ValidationError(
-                "INVALID_BLOWS",
-                "يجب أن يكون عدد الضربات رقمًا صحيحًا موجبًا.",
-                "blows"
-            )
-        )
-        else {
-            // تحذيرات حول نطاق عدد الضربات
-            if (blows < 10) warnings.add(
-                ValidationWarning(
-                    "BLOWS_LOW",
-                    "عدد الضربات منخفض جدًا، قد يؤثر على دقة المنحنى.",
-                    SeverityLevel.LOW
-                )
-            )
-            if (blows > 50) warnings.add(
-                ValidationWarning(
-                    "BLOWS_HIGH",
-                    "عدد الضربات مرتفع جدًا، قد يؤثر على دقة المنحنى.",
-                    SeverityLevel.LOW
-                )
-            )
+object AtterbergCalculator {
+
+    class CalculationException(val messageResId: Int) : Exception()
+
+    private const val ONE_POINT_METHOD = "One-Point Method (ASTM D4318)"
+    private const val MULTI_POINT_METHOD = "Multi-Point Method (ASTM D4318)"
+
+    fun calculate(
+        llSamples: List<LiquidLimitSample>,
+        plSamples: List<PlasticLimitSample>
+    ): Result<Pair<CalculationResult, List<Int>>> {
+
+        if (plSamples.isEmpty()) return Result.failure(CalculationException(R.string.error_add_pl_samples))
+        if (llSamples.isEmpty()) return Result.failure(CalculationException(R.string.error_add_ll_sample))
+
+        val plWaterContents = plSamples.mapNotNull { it.waterContent.toDoubleOrNull() }
+        if (plWaterContents.size != plSamples.size || plWaterContents.any { it <= 0 }) {
+            return Result.failure(CalculationException(R.string.error_invalid_pl_values))
         }
-        // التحقق من المحتوى المائي
-        if (waterContent == null || waterContent <= 0) errors.add(
-            ValidationError(
-                "INVALID_WC",
-                "يجب أن يكون المحتوى المائي رقمًا موجبًا.",
-                "waterContent"
-            )
-        )
-        return ValidationResult(errors.isEmpty(), warnings, errors)
-    }
+        val plasticLimit = plWaterContents.average().toFloat()
 
-    // التحقق من صحة عينة حد اللدونة
-    fun validatePlasticLimitSample(sample: PlasticLimitSample): ValidationResult {
-        val errors = mutableListOf<ValidationError>()
-        val warnings = mutableListOf<ValidationWarning>()
-        val waterContent = sample.waterContent.toFloatOrNull() // المحتوى المائي
-        // التحقق من المحتوى المائي
-        if (waterContent == null || waterContent <= 0) errors.add(
-            ValidationError(
-                "INVALID_WC",
-                "يجب أن يكون المحتوى المائي رقمًا موجبًا.",
-                "waterContent"
-            )
-        )
-        else if (waterContent > 150) { // حد افتراضي للتحذير
-            warnings.add(
-                ValidationWarning(
-                    "WC_HIGH",
-                    "قيمة المحتوى المائي تبدو مرتفعة بشكل غير عادي.",
-                    SeverityLevel.MEDIUM
-                )
-            )
+        val llCalculation = calculateLiquidLimit(llSamples)
+        if (llCalculation.isFailure) {
+            return Result.failure(llCalculation.exceptionOrNull() as CalculationException)
         }
-        return ValidationResult(errors.isEmpty(), warnings, errors)
-    }
-}
+        val llResult = llCalculation.getOrThrow()
+        
+        val liquidLimit = llResult.liquidLimit
+        val isNonPlastic = liquidLimit < plasticLimit
+        val plasticityIndex = if (isNonPlastic) 0f else liquidLimit - plasticLimit
 
-// فئة لتصنيف التربة بشكل متقدم بناءً على نتائج أتربرج ومنحنى الانسياب
-class AdvancedSoilClassifier {
-    // الدالة الرئيسية للتصنيف المتقدم
-    fun classifySoilAdvanced(
-        ll: Float?, pl: Float?, pi: Float?,
-        uscsSymbol: String,
-        correlation: Float?, // معامل الارتباط R^2 لمنحنى الانسياب
-        numPoints: Int // عدد نقاط منحنى الانسياب
-    ): AdvancedClassificationResult {
-        val behavior = analyzeSoilBehavior(uscsSymbol)
-        val properties = estimateEngineeringProperties(uscsSymbol)
-        val recommendations = generateConstructionRecommendations(uscsSymbol)
-        val quality = assessDataQuality(correlation, numPoints, ll, pl)
-
-        // 🟢 (تصحيح) تم استبدال جميع R.string المفقودة بـ 0
-        val uscsNameResId = when (uscsSymbol) {
-            "CH" -> R.string.uscs_ch_name
-            "CL" -> R.string.uscs_cl_name
-            "MH" -> R.string.uscs_mh_name
-            "ML" -> R.string.uscs_ml_name
-            "CL-ML" -> R.string.uscs_cl_ml_name
-            else -> R.string.uscs_unknown_name
-        }
-        val uscsDescResId = when (uscsSymbol) {
-            "CH" -> R.string.uscs_ch_desc
-            "CL" -> R.string.uscs_cl_desc
-            "MH" -> R.string.uscs_mh_desc
-            "ML" -> R.string.uscs_ml_desc
-            "CL-ML" -> R.string.uscs_cl_ml_desc
-            else -> R.string.uscs_unknown_desc
-        }
-
-        // إرجاع نتيجة التصنيف المتقدمة كاملة
-        return AdvancedClassificationResult(
-            basicClassification = USCSClassification(
-                nameResId = uscsNameResId,
-                descriptionResId = uscsDescResId,
-                symbol = uscsSymbol,
-                confidence = quality.calculationReliability.ordinal / 4.0f // تقدير الثقة
-            ),
-            behaviorAnalysis = behavior,
-            engineeringProperties = properties,
-            constructionRecommendations = recommendations,
-            qualityAssessment = quality
-        )
-    }
-
-    // تحليل السلوك الهندسي المتوقع بناءً على رمز التصنيف (مثال مبسط)
-    private fun analyzeSoilBehavior(symbol: String): SoilBehaviorAnalysis {
-        // قيم افتراضية
-        var swell = SwellPotential.LOW
-        var comp = Compressibility.LOW
-        var perm = Permeability.LOW
-        var frost = FrostSusceptibility.LOW
-        var strength = ShearStrength.LOW
-
-        when (symbol) {
-            "CH" -> {
-                swell = SwellPotential.HIGH
-                comp = Compressibility.HIGH
-                perm = Permeability.VERY_LOW
-                frost = FrostSusceptibility.NONE
-                strength = ShearStrength.MEDIUM
-            }
-            "CL" -> {
-                swell = SwellPotential.MEDIUM
-                comp = Compressibility.MEDIUM
-                perm = Permeability.LOW
-                frost = FrostSusceptibility.LOW
-                strength = ShearStrength.MEDIUM
-            }
-            "MH" -> {
-                swell = SwellPotential.LOW
-                comp = Compressibility.HIGH
-                perm = Permeability.MEDIUM
-                frost = FrostSusceptibility.HIGH
-                strength = ShearStrength.LOW
-            }
-            "ML" -> {
-                swell = SwellPotential.VERY_LOW
-                comp = Compressibility.MEDIUM
-                perm = Permeability.MEDIUM
-                frost = FrostSusceptibility.MEDIUM
-                strength = ShearStrength.LOW
-            }
-            "CL-ML" -> {
-                swell = SwellPotential.LOW
-                comp = Compressibility.MEDIUM
-                perm = Permeability.LOW
-                frost = FrostSusceptibility.MEDIUM
-                strength = ShearStrength.LOW
-            }
-        }
-
-        return SoilBehaviorAnalysis(
-            swellPotential = swell,
-            compressibility = comp,
-            permeability = perm,
-            frostSusceptibility = frost,
-            shearStrength = strength
-        )
-    }
-
-    // تقدير نطاقات الخصائص الهندسية (مثال مبسط)
-    private fun estimateEngineeringProperties(symbol: String): EngineeringProperties {
-        // نطاقات تقديرية (يجب أن تكون أكثر تعقيدًا في الواقع)
-        var frictionAngle: ClosedRange<Float> = 28f..34f
-        var cohesion: ClosedRange<Float> = 5f..20f // (kPa)
-        var compressionIndex: ClosedRange<Float> = 0.15f..0.30f
-        var elasticModulus: ClosedRange<Float> = 5f..15f // (MPa)
-
-        when (symbol) {
-            "CH" -> {
-                frictionAngle = 18f..25f; cohesion = 30f..100f
-                compressionIndex = 0.30f..0.60f; elasticModulus = 3f..10f
-            }
-            "CL" -> {
-                frictionAngle = 22f..28f; cohesion = 15f..40f
-                compressionIndex = 0.15f..0.35f; elasticModulus = 5f..15f
-            }
-            "MH" -> {
-                frictionAngle = 25f..32f; cohesion = 0f..10f
-                compressionIndex = 0.25f..0.50f; elasticModulus = 4f..12f
-            }
-            "ML" -> {
-                frictionAngle = 28f..34f; cohesion = 0f..5f
-                compressionIndex = 0.10f..0.25f; elasticModulus = 7f..20f
-            }
-            "CL-ML" -> {
-                frictionAngle = 24f..30f; cohesion = 5f..15f
-                compressionIndex = 0.12f..0.30f; elasticModulus = 6f..18f
-            }
-        }
-        return EngineeringProperties(frictionAngle, cohesion, compressionIndex, elasticModulus)
-    }
-
-    // إنشاء توصيات إنشائية أولية بناءً على رمز التصنيف
-    private fun generateConstructionRecommendations(symbol: String): List<ConstructionRecommendation> {
-        // 🟢 (تصحيح) تم استبدال جميع R.string المفقودة بـ 0
-        val foundationRec = ConstructionRecommendation(
-            R.string.rec_cat_foundation,
-            when (symbol) {
-                "CH" -> R.string.rec_found_ch
-                "MH" -> R.string.rec_found_mh
-                else -> R.string.rec_found_default
+        val finalResult = CalculationResult(
+            liquidLimit = liquidLimit,
+            plasticLimit = plasticLimit,
+            plasticityIndex = plasticityIndex,
+            isNonPlastic = isNonPlastic,
+            points = llSamples.mapNotNull {
+                val b = it.blows.toFloatOrNull()
+                val w = it.waterContent.toFloatOrNull()
+                if (b != null && w != null) DataPoint(b, w) else null
             },
-            Priority.HIGH
+            bestFitLine = llResult.bestFitLine,
+            calculationMethod = llResult.method,
+            correlationCoefficient = llResult.rSquared
         )
-        val compactionRec = ConstructionRecommendation(
-            R.string.rec_cat_compaction, // هذا موجود في strings.xml
-            when (symbol) {
-                "CH", "MH" -> R.string.rec_comp_ch_mh
-                "CL-ML" -> R.string.rec_comp_cl_ml
-                else -> R.string.rec_comp_default
-            },
-            Priority.MEDIUM
-        )
-        val drainageRec = ConstructionRecommendation(
-            R.string.rec_cat_drainage,
-            when (symbol) {
-                "ML", "MH" -> R.string.rec_drain_ml_mh
-                else -> R.string.rec_drain_default
-            },
-            Priority.LOW
-        )
-
-        return when (symbol) {
-            "CH" -> listOf(foundationRec, compactionRec)
-            "MH" -> listOf(foundationRec, compactionRec, drainageRec)
-            else -> listOf(foundationRec, compactionRec, drainageRec)
+        
+        val warnings = llResult.warnings.toMutableList()
+        if (isNonPlastic) {
+            warnings.add(R.string.warning_non_plastic)
         }
+
+        return Result.success(Pair(finalResult, warnings))
     }
 
-    // تقييم جودة البيانات (مثال مبسط)
-    private fun assessDataQuality(
-        correlation: Float?,
-        numPoints: Int,
-        ll: Float?,
-        pl: Float?
-    ): QualityAssessment {
-        var dataQuality: DataQuality = DataQuality.FAIR
-        var reliability: ReliabilityLevel = ReliabilityLevel.MEDIUM
-        val improvements = mutableListOf<Int>()
-
-        if (numPoints < 3) {
-            dataQuality = DataQuality.POOR
-            reliability = ReliabilityLevel.LOW
-            improvements.add(R.string.improve_add_points) // 🟢 (تصحيح)
-        } else if (numPoints >= 4) {
-            dataQuality = DataQuality.GOOD
-            reliability = ReliabilityLevel.HIGH
+    private fun calculateLiquidLimit(samples: List<LiquidLimitSample>): Result<LlCalculationData> {
+        val validPoints = samples.mapNotNull {
+            val n = it.blows.toIntOrNull()
+            val w = it.waterContent.toDoubleOrNull()
+            if (n != null && w != null && n > 0 && w > 0) Pair(n, w) else null
+        }
+        if (validPoints.size != samples.size) {
+            return Result.failure(CalculationException(R.string.error_invalid_ll_values))
         }
 
-        if (correlation != null) {
-            if (correlation < 0.95f) {
-                // 🟢 (تصحيح) خطأ maxOf
-                reliability = ReliabilityLevel.values()[maxOf(ReliabilityLevel.LOW.ordinal, reliability.ordinal - 1)]
-                // 🟢 (تصحيح) خطأ 'warnings' + R.string
-                improvements.add(R.string.improve_check_correlation) // 🟢 (تصحيح)
-            } else if (correlation > 0.99f) {
-                // 🟢 (تصحيح) خطأ minOf
-                reliability = ReliabilityLevel.values()[min(ReliabilityLevel.VERY_HIGH.ordinal, reliability.ordinal + 1)]
-            }
+        return if (validPoints.size == 1) {
+            calculateOnePointLl(validPoints.first())
         } else {
-            reliability = ReliabilityLevel.VERY_LOW
+            calculateMultiPointLl(validPoints)
+        }
+    }
+
+    private fun calculateOnePointLl(point: Pair<Int, Double>): Result<LlCalculationData> {
+        val (n, w) = point
+        val ll = w * (n / 25.0).pow(0.121)
+        val warnings = listOf<Int>(R.string.warning_one_point_method)
+        return Result.success(LlCalculationData(ll.toFloat(), ONE_POINT_METHOD, null, emptyList(), warnings))
+    }
+
+    private fun calculateMultiPointLl(points: List<Pair<Int, Double>>): Result<LlCalculationData> {
+        if (points.size < 2) {
+            return Result.failure(CalculationException(R.string.error_at_least_two_points))
         }
 
-        if (pl != null && ll != null && pl > ll) {
-            dataQuality = DataQuality.UNACCEPTABLE
-            reliability = ReliabilityLevel.VERY_LOW
-            improvements.add(R.string.improve_pl_gt_ll) // 🟢 (تصحيح)
+        val regressionPoints = points.map { (n, w) -> Pair(log10(n.toDouble()), w) }
+        val (slope, intercept, rSquared) = linearRegression(regressionPoints)
+
+        if (slope.isNaN() || intercept.isNaN()) {
+            return Result.failure(CalculationException(R.string.error_regression_failed))
+        }
+        if (slope >= 0) {
+            return Result.failure(CalculationException(R.string.error_positive_slope))
         }
 
-        return QualityAssessment(
-            dataQuality = dataQuality,
-            calculationReliability = reliability,
-            complianceWithStandards = if (numPoints >= 3) ComplianceLevel.FULL else ComplianceLevel.PARTIAL,
-            recommendationsForImprovement = improvements
+        val liquidLimit = slope * log10(25.0) + intercept
+
+        val minLogN = regressionPoints.minOf { it.first }
+        val maxLogN = regressionPoints.maxOf { it.first }
+        val bestFitLine = listOf(
+            DataPoint(10f.pow(minLogN.toFloat()), (slope * minLogN + intercept).toFloat()),
+            DataPoint(10f.pow(maxLogN.toFloat()), (slope * maxLogN + intercept).toFloat())
         )
-    }
-}
-
-/**
- * يقوم بإنشاء بيانات مثال واقعية لاختبار حدود السيولة واللدونة.
- */
-object AtterbergExampleDataGenerator {
-    // تعريف أنواع التربة الشائعة مع نطاقات LL و PI المتوقعة
-    private enum class SoilProfile(
-        val descriptionResId: Int,
-        val llRange: ClosedRange<Int>,
-        val piRange: ClosedRange<Int>
-    ) {
-        // 🟢 (تصحيح) تم استبدال جميع R.string المفقودة بـ 0
-        LEAN_CLAY_CL(R.string.example_cl, 30..50, 10..25),
-        FAT_CLAY_CH(R.string.example_ch, 50..80, 25..50),
-        SILT_ML(R.string.example_ml, 30..50, 4..10),
-        HIGH_PLASTIC_SILT_MH(R.string.example_mh, 50..90, 10..25)
-    }
-
-    // دالة إنشاء بيانات المثال
-    fun generate(): ExampleAtterbergData {
-        val profile = SoilProfile.values().random() // اختيار نوع تربة عشوائي
-        val targetLL = Random.nextInt(profile.llRange.start, profile.llRange.endInclusive)
-        val targetPI = Random.nextInt(profile.piRange.start, profile.piRange.endInclusive)
-        val targetPL = targetLL - targetPI
-
-        // إنشاء نقاط منحنى الانسياب (LL)
-        val llSamples = mutableListOf<LiquidLimitSample>()
-        val blows = listOf(15, 20, 25, 30, 35).shuffled() // خلط ترتيب الضربات
-        // إنشاء ميل عشوائي طفيف لمنحنى الانسياب (Flow Index)
-        val flowIndex = Random.nextDouble(8.0, 15.0)
-
-        for (i in 0..2) { // إنشاء 3 نقاط
-            val currentBlows = blows[i]
-            // حساب المحتوى المائي المقابل بناءً على LL و Flow Index
-            // LL = WC_N * (N / 25)^ (1 / FI)  =>  WC_N = LL / (N / 25)^(1 / FI)
-            // بديل أبسط (خطي على مقياس لوغاريتمي): WC = LL - (log10(N) - log10(25)) * FI
-            var wc = targetLL - (log10(currentBlows.toFloat()) - log10(25f)) * flowIndex
-            // إضافة تشويش (noise) طفيف لتبدو البيانات واقعية
-            wc += Random.nextDouble(-0.5, 0.5)
-
-            llSamples.add(
-                LiquidLimitSample(
-                    id = i + 1,
-                    blows = currentBlows.toString(),
-                    waterContent = String.format(Locale.US, "%.1f", wc)
-                )
-            )
+        
+        val warnings = mutableListOf<Int>()
+        if (points.size < 3) {
+            warnings.add(R.string.warning_insufficient_points)
+        }
+        val blows = points.map { it.first }
+        if (blows.none { it < 25 } || blows.none { it > 25 }) {
+            warnings.add(R.string.warning_points_should_bracket)
         }
 
-        // إنشاء نقاط حد اللدونة (PL)
-        val plSamples = (1..2).map {
-            // إضافة تشويش طفيف حول القيمة المستهدفة
-            val wc = targetPL + Random.nextDouble(-0.8, 0.8)
-            PlasticLimitSample(
-                id = it,
-                waterContent = String.format(Locale.US, "%.1f", wc)
-            )
-        }
-
-        // إرجاع بيانات المثال المنشأة
-        return ExampleAtterbergData(
-            descriptionResId = profile.descriptionResId,
-            llSamples = llSamples,
-            plSamples = plSamples
-        )
+        return Result.success(LlCalculationData(liquidLimit.toFloat(), MULTI_POINT_METHOD, rSquared.toFloat(), bestFitLine, warnings))
     }
+
+    private fun linearRegression(points: List<Pair<Double, Double>>): Triple<Double, Double, Double> {
+        val n = points.size.toDouble()
+        if (n < 2) return Triple(Double.NaN, Double.NaN, Double.NaN)
+
+        val sumX = points.sumOf { it.first }
+        val sumY = points.sumOf { it.second }
+        val sumXY = points.sumOf { it.first * it.second }
+        val sumX2 = points.sumOf { it.first.pow(2) }
+        val sumY2 = points.sumOf { it.second.pow(2) }
+
+        val denominator = (n * sumX2 - sumX * sumX)
+        if (abs(denominator) < 1e-9) return Triple(Double.NaN, Double.NaN, Double.NaN)
+
+        val slope = (n * sumXY - sumX * sumY) / denominator
+        val intercept = (sumY - slope * sumX) / n
+        
+        val ssr = points.sumOf { (x, y) -> (y - (slope * x + intercept)).pow(2) }
+        val sst = sumY2 - (sumY * sumY) / n
+        val rSquared = if (sst > 1e-9) 1.0 - (ssr / sst) else 1.0
+
+        return Triple(slope, intercept, rSquared)
+    }
+
+    private data class LlCalculationData(
+        val liquidLimit: Float,
+        val method: String,
+        val rSquared: Float?,
+        val bestFitLine: List<DataPoint>,
+        val warnings: List<Int>
+    )
 }

@@ -7,17 +7,16 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.soillab.R
+import com.example.soillab.data.*
 import com.example.soillab.project.Borehole
 import com.example.soillab.project.Project
-import com.example.soillab.data.Specification
-import com.example.soillab.data.SpecificationLimit
-import com.example.soillab.data.TestInfo
+import com.example.soillab.reports.BaseReportViewModel
 import com.example.soillab.reports.engine.PdfReportEngine
 import com.example.soillab.reports.settings.OrganizationProfileDao
-import com.example.soillab.repository.ProjectRepository
 import com.example.soillab.sieveanalysis.repo.SieveRepository
+import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -26,35 +25,28 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileInputStream
-import java.util.UUID
+import java.util.*
 import javax.inject.Inject
-import com.example.soillab.R // Import R
 
 data class SieveUiState(
-    val testInfo: TestInfo = TestInfo(),
-    val parameters: ClassificationParameters = ClassificationParameters(),
-    val sieves: List<Sieve> = emptyList(),
+    val report: SieveAnalysisReport = SieveAnalysisReport(),
     val result: SieveCalculationResult? = null,
     val isLoading: Boolean = false,
-    val currentReportId: String? = null,
-    val selectedBorehole: Borehole? = null,
     val availableSpecs: List<SieveSpecification> = emptyList(),
     val selectedSpec: SieveSpecification? = null
 )
 
 @HiltViewModel
 class SieveAnalysisViewModel @Inject constructor(
-    private val repository: SieveRepository,
-    private val projectRepository: ProjectRepository,
+    private val sieveRepository: SieveRepository,
     private val profileDao: OrganizationProfileDao,
     private val pdfEngine: PdfReportEngine,
     private val sieveLogic: SieveLogic,
-    @param:ApplicationContext private val context: Context,
+    @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    private val boreholeIdArg: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<SieveAnalysisReport, SieveUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(SieveUiState())
     val uiState: StateFlow<SieveUiState> = _uiState.asStateFlow()
@@ -62,36 +54,49 @@ class SieveAnalysisViewModel @Inject constructor(
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage = _userMessage.asSharedFlow()
 
-    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
-    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
-
     init {
         observeSpecifications()
         setupReactiveCalculation()
+        loadInitialData()
+    }
 
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
+    private fun loadInitialData() {
+        viewModelScope.launch {
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
+                val newSieves = sieveLogic.getSievesForType(SampleType.SOIL)
+                _uiState.update {
+                    it.copy(
+                        report = SieveAnalysisReport(
+                            id = UUID.randomUUID().toString(),
+                            boreholeId = if (boreholeId.isNotBlank()) boreholeId else null, // Handle nullable boreholeId
+                            testInfo = newInfo,
+                            sieves = newSieves
+                        )
+                    )
+                }
+            } else {
+                sieveRepository.getReportById(reportId)?.let { report ->
+                    _uiState.update {
+                        it.copy(
+                            report = report,
+                            result = report.result,
+                            selectedSpec = it.availableSpecs.find { s -> s.id == report.selectedSpecId }
+                        )
+                    }
+                }
+            }
         }
     }
 
     private fun observeSpecifications() {
         combine(
             flowOf(sieveLogic.getStandardSpecifications()),
-            repository.getAllCustomSpecs()
+            sieveRepository.getAllCustomSpecs()
         ) { std, custom ->
-            val mappedCustom = custom.map { spec ->
-                SieveSpecification(
-                    id = spec.id,
-                    name = spec.name,
-                    limits = spec.limits.map {
-                        SpecLimit(
-                            it.sieveOpening,
-                            it.minPassing.toDouble(),
-                            it.maxPassing.toDouble()
-                        )
-                    },
+            val mappedCustom = custom.map { spec -> SieveSpecification(
+                    id = spec.id, name = spec.name,
+                    limits = spec.limits.map { SpecLimit(it.sieveOpening, it.minPassing.toDouble(), it.maxPassing.toDouble()) },
                     isCustom = true
                 )
             }
@@ -103,66 +108,39 @@ class SieveAnalysisViewModel @Inject constructor(
 
     @OptIn(FlowPreview::class)
     private fun setupReactiveCalculation() {
-        combine(
-            _uiState.map { it.sieves }.distinctUntilChanged(),
-            _uiState.map { it.parameters }.distinctUntilChanged(),
-            _uiState.map { it.selectedSpec }.distinctUntilChanged()
-        ) { sieves, params, spec ->
-            Triple(sieves, params, spec)
-        }
-            .debounce(100L)
-            .onEach { (sieves, params, spec) ->
-                if (sieves.isNotEmpty() && (params.initialWeight.toDoubleOrNull() ?: 0.0) > 0.0) {
-                    calculateInBackground(sieves, params, spec)
+        _uiState.map { it.report }
+            .debounce(200L)
+            .onEach { report ->
+                if (report.sieves.isNotEmpty() && (report.parameters.initialWeight.toDoubleOrNull() ?: 0.0) > 0.0) {
+                    calculateInBackground(report.sieves, report.parameters, _uiState.value.selectedSpec)
                 }
             }
             .launchIn(viewModelScope)
     }
 
-    private fun calculateInBackground(
-        sieves: List<Sieve>,
-        params: ClassificationParameters,
-        spec: SieveSpecification?
-    ) {
+    private fun calculateInBackground(sieves: List<Sieve>, params: ClassificationParameters, spec: SieveSpecification?) {
         viewModelScope.launch(Dispatchers.Default) {
-            try {
-                val result = sieveLogic.calculate(sieves, params, spec)
-                _uiState.update {
-                    it.copy(
-                        result = result,
-                        sieves = result.sieves
-                    )
-                }
-            } catch (_: Exception) {
-                // Log or handle error if needed, but 'e' is not used
-            }
-        }
-    }
-
-    private fun initNewReport() {
-        viewModelScope.launch {
-            val borehole =
-                if (boreholeIdArg.isNotEmpty()) projectRepository.getBoreholeById(boreholeIdArg) else null
+            val result = sieveLogic.calculate(sieves, params, spec)
             _uiState.update {
                 it.copy(
-                    selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(
-                        boreholeNo = borehole?.boreholeName ?: ""
-                    ),
-                    sieves = sieveLogic.getSievesForType(SampleType.SOIL),
-                    currentReportId = null
+                    report = it.report.copy(sieves = result.sieves),
+                    result = result
                 )
             }
         }
     }
 
+    //region UI Event Handlers
     fun onSampleTypeChanged(type: SampleType) {
-        if (_uiState.value.parameters.sampleType != type) {
+        val currentReport = _uiState.value.report
+        if (currentReport.parameters.sampleType != type) {
             val newSieves = sieveLogic.getSievesForType(type)
             _uiState.update {
                 it.copy(
-                    parameters = it.parameters.copy(sampleType = type),
-                    sieves = newSieves,
+                    report = currentReport.copy(
+                        parameters = currentReport.parameters.copy(sampleType = type),
+                        sieves = newSieves
+                    ),
                     selectedSpec = null
                 )
             }
@@ -170,110 +148,148 @@ class SieveAnalysisViewModel @Inject constructor(
     }
 
     fun onSieveWeightChange(sieveId: String, weight: String) {
-        _uiState.update { s ->
-            s.copy(sieves = s.sieves.map { if (it.id == sieveId) it.copy(retainedWeight = weight) else it })
+        _uiState.update { state ->
+            val updatedSieves = state.report.sieves.map { if (it.id == sieveId) it.copy(retainedWeight = weight) else it }
+            state.copy(report = state.report.copy(sieves = updatedSieves))
         }
-    }
-
-    fun removeSieve(sieveId: String) {
-        _uiState.update { s ->
-            val updated = s.sieves.filter { it.id != sieveId || it.isPan }
-            s.copy(sieves = updated)
-        }
-    }
-
-    fun addSieve(name: String, size: Double) {
-        val list = _uiState.value.sieves.toMutableList()
-        val panIndex = list.indexOfFirst { it.isPan }
-        val newSieve = Sieve(name = name, sizeMm = size)
-
-        if (panIndex != -1) list.add(panIndex, newSieve) else list.add(newSieve)
-
-        val sortedList = list.sortedByDescending { if (it.isPan) -1.0 else it.sizeMm }
-        _uiState.update { it.copy(sieves = sortedList) }
     }
 
     fun onParameterChange(newParams: ClassificationParameters) {
-        _uiState.update { it.copy(parameters = newParams) }
+        _uiState.update { it.copy(report = it.report.copy(parameters = newParams)) }
+    }
+
+    fun onTestInfoChange(newInfo: TestInfo) {
+        _uiState.update { it.copy(report = it.report.copy(testInfo = newInfo)) }
+    }
+
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                report = it.report.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    testInfo = it.report.testInfo.copy(
+                        boreholeId = borehole.boreholeId.toString(),
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project.projectName,
+                        clientName = project.clientName ?: "",
+                        location = project.location ?: ""
+                    )
+                )
+            )
+        }
+    }
+
+    fun onBoreholeCreated(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                report = it.report.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    testInfo = it.report.testInfo.copy(
+                        boreholeId = borehole.boreholeId.toString(),
+                        boreholeNo = borehole.boreholeName
+                    )
+                )
+            )
+        }
     }
 
     fun onSpecSelected(spec: SieveSpecification?) {
         _uiState.update { it.copy(selectedSpec = spec) }
     }
 
+    fun addSieve(name: String, sizeMm: Double) {
+        _uiState.update { state ->
+            val newSieve = Sieve(id = UUID.randomUUID().toString(), name = name, sizeMm = sizeMm)
+            val updatedSieves = (state.report.sieves + newSieve).sortedByDescending { it.sizeMm }
+            state.copy(report = state.report.copy(sieves = updatedSieves))
+        }
+    }
+
+    fun removeSieve(sieveId: String) {
+        _uiState.update { state ->
+            val updatedSieves = state.report.sieves.filter { it.id != sieveId }
+            state.copy(report = state.report.copy(sieves = updatedSieves))
+        }
+    }
+
     fun loadExampleData() {
-        val totalWeight = 1000.0
-        val exampleSieves = _uiState.value.sieves.map { s ->
-            when (s.sizeMm) {
-                19.0 -> s.copy(retainedWeight = "0")
-                9.5 -> s.copy(retainedWeight = "50")
-                4.75 -> s.copy(retainedWeight = "150")
-                2.0 -> s.copy(retainedWeight = "200")
-                0.425 -> s.copy(retainedWeight = "300")
-                0.075 -> s.copy(retainedWeight = "200")
-                0.0 -> s.copy(retainedWeight = "100")
-                else -> s.copy(retainedWeight = "0")
-            }
-        }
-        _uiState.update {
-            it.copy(
-                parameters = it.parameters.copy(
-                    initialWeight = totalWeight.toString(),
-                    sampleType = SampleType.AGGREGATE
-                ),
-                sieves = exampleSieves
+        viewModelScope.launch {
+            val exampleTestInfo = TestInfo(
+                sampleNo = "EX-001",
+                testDate = "2024-01-01",
+                testedBy = "AI Assistant",
+                projectName = "Example Project",
+                clientName = "Example Client",
+                boreholeNo = "BH-EX",
             )
+
+            val exampleParams = ClassificationParameters(
+                sampleType = SampleType.SOIL,
+                initialWeight = "1000.0", // Example initial weight in grams
+                isWashed = false,
+                dryWeightAfterWash = "",
+                weighingMethod = WeighingMethod.INDIVIDUAL,
+                liquidLimit = "35",
+                plasticLimit = "20"
+            )
+
+            val exampleSieves = sieveLogic.getSievesForType(SampleType.SOIL).map { sieve ->
+                when (sieve.sizeMm) {
+                    25.0 -> sieve.copy(retainedWeight = "0.0")
+                    19.0 -> sieve.copy(retainedWeight = "0.0")
+                    9.5 -> sieve.copy(retainedWeight = "0.0")
+                    4.75 -> sieve.copy(retainedWeight = "50.0")
+                    2.00 -> sieve.copy(retainedWeight = "150.0")
+                    0.85 -> sieve.copy(retainedWeight = "200.0")
+                    0.425 -> sieve.copy(retainedWeight = "250.0")
+                    0.25 -> sieve.copy(retainedWeight = "150.0")
+                    0.15 -> sieve.copy(retainedWeight = "100.0")
+                    0.075 -> sieve.copy(retainedWeight = "50.0")
+                    0.0 -> sieve.copy(retainedWeight = "50.0") // Pan
+                    else -> sieve.copy(retainedWeight = "0.0")
+                }
+            }
+
+            _uiState.update {
+                it.copy(
+                    report = it.report.copy(
+                        id = UUID.randomUUID().toString(),
+                        boreholeId = null, // Set to null for example data
+                        testInfo = exampleTestInfo,
+                        parameters = exampleParams,
+                        sieves = exampleSieves,
+                        createdAt = System.currentTimeMillis()
+                    ),
+                    selectedSpec = null // Reset selected spec when loading example data
+                )
+            }
+            _userMessage.emit(context.getString(R.string.example_data_loaded))
         }
+    }
+    //endregion
+
+    override fun createSummary(report: SieveAnalysisReport): ReportSummary {
+        val result = report.result ?: throw IllegalStateException("Cannot create summary without a calculation result.")
+        val summaryText = "USCS: ${result.classification?.uscs?.groupSymbol ?: "N/A"} | Fines: ${String.format("%.1f", result.percentFines)}%"
+        return ReportSummary(
+            reportId = report.id,
+            boreholeId = report.boreholeId ?: "", // boreholeId is now nullable
+            testType = AppScreen.SIEVE_ANALYSIS.name,
+            sampleNo = report.testInfo.sampleNo,
+            testDate = report.testInfo.testDate,
+            summaryText = summaryText
+        )
     }
 
     fun saveReport() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val s = _uiState.value
-                val r = s.result ?: return@launch
-                val report = SieveAnalysisReport(
-                    id = s.currentReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = s.selectedBorehole?.boreholeId?.toString()
-                        ?: boreholeIdArg,
-                    testInfo = s.testInfo,
-                    parameters = s.parameters,
-                    sieves = s.sieves.toList(),
-                    result = r,
-                    selectedSpecId = s.selectedSpec?.id
-                )
-                repository.saveReport(report)
-                _userMessage.emit(context.getString(R.string.report_saved_success))
-            } catch (_: Exception) {
-                _userMessage.emit(
-                    context.getString(
-                        R.string.error_saving_report_message,
-                        "Unknown error"
-                    )
-                )
-            }
-        }
-    }
-
-    fun saveCustomSpecification(name: String, limits: List<SpecLimit>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val spec = Specification(
-                    id = UUID.randomUUID().toString(),
-                    name = name,
-                    limits = limits.map {
-                        SpecificationLimit(
-                            sieveOpening = it.sizeMm,
-                            minPassing = it.minPassing.toFloat(),
-                            maxPassing = it.maxPassing.toFloat()
-                        )
-                    },
-                    isCustom = true
-                )
-                repository.saveCustomSpec(spec)
-                _userMessage.emit(context.getString(R.string.success_spec_saved))
-            } catch (_: Exception) {
-                _userMessage.emit(context.getString(R.string.error_failed_to_save_spec))
-            }
+        val reportToSave = _uiState.value.report.copy(
+            result = _uiState.value.result,
+            selectedSpecId = _uiState.value.selectedSpec?.id,
+            updatedAt = System.currentTimeMillis()
+        )
+        executeSave(reportToSave) {
+            sieveRepository.saveReport(it)
+            viewModelScope.launch { _userMessage.emit(context.getString(R.string.report_saved_success)) }
         }
     }
 
@@ -281,67 +297,50 @@ class SieveAnalysisViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val state = _uiState.value
-                val result = state.result
-                    ?: throw Exception(context.getString(R.string.no_results_available_error))
+                val report = state.report
+                if (state.result == null) {
+                    throw IllegalStateException(context.getString(R.string.no_results_available_error))
+                }
 
-                val borehole = state.selectedBorehole
-                    ?: if (boreholeIdArg.isNotEmpty()) projectRepository.getBoreholeById(
-                        boreholeIdArg
-                    ) else null
-                val project =
-                    if (borehole != null) projectRepository.getProjectById(borehole.projectId) else null
+                val borehole = if (report.boreholeId != null) projectDao.getBoreholeById(report.boreholeId!!) else null // Handle nullable boreholeId
+                val project = borehole?.projectId?.let { projectDao.getProjectById(it) }
 
                 val finalBorehole = borehole ?: Borehole(
-                    boreholeName = state.testInfo.boreholeNo.ifEmpty {
-                        context.getString(
-                            R.string.not_available_abbr
-                        )
-                    },
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
-                    depth = null,
-                    latitude = null,
-                    longitude = null
+                    boreholeId = UUID.randomUUID(),
+                    projectId = UUID.randomUUID(),
+                    boreholeName = report.testInfo.boreholeNo.ifEmpty { "N/A" },
+                    depth = null, latitude = null, longitude = null
                 )
                 val finalProject = project ?: Project(
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
-                    projectName = "General Project",
-                    clientName = "Client",
-                    location = null
+                    id = UUID.randomUUID(),
+                    projectName = report.testInfo.projectName.ifEmpty { "General Project" },
+                    clientName = report.testInfo.clientName.ifEmpty { "Client Name" },
+                    location = report.testInfo.location.ifEmpty { null }
                 )
 
-                val profile = profileDao.getProfile()
-                    ?: com.example.soillab.reports.settings.OrganizationProfile()
-
-                val tempFile =
-                    File(context.cacheDir, "Sieve_Report_${System.currentTimeMillis()}.pdf")
+                val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
+                val tempFile = File(context.cacheDir, "Sieve_Report_${System.currentTimeMillis()}.pdf")
 
                 pdfEngine.generateSieveReport(
                     project = finalProject,
                     borehole = finalBorehole,
-                    parameters = state.parameters,
-                    sieves = state.sieves,
-                    result = result,
+                    parameters = report.parameters,
+                    sieves = report.sieves,
+                    result = state.result,
                     profile = profile,
-                    testInfo = state.testInfo,
+                    testInfo = report.testInfo,
                     selectedSpec = state.selectedSpec,
                     file = tempFile
                 )
 
-                val publicUri = saveFileToPublicDownloads(
-                    tempFile,
-                    "Sieve_Report_${state.testInfo.sampleNo}_${System.currentTimeMillis()}.pdf"
-                )
+                val publicUri = saveFileToPublicDownloads(tempFile, "Sieve_Report_${report.testInfo.sampleNo}_${System.currentTimeMillis()}.pdf")
                 if (publicUri != null) {
                     launch(Dispatchers.Main) { onComplete(publicUri) }
                 } else {
                     launch(Dispatchers.Main) { onError(context.getString(R.string.error_failed_to_save_to_downloads)) }
                 }
             } catch (e: Exception) {
-                launch(Dispatchers.Main) {
-                    onError(
-                        e.message ?: context.getString(R.string.export_failed_generic)
-                    )
-                }
+                launch(Dispatchers.Main) { onError(e.message ?: context.getString(R.string.export_failed_generic)) }
             }
         }
     }
@@ -351,64 +350,13 @@ class SieveAnalysisViewModel @Inject constructor(
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(
-                    MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/SoilLab"
-                )
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SoilLab")
             }
         }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Files.getContentUri("external"), contentValues)
-        return uri?.also {
-            resolver.openOutputStream(it)?.use { outputStream ->
-                FileInputStream(tempFile).use { inputStream -> inputStream.copyTo(outputStream) }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also {
+            context.contentResolver.openOutputStream(it)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
             }
         }
-    }
-
-    private fun loadReportForEditing(id: String) {
-        viewModelScope.launch {
-            repository.getReportById(id)?.let { r ->
-                val bh =
-                    if (r.boreholeId.isNotEmpty()) projectRepository.getBoreholeById(r.boreholeId) else null
-                _uiState.update {
-                    it.copy(
-                        testInfo = r.testInfo,
-                        parameters = r.parameters,
-                        sieves = r.sieves.toList(),
-                        result = r.result,
-                        currentReportId = r.id,
-                        selectedBorehole = bh,
-                        selectedSpec = it.availableSpecs.find { s -> s.id == r.selectedSpecId }
-                    )
-                }
-            }
-        }
-    }
-
-    fun requestBoreholeLink() {
-        viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) }
-    }
-
-    fun onBoreholeSelected(bh: Borehole) {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = bh,
-                testInfo = it.testInfo.copy(boreholeNo = bh.boreholeName)
-            )
-        }
-    }
-
-    fun onBoreholeUnlink() {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = null,
-                testInfo = it.testInfo.copy(boreholeNo = "")
-            )
-        }
-    }
-
-    fun onTestInfoChange(newInfo: TestInfo) {
-        _uiState.update { it.copy(testInfo = newInfo) }
     }
 }

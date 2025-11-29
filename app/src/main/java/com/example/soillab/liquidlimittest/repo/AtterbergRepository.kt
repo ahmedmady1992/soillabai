@@ -1,5 +1,6 @@
 package com.example.soillab.liquidlimittest.repo
 
+import com.example.soillab.data.AtterbergDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.liquidlimittest.AtterbergReport
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +19,7 @@ interface AtterbergRepository {
 }
 
 class AtterbergRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: AtterbergDao
 ) : AtterbergRepository {
 
     override val allReports: Flow<List<AtterbergReport>> =

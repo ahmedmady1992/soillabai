@@ -40,7 +40,6 @@ import com.example.soillab.correction.repo.OversizeCorrectionRepository
 import com.example.soillab.correction.repo.OversizeCorrectionRepositoryImpl
 
 import com.example.soillab.directshear.repo.DirectShearRepository
-import com.example.soillab.directshear.repo.DirectShearRepositoryImpl
 
 import com.example.soillab.unconfined.repo.UnconfinedRepository
 import com.example.soillab.unconfined.repo.UnconfinedRepositoryImpl
@@ -68,6 +67,13 @@ import com.example.soillab.resilientmodulus.repo.ResilientModulusRepositoryImpl
 
 import com.example.soillab.fwd.repo.FwdRepository
 import com.example.soillab.fwd.repo.FwdRepositoryImpl
+import com.example.soillab.repository.BoreholeReportRepository
+import com.example.soillab.repository.BoreholeReportRepositoryImpl
+import com.example.soillab.aggregate.repo.AggregateUnitWeightRepository
+import com.example.soillab.aggregate.repo.AggregateUnitWeightRepositoryImpl
+import com.example.soillab.directshear.repo.DirectShearRepositoryImpl
+import com.example.soillab.relativesandtest.repo.RelativeDensityRepository
+import com.example.soillab.relativesandtest.repo.RelativeDensityRepositoryImpl
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -88,6 +94,12 @@ abstract class RepositoryModule {
     abstract fun bindReportsRepository(
         impl: ReportsRepositoryImpl
     ): ReportsRepository
+    
+    @Binds
+    @Singleton
+    abstract fun bindBoreholeReportRepository(
+        impl: BoreholeReportRepositoryImpl
+    ): BoreholeReportRepository
 
     // -----------------------------------------------------------
     // 2. تصنيف التربة (Classification)
@@ -150,6 +162,12 @@ abstract class RepositoryModule {
     abstract fun bindOversizeCorrectionRepository(
         impl: OversizeCorrectionRepositoryImpl
     ): OversizeCorrectionRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRelativeDensityRepository(
+        impl: RelativeDensityRepositoryImpl
+    ): RelativeDensityRepository
 
     // -----------------------------------------------------------
     // 4. قوة القص والجيوتقنية (Shear Strength & Geotechnical)
@@ -218,4 +236,10 @@ abstract class RepositoryModule {
     abstract fun bindFwdRepository(
         impl: FwdRepositoryImpl
     ): FwdRepository
+    
+    @Binds
+    @Singleton
+    abstract fun bindAggregateUnitWeightRepository(
+        impl: AggregateUnitWeightRepositoryImpl
+    ): AggregateUnitWeightRepository
 }

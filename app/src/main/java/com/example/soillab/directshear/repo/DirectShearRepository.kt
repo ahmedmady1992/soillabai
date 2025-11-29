@@ -1,5 +1,6 @@
 package com.example.soillab.directshear.repo
 
+import com.example.soillab.data.DirectShearDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.directshear.DirectShearReport
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,7 @@ interface DirectShearRepository {
 }
 
 class DirectShearRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: DirectShearDao
 ) : DirectShearRepository {
 
     override val allReports: Flow<List<DirectShearReport>> =

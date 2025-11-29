@@ -3,9 +3,11 @@ package com.example.soillab.resilientmodulus
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -38,21 +40,22 @@ data class ResilientModulusResult(
 
 @Entity(
     tableName = "resilient_modulus_reports",
-    indices = [Index(value = ["boreholeId"])] // فهرس للبحث السريع باستخدام معرف الجسّة
+    indices = [Index(value = ["boreholeId"])], // فهرس للبحث السريع باستخدام معرف الجسّة
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
 data class ResilientModulusReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-
-    // 🟢 (تصحيح هام) يجب إعادة هذا الحقل لأن TestInfo لا يحتوي على معرف الجسّة (UUID)، بل يحتوي فقط على الاسم.
-    var boreholeId: String = "",
-
-    @Embedded var testInfo: TestInfo = TestInfo(),
-
+    var boreholeId: String? = null, // Made nullable to avoid FK errors
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     var testType: ModulusTestType = ModulusTestType.SUBGRADE,
-
-    // 🟢 (ملاحظة) تأكد من أن RoomConverters يدعم تحويل هذه القائمة
     var data: List<ModulusTestPoint> = emptyList(),
-
     var result: ResilientModulusResult? = null
 )

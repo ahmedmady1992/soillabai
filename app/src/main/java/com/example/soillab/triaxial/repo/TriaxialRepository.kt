@@ -1,7 +1,8 @@
 package com.example.soillab.triaxial.repo
 
 import com.example.soillab.data.ReportDao
-import com.example.soillab.directshear.TriaxialTestReport
+import com.example.soillab.data.TriaxialDao
+import com.example.soillab.triaxial.TriaxialTestReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -14,7 +15,7 @@ interface TriaxialRepository {
 }
 
 class TriaxialRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: TriaxialDao
 ) : TriaxialRepository {
 
     override val allReports: Flow<List<TriaxialTestReport>> =

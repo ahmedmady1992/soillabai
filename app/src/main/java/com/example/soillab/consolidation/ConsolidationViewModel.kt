@@ -57,8 +57,7 @@ class ConsolidationViewModel @Inject constructor(
                 ConsolidationTestReport(
                     id = UUID.randomUUID().toString(),
                     boreholeId = boreholeId,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
-                    selectedBorehole = borehole
+                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: "")
                 )
             }
         }
@@ -116,7 +115,6 @@ class ConsolidationViewModel @Inject constructor(
         _reportState.update {
             it.copy(
                 boreholeId = borehole.boreholeId.toString(),
-                selectedBorehole = borehole,
                 testInfo = it.testInfo.copy(
                     boreholeNo = borehole.boreholeName,
                     sampleNo = "",
@@ -127,9 +125,9 @@ class ConsolidationViewModel @Inject constructor(
     }
 
     fun requestBoreholeLink() {
-        if (_reportState.value.selectedBorehole != null) {
+        if (_reportState.value.boreholeId?.isNotEmpty() == true) {
             _reportState.update {
-                it.copy(boreholeId = "", selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = ""))
+                it.copy(boreholeId = "", testInfo = it.testInfo.copy(boreholeNo = ""))
             }
         }
     }
@@ -145,7 +143,7 @@ class ConsolidationViewModel @Inject constructor(
 
     fun saveReport() {
         viewModelScope.launch(Dispatchers.IO) {
-            if (_reportState.value.boreholeId.isEmpty()) {
+            if (_reportState.value.boreholeId.isNullOrEmpty()) {
                 _userMessage.emit(R.string.error_borehole_link_required)
                 return@launch
             }
@@ -174,21 +172,8 @@ class ConsolidationViewModel @Inject constructor(
     }
 
     fun loadExampleData() {
-        // As ConsolidationModels.kt has been rolled back, ConsolidationData.getExampleData() is not available.
-        // I'll provide a default ConsolidationData with some initial readings.
         _reportState.update {
-            it.copy(data = ConsolidationData(
-                sampleHeight = "25.4",
-                sampleDiameter = "63.5",
-                specificGravity = "2.70",
-                initialMoisture = "",
-                finalMoisture = "",
-                readings = listOf(
-                    ConsolidationReading(pressure = "25", finalDialReading = ""),
-                    ConsolidationReading(pressure = "50", finalDialReading = ""),
-                    ConsolidationReading(pressure = "100", finalDialReading = ""),
-                )
-            ))
+            it.copy(data = ConsolidationData.getExampleData())
         }
         viewModelScope.launch {
             _userMessage.emit(R.string.example_data_loaded)

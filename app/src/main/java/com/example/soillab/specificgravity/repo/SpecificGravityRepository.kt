@@ -1,6 +1,7 @@
 package com.example.soillab.specificgravity.repo
 
 import com.example.soillab.data.ReportDao
+import com.example.soillab.data.SpecificGravityDao
 import com.example.soillab.specificgravity.SpecificGravityReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -14,7 +15,7 @@ interface SpecificGravityRepository {
 }
 
 class SpecificGravityRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: SpecificGravityDao
 ) : SpecificGravityRepository {
 
     override val allReports: Flow<List<SpecificGravityReport>> =

@@ -31,7 +31,7 @@ data class ReportSummary(
     @PrimaryKey
     val reportId: String, // نفس الـ UUID للتقرير الأصلي في جدوله الخاص
 
-    val boreholeId: String,
+    val boreholeId: String?, // Made nullable to support unlinked reports
 
     val testType: String, // نخزن اسم الـ Enum كنص (مثلاً "SIEVE_ANALYSIS")
 

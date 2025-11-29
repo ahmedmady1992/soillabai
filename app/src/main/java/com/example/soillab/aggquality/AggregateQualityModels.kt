@@ -3,10 +3,12 @@ package com.example.soillab.aggquality
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.R
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -28,12 +30,23 @@ data class LAAbrasionResult(
     var percentLoss: Double = 0.0
 )
 
-@Entity(tableName = "la_abrasion_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(
+    tableName = "la_abrasion_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class LAAbrasionReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String? = null, // Made nullable to support unlinked reports
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     @Embedded var data: LAAbrasionData = LAAbrasionData(),
     var result: LAAbrasionResult? = null
 )
@@ -45,7 +58,7 @@ data class ExampleLAAbrasionData(val data: LAAbrasionData, val descriptionResId:
 enum class ParticleShapeType(val displayResId: Int) {
     FLAT(R.string.particle_type_flat),
     ELONGATED(R.string.particle_type_elongated),
-    FLAT_AND_ELONGATED(R.string.particle_type_flat_elongated),
+    FLAT_AND_ELONGATED(R.string.particle_type_flaky),
     FLAKY(R.string.particle_type_flaky)
 
 }
@@ -64,12 +77,23 @@ data class ParticleShapeResult(
     var percentExceedingRatio: Double = 0.0
 )
 
-@Entity(tableName = "particle_shape_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(
+    tableName = "particle_shape_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class ParticleShapeReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String? = null, // Made nullable to support unlinked reports
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     @Embedded var data: ParticleShapeData = ParticleShapeData(),
     var result: ParticleShapeResult? = null
 )
@@ -90,12 +114,23 @@ data class ClayLumpsResult(
     var percentLoss: Double = 0.0
 )
 
-@Entity(tableName = "clay_lumps_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(
+    tableName = "clay_lumps_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class ClayLumpsReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String? = null, // Made nullable to support unlinked reports
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     @Embedded var data: ClayLumpsData = ClayLumpsData(),
     var result: ClayLumpsResult? = null
 )
@@ -122,12 +157,23 @@ data class SandEquivalentResult(
     var averageResult: Double = 0.0
 )
 
-@Entity(tableName = "sand_equivalent_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(
+    tableName = "sand_equivalent_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class SandEquivalentReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String? = null, // Made nullable to support unlinked reports
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     @Embedded var data: SandEquivalentData = SandEquivalentData(),
     var result: SandEquivalentResult? = null
 )
@@ -172,12 +218,23 @@ data class SoundnessTestResult(
     var weightedAverageLoss: Double = 0.0
 )
 
-@Entity(tableName = "soundness_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(
+    tableName = "soundness_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class SoundnessReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String? = null, // Made nullable to support unlinked reports
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     @Embedded var data: SoundnessData = SoundnessData(),
     var result: SoundnessTestResult? = null
 )

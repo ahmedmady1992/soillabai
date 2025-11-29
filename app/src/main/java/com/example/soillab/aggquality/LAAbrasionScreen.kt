@@ -1,6 +1,7 @@
-
 package com.example.soillab.aggquality
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -8,13 +9,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Tune
@@ -36,7 +33,7 @@ import com.example.soillab.reports.LAAbrasionReportRenderer
 import com.example.soillab.ui.components.*
 import com.example.soillab.ui.theme.Green500
 import kotlinx.coroutines.launch
-import java.util.Locale
+import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +52,6 @@ fun LAAbrasionScreen(
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Handlers for side effects
     LaunchedEffect(Unit) {
         viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
     }
@@ -68,7 +64,6 @@ fun LAAbrasionScreen(
         viewModel.loadReportForEditing(reportIdToLoad)
     }
 
-    // UI for selecting a borehole
     if (showBoreholeSelector) {
         BoreholeContextSelector(
             viewModel = projectViewModel,
@@ -105,6 +100,27 @@ fun LAAbrasionScreen(
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1YV2dRU8P9Hwg-CtCIZuag4DbDLzikzWX?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM C131")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
@@ -137,7 +153,7 @@ fun LAAbrasionScreen(
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
                         IdentityRow(
                             label = stringResource(R.string.location_bh),
-                            value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
+                            value = uiState.selectedBorehole?.boreholeName ?: uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
                             onAction = { viewModel.requestBoreholeLink() },
                             actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
                         )
@@ -237,11 +253,10 @@ fun LADrawerContent(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Using TestInfoSection for consistency
             TestInfoSection(
                 info = testInfo,
                 onInfoChange = onTestInfoChange,
-                isEnabled = true // Drawer is for editing, so it's always enabled
+                isEnabled = true
             )
         }
     }

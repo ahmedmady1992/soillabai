@@ -1,15 +1,20 @@
-
 package com.example.soillab.aggquality
 
-import android.widget.Toast
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,258 +22,207 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
+import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
-import com.example.soillab.ui.theme.Green500
 import kotlinx.coroutines.launch
-import java.util.*
-
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClayLumpsScreen(
-    viewModel: ClayLumpsViewModel,
-    projectViewModel: ProjectViewModel,
-    reportIdToLoad: String?,
+    viewModel: ClayLumpsViewModel = hiltViewModel(),
+    projectViewModel: ProjectViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Listen for side effects from the ViewModel
     LaunchedEffect(Unit) {
-        viewModel.uiEvents.collect { event ->
-            when (event) {
-                is ClayLumpsViewModel.UiEvent.ShowToast -> {
-                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
-                }
-                is ClayLumpsViewModel.UiEvent.ShowSnackbar -> {
-                   scope.launch {
-                       snackbarHostState.showSnackbar(event.message)
-                   }
-                }
-                is ClayLumpsViewModel.UiEvent.RequestBoreholeLink -> {
-                    showBoreholeSelector = true
-                }
-            }
+        viewModel.userMessage.collect { messageRes ->
+            messageRes?.let { snackbarHostState.showSnackbar(context.getString(it)) }
         }
     }
-
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onBoreholeCreated(borehole)
                 showBoreholeSelector = false
             }
         )
-    }
-
-    LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
     }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             ClayLumpsDrawerContent(
-                onSaveReport = viewModel::saveReport,
-                onExportPdf = { viewModel.exportReportToPdf(context) },
-                onLoadExample = viewModel::loadExampleData,
-                onEditHeader = { Toast.makeText(context, "Edit Header not implemented yet.", Toast.LENGTH_SHORT).show() }
+                testInfo = uiState.report.testInfo,
+                onTestInfoChange = viewModel::onTestInfoChange,
+                onCloseDrawer = { scope.launch { drawerState.close() } }
             )
         }
     ) {
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.clay_lumps_title)) },
+                CenterAlignedTopAppBar(
+                    title = { Text(stringResource(R.string.clay_lumps_title), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1e68V2L64hIrs8RqYUY26pyv3Lr5CJepA?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM C142")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.menu))
+                            Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
+                        }
+                        IconButton(onClick = viewModel::saveReport) {
+                            Icon(Icons.Default.Save, contentDescription = "Save")
                         }
                     }
                 )
             },
-            floatingActionButton = {
-                FloatingActionButton(onClick = viewModel::calculate) {
-                    Text(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        text = stringResource(id = R.string.calculate_btn)
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { paddingValues ->
+            LazyColumn(
+                modifier = Modifier
+                    .padding(paddingValues)
+                    .padding(horizontal = 16.dp)
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                item {
+                    SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.report.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.report.boreholeId?.isNotBlank() == true) Icons.Default.LinkOff else Icons.Default.Link
+                        )
+                    }
+                }
+                item {
+                    ClayLumpsInputParameters(
+                        data = uiState.report.data,
+                        onDataChange = viewModel::onDataChange
                     )
                 }
-            }
-        ) { paddingValues ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(horizontal = 16.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    BoreholeLinker(
-                        selectedBorehole = uiState.selectedBorehole,
-                        onLinkClick = { showBoreholeSelector = true },
-                        onUnlinkClick = { viewModel.onBoreholeUnlink() }
+
+                item {
+                    ActionButtons(
+                        onCompute = viewModel::calculate,
+                        onLoadExample = { /* viewModel::loadExampleData if implemented */ }
                     )
+                }
 
-                    TestInfoSection(
-                        info = uiState.testInfo,
-                        onInfoChange = viewModel::onTestInfoChange,
-                        isEnabled = uiState.selectedBorehole == null
-                    )
-
-                    DataPanel(title = stringResource(R.string.clay_lumps_data_title)) {
-                        OutlinedTextField(
-                            value = uiState.data.initialWeight,
-                            onValueChange = { viewModel.onDataChange(uiState.data.copy(initialWeight = it)) },
-                            label = { Text(stringResource(R.string.clay_lumps_initial_weight)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = uiState.data.finalWeight,
-                            onValueChange = { viewModel.onDataChange(uiState.data.copy(finalWeight = it)) },
-                            label = { Text(stringResource(R.string.clay_lumps_final_weight)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = uiState.data.specLimit,
-                            onValueChange = { viewModel.onDataChange(uiState.data.copy(specLimit = it)) },
-                            label = { Text(stringResource(R.string.clay_lumps_spec_limit)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    AnimatedVisibility(visible = uiState.result == null && !uiState.isLoading) {
-                        InfoPanel(stringResource(R.string.info_awaiting_data_general))
-                    }
-
-                    AnimatedVisibility(visible = uiState.result != null) {
-                        uiState.result?.let { result ->
-                            ClayLumpsResultPanel(
-                                result = result,
-                                specLimit = uiState.data.specLimit.toDoubleOrNull()
-                            )
+                item {
+                    AnimatedVisibility(visible = uiState.isCalculated && uiState.report.result != null) {
+                        uiState.report.result?.let { result ->
+                            ClayLumpsResultSection(result = result)
                         }
                     }
-
-                    Spacer(Modifier.height(80.dp)) // Space for the FAB
-                }
-
-                AnimatedVisibility(
-                    visible = uiState.isLoading,
-                    modifier = Modifier.align(Alignment.Center)
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClayLumpsDrawerContent(
-    onSaveReport: () -> Unit,
-    onExportPdf: () -> Unit,
-    onLoadExample: () -> Unit,
-    onEditHeader: () -> Unit,
+    testInfo: TestInfo,
+    onTestInfoChange: (TestInfo) -> Unit,
+    onCloseDrawer: () -> Unit
 ) {
     ModalDrawerSheet {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(id = R.string.actions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
-            NavigationDrawerItem(
-                label = { Text(stringResource(id = R.string.save)) },
-                selected = false,
-                onClick = onSaveReport
-            )
-            NavigationDrawerItem(
-                label = { Text(stringResource(id = R.string.export_pdf)) },
-                selected = false,
-                onClick = onExportPdf
-            )
-            NavigationDrawerItem(
-                label = { Text(stringResource(id = R.string.load_example_btn)) },
-                selected = false,
-                onClick = onLoadExample
-            )
-            NavigationDrawerItem(
-                label = { Text(stringResource(id = R.string.edit_report_header)) },
-                selected = false,
-                onClick = onEditHeader
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
+            }
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(8.dp))
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
 
+@Composable
+fun ClayLumpsInputParameters(
+    data: ClayLumpsData,
+    onDataChange: (ClayLumpsData) -> Unit
+) {
+    SectionCard(title = stringResource(R.string.parameters_label), icon = Icons.Outlined.Science) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuralInput(value = data.initialWeight, onValueChange = { onDataChange(data.copy(initialWeight = it)) }, label = stringResource(R.string.clay_lumps_initial_weight), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.finalWeight, onValueChange = { onDataChange(data.copy(finalWeight = it)) }, label = stringResource(R.string.clay_lumps_final_weight), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = data.specLimit, onValueChange = { onDataChange(data.copy(specLimit = it)) }, label = stringResource(R.string.clay_lumps_spec_limit), keyboardType = KeyboardType.Decimal)
+        }
+    }
+}
 
 @Composable
-fun ClayLumpsResultPanel(
-    result: ClayLumpsResult,
-    specLimit: Double?
-) {
-    val isPass = specLimit != null && result.percentLoss <= specLimit
-    val resultColor = when {
-        specLimit == null -> MaterialTheme.colorScheme.primary
-        isPass -> Green500
-        else -> MaterialTheme.colorScheme.error
-    }
-
+fun ClayLumpsResultSection(result: ClayLumpsResult) {
     DataPanel(title = stringResource(R.string.analysis_results)) {
+        ResultDisplay(
+            title = stringResource(R.string.clay_lumps_weight_loss),
+            value = String.format(Locale.US, "%.1f", result.weightLoss)
+        )
         ResultDisplay(
             title = stringResource(R.string.clay_lumps_percent_loss),
             value = "${String.format(Locale.US, "%.1f", result.percentLoss)}%",
-            isPrimary = true,
-            valueColor = resultColor
-        )
-
-        if (specLimit != null) {
-            val (statusText, statusColor) = if (isPass) {
-                stringResource(R.string.pass) to Green500
-            } else {
-                stringResource(R.string.fail) to MaterialTheme.colorScheme.error
-            }
-
-            Text(
-                text = statusText,
-                color = statusColor,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.End)
-            )
-        }
-
-        Divider(modifier = Modifier.padding(vertical = 12.dp))
-
-        ResultDisplay(
-            title = stringResource(R.string.clay_lumps_weight_loss),
-            value = "${String.format(Locale.US, "%.1f", result.weightLoss)} g",
-            valueColor = MaterialTheme.colorScheme.onSurfaceVariant
+            isPrimary = true
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.example.soillab.proctor.repo
 
+import com.example.soillab.data.ProctorDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.proctor.ProctorReport
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,7 @@ interface ProctorRepository {
 }
 
 class ProctorRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: ProctorDao
 ) : ProctorRepository {
 
     override val allReports: Flow<List<ProctorReport>> =

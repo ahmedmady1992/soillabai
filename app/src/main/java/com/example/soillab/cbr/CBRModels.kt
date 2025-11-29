@@ -3,10 +3,12 @@ package com.example.soillab.cbr
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.R
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -18,11 +20,22 @@ enum class TestPurpose(val displayNameResId: Int) {
     BASE_COURSE(R.string.purpose_base_course)
 }
 
-@Entity(tableName = "cbr_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+@Entity(
+    tableName = "cbr_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class CBRReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
+    var boreholeId: String? = null, // Made nullable to support unlinked reports
     @Embedded var testParameters: CBRTestParameters = CBRTestParameters(),
     var points: List<CBRDataPoint> = emptyList(),
     var correctedPoints: List<CBRDataPoint>? = null,
@@ -31,7 +44,7 @@ data class CBRReport(
 
 @Serializable
 data class CBRTestParameters(
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     var moistureContent: String = "",
     var dryDensity: String = "",
     var surchargeWeight: String = "2.27",

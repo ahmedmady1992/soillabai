@@ -3,9 +3,11 @@ package com.example.soillab.hydrometer
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -17,13 +19,21 @@ enum class HydrometerType { H151, H152 }
 
 @Entity(
     tableName = "hydrometer_reports",
-    indices = [Index(value = ["boreholeId"])]
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
 data class HydrometerReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String? = null, // Made nullable to avoid FK errors
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     var data: HydrometerData = HydrometerData(),
     var result: HydrometerResult? = null
 )

@@ -3,9 +3,11 @@ package com.example.soillab.fwd
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -30,24 +32,22 @@ data class FwdResult(
 
 @Entity(
     tableName = "fwd_reports",
-    // الفهرس يعمل لأن العمود projectId سيتم إنشاؤه من داخل testInfo
-    indices = [Index(value = ["projectId"])]
+    indices = [Index(value = ["boreholeId"])], // 🟢 تعديل الفهرس ليتطابق مع المفتاح الخارجي
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
 data class FwdReport(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
-
-    // 🟢 (تصحيح) تم حذف projectId لأنه موجود بالفعل داخل testInfo
-    // val projectId: String = "", <--- تم الحذف
-
-    // نبقي على boreholeId لأنه المفتاح الخارجي للربط، و TestInfo يحتوي على boreholeNo (نصي) وليس المعرف
     val boreholeId: String = "",
-
-    @Embedded val testInfo: TestInfo = TestInfo(),
+    @Embedded(prefix = "info_") val testInfo: TestInfo = TestInfo(),
     val data: FwdData = FwdData(),
     val readings: List<FwdSensorReading> = emptyList(),
     val result: FwdResult? = null
-) {
-    // خاصية مساعدة للوصول السريع لـ projectId من داخل testInfo
-    val projectId: String get() = testInfo.projectId
-}
+)

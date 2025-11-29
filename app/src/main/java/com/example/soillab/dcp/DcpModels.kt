@@ -3,9 +3,11 @@ package com.example.soillab.dcp
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -34,12 +36,20 @@ data class DcpResult(
 
 @Entity(
     tableName = "dcp_reports",
-    indices = [Index(value = ["boreholeId"])]
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 data class DcpReport(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
-    val boreholeId: String = "",
-    @Embedded val testInfo: TestInfo = TestInfo(),
+    val boreholeId: String? = null, // Made nullable to avoid FK errors
+    @Embedded(prefix = "info_") val testInfo: TestInfo = TestInfo(),
     val readings: List<DcpReadingPoint> = emptyList(),
     val result: DcpResult? = null
 )

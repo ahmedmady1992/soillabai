@@ -1,6 +1,7 @@
 package com.example.soillab.cbr.repo
 
 import com.example.soillab.cbr.CBRReport
+import com.example.soillab.data.CbrDao
 import com.example.soillab.data.ReportDao
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -15,7 +16,7 @@ interface CbrRepository {
 }
 
 class CbrRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: CbrDao
 ) : CbrRepository {
 
     override val allReports: Flow<List<CBRReport>> =

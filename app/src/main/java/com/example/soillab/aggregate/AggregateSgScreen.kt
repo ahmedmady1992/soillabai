@@ -1,32 +1,29 @@
-
 package com.example.soillab.aggregate
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
-import androidx.compose.runtime.* 
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
@@ -43,10 +40,10 @@ import java.util.*
 fun AggregateSgScreen(
     viewModel: AggregateSgViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel(),
-    reportIdToLoad: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val project by viewModel.project.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -56,40 +53,41 @@ fun AggregateSgScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
-    }
-     LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { msgId ->
-            msgId?.let { snackbarHostState.showSnackbar(context.getString(it)) }
+        viewModel.userMessage.collect { messageRes ->
+            messageRes?.let { snackbarHostState.showSnackbar(context.getString(it)) }
         }
     }
-
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { projectSelected, borehole ->
+                viewModel.onTestInfoChange(uiState.report.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName,
+                    projectName = projectSelected.projectName,
+                    clientName = projectSelected.clientName ?: "",
+                    location = projectSelected.location ?: ""
+                ))
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onTestInfoChange(uiState.report.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName
+                ))
                 showBoreholeSelector = false
             }
         )
-    }
-
-    LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
     }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             AggregateSgDrawerContent(
-                testInfo = uiState.testInfo,
+                testInfo = uiState.report.testInfo,
                 onTestInfoChange = viewModel::onTestInfoChange,
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
@@ -105,6 +103,27 @@ fun AggregateSgScreen(
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1_jvOF4O0jsfGAMg7A89b6jgxga0V2tFV?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM C127 / C128")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
@@ -112,13 +131,9 @@ fun AggregateSgScreen(
                             Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
                         }
                         IconButton(onClick = {
-                            val report = viewModel.getCurrentReport()
-                             if (report != null) {
-                                AggregateSgReportRenderer.createPdf(context, report, projectViewModel.uiState.value.currentProject)
-                             } else {
-                                 Toast.makeText(context, "Please calculate and save the report first.", Toast.LENGTH_SHORT).show()
-                             }
-                        }) {
+                            Toast.makeText(context, "Exporting PDF...", Toast.LENGTH_SHORT).show()
+                            AggregateSgReportRenderer.createPdf(context, uiState.report, project)
+                        }, enabled = uiState.report.result != null) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.export_pdf))
                         }
                     }
@@ -137,9 +152,9 @@ fun AggregateSgScreen(
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
                         IdentityRow(
                             label = stringResource(R.string.location_bh),
-                            value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                            onAction = { viewModel.requestBoreholeLink() },
-                            actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                            value = uiState.report.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.report.boreholeId?.isNotBlank() == true) Icons.Default.LinkOff else Icons.Default.Link
                         )
                     }
                 }
@@ -151,12 +166,12 @@ fun AggregateSgScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             FilterChip(
-                                selected = uiState.testType == AggregateSgTestType.COARSE,
+                                selected = uiState.report.testType == AggregateSgTestType.COARSE,
                                 onClick = { viewModel.onTestTypeChange(AggregateSgTestType.COARSE) },
                                 label = { Text(stringResource(R.string.agg_coarse_c127)) }
                             )
                             FilterChip(
-                                selected = uiState.testType == AggregateSgTestType.FINE,
+                                selected = uiState.report.testType == AggregateSgTestType.FINE,
                                 onClick = { viewModel.onTestTypeChange(AggregateSgTestType.FINE) },
                                 label = { Text(stringResource(R.string.agg_fine_c128)) }
                             )
@@ -166,22 +181,26 @@ fun AggregateSgScreen(
 
                 item {
                     SectionCard(title = stringResource(R.string.measurements), icon = Icons.Outlined.Science) {
-                        AnimatedVisibility(visible = uiState.testType == AggregateSgTestType.COARSE) {
-                            CoarseAggDataInputs(
-                                dryMass = uiState.coarseDryMass,
-                                ssdMass = uiState.coarseSsdMass,
-                                submergedMass = uiState.coarseSubmergedMass,
-                                onDataChange = viewModel::onCoarseInputChanged
-                            )
+                        AnimatedVisibility(visible = uiState.report.testType == AggregateSgTestType.COARSE) {
+                            uiState.report.data.let { data ->
+                                CoarseAggDataInputs(
+                                    dryMass = data.coarseDryMass,
+                                    ssdMass = data.coarseSsdMass,
+                                    submergedMass = data.coarseSubmergedMass,
+                                    onDataChange = { dry, ssd, sub -> viewModel.onCoarseInputChanged(dry, ssd, sub) }
+                                )
+                            }
                         }
-                        AnimatedVisibility(visible = uiState.testType == AggregateSgTestType.FINE) {
-                            FineAggDataInputs(
-                                dryMass = uiState.fineDryMass,
-                                pycWater = uiState.pycnometerWaterMass,
-                                pycSampleWater = uiState.pycnometerSampleWaterMass,
-                                ssdMass = uiState.fineSsdMass,
-                                onDataChange = viewModel::onFineInputChanged
-                            )
+                        AnimatedVisibility(visible = uiState.report.testType == AggregateSgTestType.FINE) {
+                            uiState.report.data.let { data ->
+                                FineAggDataInputs(
+                                    dryMass = data.fineDryMass,
+                                    pycWater = data.pycnometerWaterMass,
+                                    pycSampleWater = data.pycnometerSampleWaterMass,
+                                    ssdMass = data.fineSsdMass,
+                                    onDataChange = { dry, pycWater, pycSampleWater, ssd -> viewModel.onFineInputChanged(dry, pycWater, pycSampleWater, ssd) }
+                                )
+                            }
                         }
                     }
                 }
@@ -193,13 +212,13 @@ fun AggregateSgScreen(
                     )
                 }
 
-                if (uiState.isCalculated) {
+                if (uiState.report.result != null) {
                     item {
                         AggregateSgResultPanel(
-                            bulkDry = uiState.bulkDryGs,
-                            bulkSsd = uiState.bulkSsdGs,
-                            apparent = uiState.apparentGs,
-                            absorption = uiState.absorption
+                            bulkDry = uiState.report.result?.bulkDryGs,
+                            bulkSsd = uiState.report.result?.bulkSsdGs,
+                            apparent = uiState.report.result?.apparentGs,
+                            absorption = uiState.report.result?.absorption
                         )
                     }
                 }
@@ -251,17 +270,20 @@ fun CoarseAggDataInputs(
         NeuralInput(
             value = dryMass,
             onValueChange = { onDataChange(it, ssdMass, submergedMass) },
-            label = stringResource(R.string.agg_dry_mass_a) + " (g)"
+            label = stringResource(R.string.agg_dry_mass_a) + " (g)",
+            keyboardType = KeyboardType.Decimal
         )
         NeuralInput(
             value = ssdMass,
             onValueChange = { onDataChange(dryMass, it, submergedMass) },
-            label = stringResource(R.string.agg_ssd_mass_b) + " (g)"
+            label = stringResource(R.string.agg_ssd_mass_b) + " (g)",
+            keyboardType = KeyboardType.Decimal
         )
         NeuralInput(
             value = submergedMass,
             onValueChange = { onDataChange(dryMass, ssdMass, it) },
-            label = stringResource(R.string.agg_submerged_mass_c) + " (g)"
+            label = stringResource(R.string.agg_submerged_mass_c) + " (g)",
+            keyboardType = KeyboardType.Decimal
         )
     }
 }
@@ -278,22 +300,26 @@ fun FineAggDataInputs(
         NeuralInput(
             value = dryMass,
             onValueChange = { onDataChange(it, pycWater, pycSampleWater, ssdMass) },
-            label = stringResource(R.string.agg_dry_mass_a) + " (g)"
+            label = stringResource(R.string.agg_dry_mass_a) + " (g)",
+            keyboardType = KeyboardType.Decimal
         )
         NeuralInput(
             value = pycWater,
             onValueChange = { onDataChange(dryMass, it, pycSampleWater, ssdMass) },
-            label = stringResource(R.string.agg_pyc_water_b) + " (g)"
+            label = stringResource(R.string.agg_pyc_water_b) + " (g)",
+            keyboardType = KeyboardType.Decimal
         )
         NeuralInput(
             value = pycSampleWater,
             onValueChange = { onDataChange(dryMass, pycWater, it, ssdMass) },
-            label = stringResource(R.string.agg_pyc_sample_water_c) + " (g)"
+            label = stringResource(R.string.agg_pyc_sample_water_c) + " (g)",
+            keyboardType = KeyboardType.Decimal
         )
         NeuralInput(
             value = ssdMass,
             onValueChange = { onDataChange(dryMass, pycWater, pycSampleWater, it) },
-            label = stringResource(R.string.agg_ssd_mass_s) + " (g)"
+            label = stringResource(R.string.agg_ssd_mass_s) + " (g)",
+            keyboardType = KeyboardType.Decimal
         )
     }
 }

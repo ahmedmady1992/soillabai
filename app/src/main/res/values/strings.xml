@@ -40,7 +40,7 @@
     <string name="add_new_project">Add New Project</string>
     <string name="edit_name">Edit Name</string>
     <string name="project_name">Project Name</string>
-    <string name="client_name">Client Name</string>
+    <string name="client_name">Company Name</string>
     <string name="client_label">Client</string>
     <string name="location">Location</string>
     <string name="location_label">Location</string>
@@ -89,6 +89,7 @@
     <string name="analysis_results">Analysis Results</string>
     <string name="confirm_deletion">Are you sure you want to delete this item?</string>
     <string name="reports_hub">Reports Hub</string>
+    <string name="error_unknown">An unexpected error occurred.</string>
 
     <!-- Sieve Analysis & Classification (USCS) -->
     <string name="pass_pct_col">%% Passing</string>
@@ -157,6 +158,13 @@
     <string name="plasticity_chart_analysis">Plasticity Chart</string>
     <string name="correlation_r2">R² Correlation: %s</string>
     <string name="graphical_analysis">Graphical Analysis</string>
+    <string name="error_add_pl_samples">At least one Plastic Limit sample is required.</string>
+    <string name="error_add_ll_sample">At least one Liquid Limit sample is required.</string>
+    <string name="error_positive_slope">Flow curve slope is positive, which is physically incorrect. Please check water content and blow count values.</string>
+    <string name="warning_one_point_method">Note: One-point method provides an estimated LL.</string>
+    <string name="warning_insufficient_points">ASTM D4318 recommends using at least 3 points for better accuracy.</string>
+    <string name="warning_points_should_bracket">For best results, data points should bracket 25 blows.</string>
+    <string name="warning_non_plastic">Warning: Liquid Limit is less than Plastic Limit. Soil is considered Non-Plastic.</string>
 
     <!-- Dashboard -->
     <string name="dashboard_quick_services_title">Quick Services</string>
@@ -201,7 +209,7 @@
     <string name="unconfined_title">Unconfined Compression</string>
     <string name="triaxial_title">Triaxial</string>
     <string name="consolidation_title">Consolidation</string>
-    <string name="hydrometer_title">Hydrometer</string>
+    <string name="hydrometer_title">Hydrometer Analysis</string>
     <string name="permeability_title">Permeability</string>
     <string name="dcp_title">DCP Test</string>
     <string name="strength_title">Material Strength</string>
@@ -437,6 +445,7 @@
     <string name="residual_cohesion_cr_kpa">Residual Cohesion (cr) (kPa)</string>
     <string name="residual_friction_angle_phir_degrees">Residual Friction Angle (φr) (degrees)</string>
     <!-- Unconfined Compression -->
+    <string name="unconfined_test">Unconfined Test</string>
     <string name="unconfined_compression_test">Unconfined Compression</string>
     <string name="unconfined_compression_test_astm_d2166">Unconfined Compression Test (ASTM D2166)</string>
     <string name="test_readings">Test Readings</string>
@@ -451,7 +460,7 @@
     <string name="triaxial_test_uu">Triaxial Test (UU)</string>
     <string name="triaxial_test_astm_d2850">Triaxial Test UU (ASTM D2850)</string>
     <string name="confining_stress_s3_kpa">Confining Stress (σ3) (kPa)</string>
-    <string name="deviator_stress_ds_kpa">Deviator Stress (Δσ) (kPa)</string>
+    <string name="deviator_stress_ds_kpa">Devيator Stress (Δσ) (kPa)</string>
     <string name="uu_strength_parameters">Strength Parameters (UU)</string>
     <string name="cohesion_c_kpa">Cohesion (c) (kPa)</string>
     <string name="friction_angle_phi_degrees">Friction Angle (φ) (degrees)</string>
@@ -497,7 +506,8 @@
     <string name="fwd_test">FWD Test (Falling Weight Deflectometer)</string>
     <string name="agg_sg_test">Aggregate Specific Gravity</string>
     <string name="hydrometer_analysis">Hydrometer Analysis</string>
-    <string name="hydrometer_readings">Hydrometer Readings</string>
+    <string name="hydrometer_readings_title">Hydrometer Readings</string>
+    <string name="hydrometer_setup_title">Hydrometer Setup</string>
 
     <!-- Oversize Correction -->
     <string name="oversize_fine_fraction">Fine Fraction Data (Proctor)</string>
@@ -688,7 +698,6 @@
     <string name="cbr_rating_fair">Fair (CBR 7–20)</string>
     <string name="cbr_rating_good">Good (CBR 20–50)</string>
     <string name="cbr_rating_excellent">Excellent (CBR &gt; 50)</string>
-    <string name="cbr_rating_very_good">Very Good</string>
 
     <!-- AI Recommendations -->
     <string name="rec_cat_foundation">Foundation Support</string>
@@ -772,7 +781,7 @@
     <string name="desc_fine_sand">Fine Sand</string>
     <string name="desc_silty_clayey_gravel">Silty or Clayey Gravel and Sand</string>
     <string name="desc_silty_soils">Silty Soils</string>
-    <string name="desc_clayey_soils">Clayey Soils</string>
+    <string name="desc_clayey_soils">Terrestrial Clay Soils</string>
     <string name="desc_clayey_high_plasticity">Clayey Soils (High Plasticity)</string>
 
     <!-- General Error & Info Messages -->
@@ -955,6 +964,7 @@
     <string name="zero_cz">Zero Correction (Cz)</string>
     <string name="dispersing_cd">Dispersing Agent Correction (Cd)</string>
     <string name="calib_temp_c">Calibration Temp (°C)</string>
+    <string name="grain_size_distribution">Grain Size Distribution</string>
 
     <!-- Permeability Test -->
     <string name="calculate_k">Calculate Permeability (k)</string>
@@ -971,4 +981,15 @@
     <string name="initial_head_h1">Initial Head (h1) cm</string>
     <string name="final_head_h2">Final Head (h2) cm</string>
     <string name="permeability_k">Permeability (k)</string>
+
+    <!-- Strings for SaveAreaNameDialog -->
+    <string name="save_area_title">Save Area</string>
+    <string name="area_name_hint">Area Name</string>
+
+    <!-- New Strings for Fixes -->
+    <string name="pdf_export_success">PDF Export Successful</string>
+    <string name="open">Open</string>
+    <string name="export_to_pdf">Export to PDF</string>
+    <string name="error_invalid_values">Please enter valid, non-zero values.</string>
+    <string name="specification">Specification</string>
 </resources>

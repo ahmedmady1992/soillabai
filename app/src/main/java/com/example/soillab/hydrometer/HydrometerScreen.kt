@@ -1,68 +1,70 @@
 package com.example.soillab.hydrometer
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.* 
+import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.* 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
-import com.example.soillab.ui.components.BoreholeLinker
-import com.example.soillab.ui.components.DataPanel
-import com.example.soillab.ui.components.NeuralInput
-import com.example.soillab.ui.components.TestInfoSection
+import com.example.soillab.ui.components.*
+import com.example.soillab.ui.navigation.AppScreen
+import com.github.mikephil.charting.charts.LineChart
+import com.github.mikephil.charting.components.XAxis
+import com.github.mikephil.charting.data.Entry
+import com.github.mikephil.charting.data.LineData
+import com.github.mikephil.charting.data.LineDataSet
+import com.github.mikephil.charting.formatter.ValueFormatter
 import kotlinx.coroutines.launch
-import java.text.DecimalFormat
+import java.util.Locale
+import kotlin.math.log10
+import kotlin.math.pow
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HydrometerScreen(
-    viewModel: HydrometerViewModel = hiltViewModel(),
-    projectViewModel: ProjectViewModel = hiltViewModel(),
-    reportIdToLoad: String?,
+    viewModel: HydrometerViewModel,
+    projectViewModel: ProjectViewModel,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val data = uiState.data
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExporting by remember { mutableStateOf(false) }
 
-    // --- User Messages ---
-    LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        }
-    }
-    
-    // --- Borehole Linking Logic ---
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect {
-            showBoreholeSelector = true
-        }
+        viewModel.userMessage.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
 
     if (showBoreholeSelector) {
@@ -70,28 +72,31 @@ fun HydrometerScreen(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onTestInfoChange(uiState.report.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName,
+                    projectName = project.projectName,
+                    clientName = project.clientName ?: "",
+                    location = project.location ?: ""
+                ))
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onTestInfoChange(uiState.report.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName
+                ))
                 showBoreholeSelector = false
             }
         )
     }
 
-    // --- Load Report ---
-    LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
-    }
-
-    // --- UI Structure ---
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             HydrometerDrawerContent(
-                testInfo = uiState.testInfo,
+                testInfo = uiState.report.testInfo,
                 onTestInfoChange = { viewModel.onTestInfoChange(it) },
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
@@ -100,136 +105,97 @@ fun HydrometerScreen(
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(stringResource(id = R.string.hydrometer_analysis), fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                    title = { 
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.hydrometer_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(AppScreen.HYDROMETER.standard, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     },
+                    navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") } },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1AEpk5FD3UHV7J33dx9gPLMpceOEWK2UA?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D7928")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
-                        IconButton(onClick = { viewModel.saveReport() }) {
-                            Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
-                        }
-                        IconButton(
-                            onClick = {
-                                isExporting = true
-                                viewModel.exportToPdf(
-                                    onComplete = { uri ->
-                                        isExporting = false
-                                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(uri, "application/pdf")
-                                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                        }
-                                        try {
-                                            context.startActivity(Intent.createChooser(intent, context.getString(R.string.open_report)))
-                                        } catch (e: Exception) {
-                                            Toast.makeText(context, context.getString(R.string.no_pdf_viewer_found), Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    onError = { error ->
-                                        isExporting = false
-                                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                                    }
-                                )
-                            },
-                            enabled = !isExporting
-                        ) {
-                            if (isExporting) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            } else {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.export_pdf))
-                            }
+                        IconButton(onClick = viewModel::saveReport) { Icon(Icons.Default.Save, contentDescription = "Save") }
+                        IconButton(onClick = {
+                            isExporting = true
+                            Toast.makeText(context, "Exporting PDF...", Toast.LENGTH_SHORT).show()
+                        }, enabled = !isExporting && uiState.report.result != null) {
+                            if (isExporting) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            else Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF")
                         }
                     }
                 )
             }
-        ) { paddingValues ->
+        ) { padding ->
             LazyColumn(
-                modifier = Modifier
-                    .padding(paddingValues)
-                    .padding(horizontal = 16.dp)
-                    .fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                item { Spacer(Modifier.height(8.dp)) }
-                
                 item {
-                    BoreholeLinker(
-                        selectedBorehole = uiState.selectedBorehole,
-                        onLinkClick = { showBoreholeSelector = true },
-                        onUnlinkClick = { viewModel.onBoreholeUnlink() }
-                    )
-                }
-                
-                item {
-                    HydrometerSetupPanel(
-                        data = data,
-                        onDataChange = viewModel::onDataChange
-                    )
-                }
-
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.hydrometer_readings),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
+                    SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.report.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.report.boreholeId?.isNotBlank() == true) Icons.Default.LinkOff else Icons.Default.Link
                         )
-                        IconButton(onClick = { viewModel.addReading() }) {
-                            Icon(Icons.Default.AddCircle, contentDescription = "Add Reading", tint = MaterialTheme.colorScheme.primary)
-                        }
                     }
                 }
-
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.time_min), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        Text(stringResource(R.string.reading_r), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        Text(stringResource(R.string.temperature_c), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        Spacer(Modifier.width(40.dp))
-                    }
-                }
-
-                items(data.hydrometerReadings, key = { it.id }) { reading ->
-                    HydrometerReadingInputRow(
-                        reading = reading,
-                        onValueChange = { time, r, temp ->
-                            viewModel.onReadingChanged(reading.id, time, r, temp)
-                        },
-                        onDelete = { viewModel.removeReading(reading.id) }
-                    )
-                }
+                item { HydrometerSetupPanel(data = uiState.report.data, onDataChange = viewModel::onDataChange) }
                 
                 item {
-                    Button(
-                        onClick = { viewModel.calculateResults() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text(stringResource(R.string.calculate_results))
+                        Text(
+                            stringResource(R.string.hydrometer_readings_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
-                if (uiState.isCalculated && uiState.result != null) {
-                    item {
-                        Text(
-                            text = stringResource(R.string.calculated_results),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
+                item {
+                    HydrometerReadingPanel(
+                        readings = uiState.report.data.hydrometerReadings,
+                        onAddReading = viewModel::addReading,
+                        onRemoveReading = viewModel::removeReading,
+                        onReadingChanged = viewModel::onReadingChanged
+                    )
+                }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = viewModel::calculateResults, Modifier.weight(1f)) { Text("Calculate") }
                     }
-                    item { ResultsHeader(headers = listOf(stringResource(R.string.time), stringResource(R.string.r_corr), stringResource(R.string.d_mm), stringResource(R.string.percent_finer))) }
-                    items(uiState.result!!.hydrometerResultPoints) { resultPoint ->
-                        HydrometerResultRow(result = resultPoint)
+                }
+                item {
+                    AnimatedVisibility(visible = uiState.report.result != null) {
+                        uiState.report.result?.let { HydrometerResultPanel(result = it) }
                     }
                 }
             }
@@ -239,248 +205,178 @@ fun HydrometerScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HydrometerDrawerContent(
-    testInfo: TestInfo,
-    onTestInfoChange: (TestInfo) -> Unit,
-    onCloseDrawer: () -> Unit
-) {
+fun HydrometerDrawerContent(testInfo: TestInfo, onTestInfoChange: (TestInfo) -> Unit, onCloseDrawer: () -> Unit) {
     ModalDrawerSheet {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.report_header_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer))
-                }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = "Close") }
             }
             HorizontalDivider()
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text(stringResource(R.string.sample_no)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text(stringResource(R.string.borehole_depth_m_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text(stringResource(R.string.sample_description)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text(stringResource(R.string.test_date)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text(stringResource(R.string.tested_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text(stringResource(R.string.checked_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(Modifier.height(8.dp))
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HydrometerSetupPanel(
-    data: HydrometerData,
-    onDataChange: (HydrometerData) -> Unit
-) {
-    var hydrometerTypeExpanded by remember { mutableStateOf(false) }
-
-    DataPanel(title = stringResource(R.string.test_setup)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuralInput(
-                modifier = Modifier.weight(1f),
-                value = data.soilWeight,
-                onValueChange = { onDataChange(data.copy(soilWeight = it)) },
-                label = stringResource(R.string.soil_weight_ws)
-            )
-            NeuralInput(
-                modifier = Modifier.weight(1f),
-                value = data.specificGravity,
-                onValueChange = { onDataChange(data.copy(specificGravity = it)) },
-                label = stringResource(R.string.specific_gravity_gs)
-            )
-        }
-
-        ExposedDropdownMenuBox(
-            expanded = hydrometerTypeExpanded,
-            onExpandedChange = { hydrometerTypeExpanded = !hydrometerTypeExpanded },
-            modifier = Modifier.padding(vertical = 8.dp)
-        ) {
+fun HydrometerSetupPanel(data: HydrometerData, onDataChange: (HydrometerData) -> Unit) {
+    DataPanel(title = stringResource(R.string.hydrometer_setup_title)) {
+        var hydrometerTypeExpanded by remember { mutableStateOf(false) }
+        ExposedDropdownMenuBox(expanded = hydrometerTypeExpanded, onExpandedChange = { hydrometerTypeExpanded = !hydrometerTypeExpanded }) {
             OutlinedTextField(
                 value = data.hydrometerType.name,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.hydrometer_type)) },
+                onValueChange = {}, readOnly = true,
+                label = { Text("Hydrometer Type") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = hydrometerTypeExpanded) },
-                modifier = Modifier
-                    .menuAnchor()
-                    .fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
+                modifier = Modifier.menuAnchor().fillMaxWidth()
             )
-            ExposedDropdownMenu(
-                expanded = hydrometerTypeExpanded,
-                onDismissRequest = { hydrometerTypeExpanded = false }
-            ) {
+            ExposedDropdownMenu(expanded = hydrometerTypeExpanded, onDismissRequest = { hydrometerTypeExpanded = false }) {
                 HydrometerType.values().forEach { type ->
-                    DropdownMenuItem(
-                        text = { Text(type.name) },
-                        onClick = {
-                            onDataChange(data.copy(hydrometerType = type))
-                            hydrometerTypeExpanded = false
-                        }
-                    )
+                    DropdownMenuItem(text = { Text(type.name) }, onClick = { onDataChange(data.copy(hydrometerType = type)); hydrometerTypeExpanded = false })
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
 
-        Text(
-            text = stringResource(R.string.corrections),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuralInput(
-                modifier = Modifier.weight(1f),
-                value = data.meniscusCorrection,
-                onValueChange = { onDataChange(data.copy(meniscusCorrection = it)) },
-                label = stringResource(R.string.meniscus_cm)
-            )
-            NeuralInput(
-                modifier = Modifier.weight(1f),
-                value = data.zeroCorrection,
-                onValueChange = { onDataChange(data.copy(zeroCorrection = it)) },
-                label = stringResource(R.string.zero_cz)
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuralInput(
-                modifier = Modifier.weight(1f),
-                value = data.dispersingAgentCorrection,
-                onValueChange = { onDataChange(data.copy(dispersingAgentCorrection = it)) },
-                label = stringResource(R.string.dispersing_cd)
-            )
-            NeuralInput(
-                modifier = Modifier.weight(1f),
-                value = data.testTemperature,
-                onValueChange = { onDataChange(data.copy(testTemperature = it)) },
-                label = stringResource(R.string.calib_temp_c)
-            )
-        }
+        NeuralInput(value = data.specificGravity, onValueChange = { onDataChange(data.copy(specificGravity = it)) }, label = "Specific Gravity of Soil (Gs)", keyboardType = KeyboardType.Decimal)
+        NeuralInput(value = data.soilWeight, onValueChange = { onDataChange(data.copy(soilWeight = it)) }, label = "Mass of Dry Soil (g)", keyboardType = KeyboardType.Decimal)
+        NeuralInput(value = data.dispersingAgentCorrection, onValueChange = { onDataChange(data.copy(dispersingAgentCorrection = it)) }, label = "Dispersing Agent Correction", keyboardType = KeyboardType.Decimal)
+        NeuralInput(value = data.meniscusCorrection, onValueChange = { onDataChange(data.copy(meniscusCorrection = it)) }, label = "Meniscus Correction", keyboardType = KeyboardType.Decimal)
+        NeuralInput(value = data.zeroCorrection, onValueChange = { onDataChange(data.copy(zeroCorrection = it)) }, label = "Zero Correction", keyboardType = KeyboardType.Decimal)
+        NeuralInput(value = data.testTemperature, onValueChange = { onDataChange(data.copy(testTemperature = it)) }, label = "Calibration Temperature (°C)", keyboardType = KeyboardType.Decimal)
     }
 }
 
-
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HydrometerReadingInputRow(
-    reading: HydrometerReadingPoint,
-    onValueChange: (String, String, String) -> Unit,
-    onDelete: () -> Unit
+fun HydrometerReadingPanel(
+    readings: List<HydrometerReadingPoint>,
+    onAddReading: () -> Unit,
+    onRemoveReading: (Int) -> Unit,
+    onReadingChanged: (Int, String, String, String) -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        OutlinedTextField(
-            value = reading.elapsedTime,
-            onValueChange = { onValueChange(it, reading.hydrometerReading, reading.temperature) },
-            modifier = Modifier.weight(1f),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            textStyle = MaterialTheme.typography.bodySmall
-        )
-        OutlinedTextField(
-            value = reading.hydrometerReading,
-            onValueChange = { onValueChange(reading.elapsedTime, it, reading.temperature) },
-            modifier = Modifier.weight(1f),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            textStyle = MaterialTheme.typography.bodySmall
-        )
-        OutlinedTextField(
-            value = reading.temperature,
-            onValueChange = { onValueChange(reading.elapsedTime, reading.hydrometerReading, it) },
-            modifier = Modifier.weight(1f),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            textStyle = MaterialTheme.typography.bodySmall
-        )
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Delete Reading", tint = MaterialTheme.colorScheme.error)
+    DataPanel(title = "") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            readings.forEach { reading ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NeuralInput(value = reading.elapsedTime, onValueChange = { onReadingChanged(reading.id, it, reading.hydrometerReading, reading.temperature) }, label = "Time (min)", modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+                    NeuralInput(value = reading.hydrometerReading, onValueChange = { onReadingChanged(reading.id, reading.elapsedTime, it, reading.temperature) }, label = "Reading", modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+                    NeuralInput(value = reading.temperature, onValueChange = { onReadingChanged(reading.id, reading.elapsedTime, reading.hydrometerReading, it) }, label = "Temp (°C)", modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+                    IconButton(onClick = { onRemoveReading(reading.id) }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
+                }
+            }
+            Button(onClick = onAddReading, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Add, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Add Reading")
+            }
         }
     }
 }
 
 @Composable
-fun HydrometerResultRow(result: HydrometerResultPoint) {
-    val df_time = DecimalFormat("#0.0")
-    val df_rc = DecimalFormat("#0.G")
-    val df_d = DecimalFormat("#0.0000")
-    val df_p = DecimalFormat("#0.0")
+fun HydrometerResultPanel(result: HydrometerResult) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Box(Modifier.fillMaxSize().padding(12.dp)) {
+                HydrometerGraph(result.hydrometerResultPoints)
+            }
+        }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = df_time.format(result.reading.elapsedTime.toDoubleOrNull() ?: 0.0), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-        Text(text = df_rc.format(result.correctedReading), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-        Text(text = df_d.format(result.particleDiameter), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-        Text(text = df_p.format(result.percentFiner), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+        DataPanel(title = stringResource(R.string.analysis_results)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                result.hydrometerResultPoints.forEach { point ->
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                        Text("Time: ${point.reading.elapsedTime} min", style = MaterialTheme.typography.bodySmall)
+                        Text("D: ${String.format("%.4f", point.particleDiameter)} mm", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        Text("Finer: ${String.format("%.1f", point.percentFiner)}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
+                }
+            }
+        }
     }
 }
 
+
 @Composable
-fun ResultsHeader(headers: List<String>) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        headers.forEach { header ->
-            Text(
-                text = header,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
+fun HydrometerGraph(points: List<HydrometerResultPoint>) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            LineChart(ctx).apply {
+                description.isEnabled = false
+                setBackgroundColor(Color.Transparent.toArgb())
+                setNoDataText("No data available")
+                xAxis.apply {
+                    position = XAxis.XAxisPosition.BOTTOM
+                    textColor = onSurfaceVariantColor.toArgb()
+                    gridColor = onSurfaceVariantColor.copy(alpha = 0.1f).toArgb()
+                    setLabelCount(6, true)
+                    valueFormatter = object : ValueFormatter() {
+                        override fun getAxisLabel(value: Float, axis: com.github.mikephil.charting.components.AxisBase?): String {
+                            return String.format(Locale.ROOT, "%.3f", 10f.pow(-value))
+                        }
+                    }
+                }
+                axisLeft.apply {
+                    textColor = onSurfaceVariantColor.toArgb()
+                    gridColor = onSurfaceVariantColor.copy(alpha = 0.1f).toArgb()
+                    axisMinimum = 0f
+                    axisMaximum = 100f
+                }
+                axisRight.isEnabled = false
+                legend.isEnabled = true
+                legend.textColor = onSurfaceVariantColor.toArgb()
+            }
+        },
+        update = { chart ->
+            val validPoints = points
+                .filter { it.particleDiameter > 0 && it.percentFiner >= 0 }
+                .sortedByDescending { it.particleDiameter }
+
+            if (validPoints.isEmpty()) {
+                chart.clear()
+                return@AndroidView
+            }
+
+            val entries = validPoints.map {
+                Entry(-log10(it.particleDiameter.toFloat()), it.percentFiner.toFloat())
+            }
+
+            val dataSet = LineDataSet(entries, "Grain Size Distribution").apply {
+                color = primaryColor.toArgb()
+                lineWidth = 3f
+                setCircleColor(primaryColor.toArgb())
+                circleRadius = 4f
+                setDrawValues(false)
+                mode = LineDataSet.Mode.LINEAR
+            }
+
+            val maxParticleSize = validPoints.first().particleDiameter.toFloat()
+            val minParticleSize = validPoints.last().particleDiameter.toFloat()
+
+            chart.xAxis.axisMinimum = -log10(maxParticleSize) - 0.1f
+            chart.xAxis.axisMaximum = -log10(minParticleSize) + 0.1f
+
+            chart.data = LineData(dataSet)
+            chart.invalidate()
         }
-    }
+    )
 }

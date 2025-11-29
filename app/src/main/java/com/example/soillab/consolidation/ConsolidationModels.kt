@@ -3,6 +3,7 @@ package com.example.soillab.consolidation
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.soillab.data.*
@@ -13,17 +14,24 @@ import java.util.UUID
 
 // --- (إضافة جديدة) نماذج اختبار الانضغاط (ASTM D2435) ---
 @Entity(
-    tableName = "consolidation_reports",
-    indices = [Index(value = ["boreholeId"])]
+    tableName = "consolidation_test_reports",
+    indices = [Index(value = ["boreholeId"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
 data class ConsolidationTestReport(
     @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
+    var boreholeId: String? = null, // Made nullable to avoid FK errors
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     var data: ConsolidationData = ConsolidationData(),
-    var result: ConsolidationResult? = null,
-    @Embedded(prefix = "selected_borehole_") var selectedBorehole: Borehole? = null
+    var result: ConsolidationResult? = null
 )
 
 @Serializable

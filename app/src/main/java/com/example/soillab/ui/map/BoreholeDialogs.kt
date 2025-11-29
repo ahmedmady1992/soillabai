@@ -5,7 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.soillab.data.Project
+import com.example.soillab.project.Project
 import com.example.soillab.ui.components.NeuralInput
 import java.util.Locale
 
@@ -27,26 +27,58 @@ fun CreateBoreholeDialog(
         title = { Text("Create New Borehole") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Location: ${String.format(Locale.US, "%.5f, %.5f", lat, lng)}")
-                NeuralInput(value = name, onValueChange = { name = it }, label = "Borehole Name")
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                Text(
+                    text = "Location: ${String.format(Locale.US, "%.5f, %.5f", lat, lng)}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                NeuralInput(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = "Borehole Name"
+                )
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = !expanded }
+                ) {
                     OutlinedTextField(
-                        value = selectedProject?.name ?: "Select Project",
+                        value = selectedProject?.projectName ?: "Select Project",
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Project") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth()
                     )
-                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
                         projects.forEach { project ->
-                            DropdownMenuItem(text = { Text(project.name) }, onClick = { selectedProject = project; expanded = false })
+                            DropdownMenuItem(
+                                text = { Text(project.projectName) },
+                                onClick = {
+                                    selectedProject = project
+                                    expanded = false
+                                }
+                            )
                         }
                     }
                 }
             }
         },
-        confirmButton = { Button(onClick = { selectedProject?.let { onConfirm(name, it.id) } }, enabled = name.isNotBlank() && selectedProject != null) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = {
+            Button(
+                onClick = { selectedProject?.let { onConfirm(name, it.id.toString()) } },
+                enabled = name.isNotBlank() && selectedProject != null
+            ) {
+                Text("Create")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
     )
 }
