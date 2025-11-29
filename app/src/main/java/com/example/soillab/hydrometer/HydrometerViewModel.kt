@@ -216,7 +216,7 @@ class HydrometerViewModel @Inject constructor(
                 val project = if(borehole != null) projectRepository.getProjectById(borehole.projectId) else null
                 
                 val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = 0.0, latitude = 0.0, longitude = 0.0)
-                val finalProject = project ?: Project(projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null)
+                val finalProject = project ?: Project(id = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null)
 
                 val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
                 val tempFile = File(context.cacheDir, "Hydrometer_Report_${System.currentTimeMillis()}.pdf")

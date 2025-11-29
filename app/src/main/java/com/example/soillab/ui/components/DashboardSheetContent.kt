@@ -68,7 +68,7 @@ fun DashboardSheetContent(
             }
         }
         items(uiState.projectItems.take(3)) { projectItem ->
-            ModernProjectCardInternal(projectItem = projectItem, onClick = { onProjectClick(projectItem.project.projectId.toString()) })
+            ModernProjectCardInternal(projectItem = projectItem, onClick = { onProjectClick(projectItem.project.id.toString()) })
             Spacer(Modifier.height(8.dp))
         }
         item { Spacer(Modifier.height(80.dp)) }
@@ -94,30 +94,30 @@ fun DashboardQuickServices(
     val specialColor = Color(0xFF009688)
 
     val testItems = listOf(
-        TestItem(stringResource(R.string.sieve_title), Icons.Default.Grain, "SIEVE_ANALYSIS", soilColor),
-        TestItem(stringResource(R.string.atterberg_title), Icons.Default.WaterDrop, "ATTERBERG_LIMITS_TEST", soilColor),
         TestItem(stringResource(R.string.proctor_title), Icons.Default.LineWeight, "PROCTOR_TEST", soilColor),
         TestItem(stringResource(R.string.cbr_title), Icons.Default.Compress, "CBR_TEST", soilColor),
+        TestItem(stringResource(R.string.sieve_title), Icons.Default.Grain, "SIEVE_ANALYSIS", soilColor),
+        TestItem(stringResource(R.string.atterberg_title), Icons.Default.WaterDrop, "ATTERBERG_LIMITS_TEST", soilColor),
         TestItem(stringResource(R.string.sand_cone_title), Icons.Default.Grass, "FIELD_DENSITY", fieldColor),
         TestItem(stringResource(R.string.gs_title), Icons.Default.Iso, "SPECIFIC_GRAVITY", soilColor),
-        TestItem(stringResource(R.string.hydrometer_title), Icons.Default.Science, "HYDROMETER", soilColor),
-        TestItem(stringResource(R.string.permeability_title), Icons.Default.FilterAlt, "PERMEABILITY", soilColor),
-        TestItem(stringResource(R.string.direct_shear_title), Icons.Default.ContentCut, "DIRECT_SHEAR", soilColor),
-        TestItem(stringResource(R.string.unconfined_title), Icons.Default.VerticalAlignCenter, "UNCONFINED_TEST", soilColor),
-        TestItem(stringResource(R.string.triaxial_simple_title), Icons.Default.DonutLarge, "TRIAXIAL_TEST", soilColor),
-        TestItem(stringResource(R.string.consolidation_title), Icons.Default.ArrowDownward, "CONSOLIDATION_TEST", soilColor),
         TestItem(stringResource(R.string.la_abrasion_title), Icons.Default.Diamond, "LA_ABRASION_TEST", aggColor),
-        TestItem(stringResource(R.string.soundness_title), Icons.Default.AcUnit, "SOUNDNESS_TEST", aggColor),
         TestItem(stringResource(R.string.sand_equivalent_title), Icons.Default.HourglassEmpty, "SAND_EQUIVALENT_TEST", aggColor),
+        TestItem(stringResource(R.string.soundness_title), Icons.Default.AcUnit, "SOUNDNESS_TEST", aggColor),
+        TestItem(stringResource(R.string.particle_shape_title), Icons.Default.AspectRatio, "PARTICLE_SHAPE_TEST", aggColor),
+        TestItem(stringResource(R.string.agg_sg_title), Icons.Default.ScatterPlot, "AGGREGATE_SG", aggColor),
         TestItem(stringResource(R.string.agg_unit_weight_simple_title), Icons.Default.FitnessCenter, "AGGREGATE_UNIT_WEIGHT", aggColor),
         TestItem(stringResource(R.string.dcp_title), Icons.AutoMirrored.Filled.TrendingDown, "DCP", fieldColor),
+        TestItem(stringResource(R.string.unconfined_title), Icons.Default.VerticalAlignCenter, "UNCONFINED_TEST", soilColor),
+        TestItem(stringResource(R.string.direct_shear_title), Icons.Default.ContentCut, "DIRECT_SHEAR", soilColor),
+        TestItem(stringResource(R.string.triaxial_simple_title), Icons.Default.DonutLarge, "TRIAXIAL_TEST", soilColor),
+        TestItem(stringResource(R.string.consolidation_title), Icons.Default.ArrowDownward, "CONSOLIDATION_TEST", soilColor),
+        TestItem(stringResource(R.string.hydrometer_title), Icons.Default.Science, "HYDROMETER", soilColor),
+        TestItem(stringResource(R.string.permeability_title), Icons.Default.FilterAlt, "PERMEABILITY", soilColor),
+        TestItem(stringResource(R.string.clay_lumps_title), Icons.Default.BubbleChart, "CLAY_LUMPS_TEST", aggColor),
         TestItem(stringResource(R.string.fwd_title), Icons.Default.Waves, "FWD", fieldColor),
         TestItem(stringResource(R.string.strength_title), Icons.Default.Bolt, "MATERIAL_STRENGTH", concreteColor),
-        TestItem(stringResource(R.string.resilient_modulus_title), Icons.Default.Analytics, "RESILIENT_MODULUS", specialColor),
         TestItem(stringResource(R.string.oversize_correction_title), Icons.Default.Calculate, "OVERSIZE_CORRECTION", aggColor),
-        TestItem(stringResource(R.string.clay_lumps_title), Icons.Default.BubbleChart, "CLAY_LUMPS_TEST", aggColor),
-        TestItem(stringResource(R.string.particle_shape_title), Icons.Default.AspectRatio, "PARTICLE_SHAPE_TEST", aggColor),
-        TestItem(stringResource(R.string.agg_sg_title), Icons.Default.ScatterPlot, "AGGREGATE_SG", aggColor)
+        TestItem(stringResource(R.string.resilient_modulus_title), Icons.Default.Analytics, "RESILIENT_MODULUS", specialColor)
     )
 
     TestGridComponent(
@@ -156,7 +156,8 @@ fun ModernProjectCardInternal(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center

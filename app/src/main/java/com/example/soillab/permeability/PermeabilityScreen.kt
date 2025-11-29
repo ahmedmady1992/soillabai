@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
@@ -29,10 +28,6 @@ import com.example.soillab.ui.components.TitledTextField
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 import android.content.Intent // Re-added for PDF viewing
-import androidx.compose.ui.graphics.vector.ImageVector // Re-added if still needed
-import androidx.compose.ui.draw.clip // Re-added if still needed
-import androidx.compose.foundation.shape.RoundedCornerShape // Re-added if still needed
-import androidx.compose.foundation.clickable // Re-added if still needed
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +35,7 @@ fun PermeabilityScreen(
     modifier: Modifier = Modifier,
     viewModel: PermeabilityViewModel,
     projectViewModel: ProjectViewModel,
+    reportIdToLoad: String, // Added reportIdToLoad parameter
     onNavigateUp: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -52,6 +48,13 @@ fun PermeabilityScreen(
     LaunchedEffect(Unit) {
         viewModel.userMessage.collect { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Load report if reportIdToLoad is not "new"
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
         }
     }
 
@@ -116,7 +119,7 @@ fun PermeabilityScreen(
                                         }
                                         try {
                                             context.startActivity(Intent.createChooser(intent, context.getString(R.string.open_report)))
-                                        } catch (e: Exception) {
+                                        } catch (_: Exception) { // Changed 'e' to '_'
                                             Toast.makeText(context, context.getString(R.string.no_pdf_viewer_found), Toast.LENGTH_SHORT).show()
                                         }
                                     },

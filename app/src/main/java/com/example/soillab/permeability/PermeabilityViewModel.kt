@@ -95,7 +95,7 @@ class PermeabilityViewModel @Inject constructor(
         }
     }
 
-    private fun loadReport(reportId: String) {
+    fun loadReport(reportId: String) { // Changed to public
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             permeabilityRepository.getReportById(reportId)?.let { report ->
@@ -233,18 +233,19 @@ class PermeabilityViewModel @Inject constructor(
                 val result = state.permeabilityResult ?: throw IllegalStateException("Result not calculated")
                 
                 val borehole = state.selectedBorehole ?: if(boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-                val project = borehole?.let { projectRepository.getProjectById(it.projectId) } // Changed to it.projectId (UUID)
+                val project = borehole?.let { projectRepository.getProjectById(it.projectId) } // Corrected to it.projectId
                 
                 val finalBorehole = borehole ?: Borehole(
                     boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" },
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                    boreholeId = UUID.randomUUID(), // Changed to boreholeId
+                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), // Added projectId
                     depth = 0.0, // Default value for depth
                     latitude = 0.0, // Default value for latitude
                     longitude = 0.0, // Default value for longitude
                     dateCreated = System.currentTimeMillis() // Default value for dateCreated
                 )
                 val finalProject = project ?: Project(
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                    id = UUID.fromString("00000000-0000-0000-0000-000000000000"),
                     projectName = "General Project",
                     clientName = "Client",
                     location = null,

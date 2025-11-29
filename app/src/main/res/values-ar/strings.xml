@@ -507,10 +507,7 @@
     <string name="edit_area_title">تعديل المنطقة</string>
     <string name="name_area_title">تسمية المنطقة</string>
     <string name="area_name_label">اسم المنطقة</string>
-    <string name="delete_area">حذف المنطقة</string>
-    <string name="flow_curve_analysis">Flow Curve</string>
-    <string name="plasticity_chart_analysis">Plasticity Chart</string>
-    <string name="delete_area_title">حذف المنطقة</string>
+    <string name="delete_area">حذف</string>
     <string name="delete_area_confirmation_message">هل أنت متأكد أنك تريد حذف "%1$s"؟ لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="place_area">تثبيت المنطقة</string>
     <string name="place_measurement">تثبيت المسافة</string>
@@ -527,86 +524,6 @@
     <string name="drawing_mode_rectangle">مستطيل</string>
     <string name="zoom_in">تكبير</string>
     <string name="zoom_out">تصغير</string>
-
-
-    <!-- General / Shared Messages -->
-    <string name="error_loading_report">حدث خطأ أثناء تحميل بيانات التقرير.</string>
-    <string name="error_invalid_numbers">يرجى إدخال قيم رقمية صحيحة.</string>
-    <string name="error_fill_info_and_compute">يرجى ملء جميع الحقول المطلوبة ثم الضغط على حساب.</string>
-    <string name="error_borehole_link_required">يرجى ربط هذا الاختبار بجسة (Borehole) أولاً.</string>
-    <string name="success_report_saved">تم حفظ التقرير بنجاح.</string>
-    <string name="error_saving_report">فشل في حفظ التقرير.</string>
-    <string name="example_data_loaded_no_compute">تم تحميل بيانات تجريبية. اضغط على "حساب" لعرض النتائج.</string>
-    <string name="measurements">القياسات</string>
-    <string name="analysis_results">نتائج التحليل</string>
-    <string name="confirm_deletion">هل أنت متأكد أنك تريد حذف هذا العنصر؟</string>
-    <string name="reports_hub">مركز التقارير</string>
-
-    <!-- Sieve Analysis & Classification (USCS) -->
-    <string name="pass_pct_col">نسبة المار (٪٪)</string>
-    <string name="uscs_gw">حصى جيد التدرج (GW)</string>
-    <string name="uscs_gp">حصى فقير التدرج (GP)</string>
-    <string name="uscs_gc">حصى طيني (GC)</string>
-    <string name="uscs_gm">حصى طميي (GM)</string>
-    <string name="uscs_sw">رمل جيد التدرج (SW)</string>
-    <string name="uscs_sp">رمل فقير التدرج (SP)</string>
-    <string name="uscs_sc">رمل طيني (SC)</string>
-    <string name="uscs_sm">رمل طميي (SM)</string>
-
-    <!-- Aggregate Specific Gravity (ASTM C127/C128) -->
-    <string name="agg_coarse_c127">الركام الخشن (ASTM C127)</string>
-    <string name="agg_fine_c128">الركام الناعم (ASTM C128)</string>
-    <string name="agg_dry_mass_a">الوزن جاف بالفرن في الهواء (A)</string>
-    <string name="agg_ssd_mass_b">الوزن مشبع جاف السطح في الهواء (B)</string>
-    <string name="agg_submerged_mass_c">الوزن مغموراً في الماء (C)</string>
-    <string name="agg_pyc_water_b">وزن القنينة + الماء (B)</string>
-    <string name="agg_pyc_sample_water_c">وزن القنينة + العينة + الماء (C)</string>
-    <string name="agg_ssd_mass_s">الوزن مشبع جاف السطح للعينة (S)</string>
-    <string name="agg_bulk_dry_sg">الوزن النوعي الكلي (الجاف)</string>
-    <string name="agg_bulk_ssd_sg">الوزن النوعي الكلي (مشبع جاف السطح)</string>
-    <string name="agg_apparent_sg">الوزن النوعي الظاهري</string>
-    <string name="agg_absorption">الامتصاص (٪٪)</string>
-    <string name="agg_sg_abs_title">الوزن النوعي والامتصاص</string>
-
-    <!-- Clay Lumps & Friable Particles -->
-    <string name="clay_lumps_data_title">بيانات الاختبار</string>
-    <string name="clay_lumps_initial_weight">الوزن الأولي (جم)</string>
-    <string name="clay_lumps_final_weight">الوزن بعد الغسيل (جم)</string>
-    <string name="clay_lumps_spec_limit">الحد الأقصى للمواصفة (٪٪)</string>
-    <string name="clay_lumps_percent_loss">نسبة الكتل الطينية (٪٪)</string>
-    <string name="clay_lumps_weight_loss">الوزن المفقود (جم)</string>
-
-    <!-- Sand Equivalent -->
-    <string name="sand_eq_setup_title">إعدادات الاختبار</string>
-    <string name="sand_eq_spec_limit">الحد الأدنى للمواصفة</string>
-    <string name="sand_eq_readings_title">القراءات</string>
-    <string name="sand_eq_clay_reading">قراءة الطين</string>
-    <string name="sand_eq_sand_reading">قراءة الرمل</string>
-    <string name="sand_eq_add_reading">إضافة عينة</string>
-    <string name="sand_eq_average_result">متوسط المكافئ الرملي</string>
-    <string name="sand_eq_individual_results">النتائج الفردية</string>
-
-    <!-- Proctor / Compaction -->
-    <string name="proctor_mc_calculator_title">حاسبة محتوى الرطوبة</string>
-    <string name="proctor_mc_can_wet">وزن العلبة + تربة رطبة</string>
-    <string name="proctor_mc_can_dry">وزن العلبة + تربة جافة</string>
-    <string name="proctor_mc_can_weight">وزن العلبة</string>
-    <string name="error_mc_calculation">خطأ في حساب الرطوبة</string>
-
-    <!-- CBR -->
-    <string name="cbr_rec_very_poor">ضعيف جداً (Subgrade)</string>
-    <string name="cbr_rec_poor">ضعيف إلى مقبول (Subgrade)</string>
-    <string name="cbr_rec_fair">مقبول (Subbase)</string>
-    <string name="cbr_rec_good">جيد (Base/Subbase)</string>
-    <string name="cbr_rec_excellent">ممتاز (Base)</string>
-    <string name="data_point_display">اختراق: %1$s مم | حمل: %2$s ك.نيوتن</string>
-
-    <!-- Atterberg Limits -->
-    <string name="example_desc_cl">مثال: طين قليل اللدونة (CL)</string>
-    <string name="example_desc_ch">مثال: طين عالي اللدونة (CH)</string>
-
-    <string name="correlation_r2">معامل الارتباط R²: %s</string>
-    <string name="graphical_analysis">التحليل البياني</string>
 
     <!-- AI & Engineering Commentary -->
     <string name="smart_report_title">التقرير الهندسي الذكي</string>
@@ -778,6 +695,7 @@
 
     <!-- General Error & Info Messages -->
     <string name="error_at_least_two_points">مطلوب نقطتي بيانات على الأقل.</string>
+    <string name="error_at_least_one_point">مطلوب نقطة بيانات واحدة على الأقل.</string>
     <string name="error_at_least_three_points_proctor">مطلوب 3 نقاط على الأقل لحساب منحنى بروكتور.</string>
     <string name="error_regression_failed">فشل الحساب. لا يمكن ملاءمة منحنى صالح لنقاط البيانات.</string>
     <string name="error_add_ll_pl_samples">الرجاء إضافة نقطة بيانات واحدة على الأقل لكل من LL و PL.</string>
@@ -973,4 +891,8 @@
     <string name="initial_head_h1">الضاغط الابتدائي (h1) سم</string>
     <string name="final_head_h2">الضاغط النهائي (h2) سم</string>
     <string name="permeability_k">معامل النفاذية (k)</string>
+
+    <!-- Strings for SaveAreaNameDialog -->
+    <string name="save_area_title">حفظ المنطقة</string>
+    <string name="area_name_hint">اسم المنطقة</string>
 </resources>

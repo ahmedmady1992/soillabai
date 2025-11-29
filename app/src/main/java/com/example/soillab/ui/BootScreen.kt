@@ -1,10 +1,18 @@
 package com.example.soillab.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,13 +31,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
+import com.example.soillab.util.LanguageViewModel
 import kotlinx.coroutines.delay
 
 @Composable
-fun BootScreen(onTimeout: () -> Unit) {
+fun BootScreen(
+    onTimeout: () -> Unit,
+    viewModel: LanguageViewModel = hiltViewModel()
+) {
+    val isLanguageSelected by viewModel.isLanguageSelected.collectAsState()
+    
     // --- حالات الحركة (Animations) ---
     var startAnimation by remember { mutableStateOf(false) }
+    var showLanguageSelection by remember { mutableStateOf(false) }
 
     val alphaAnim = animateFloatAsState(
         targetValue = if (startAnimation) 1f else 0f,
@@ -41,21 +57,19 @@ fun BootScreen(onTimeout: () -> Unit) {
         animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing)
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "loading")
-    val progressAnim by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "progress"
-    )
-
-    LaunchedEffect(true) {
+    LaunchedEffect(Unit) {
         startAnimation = true
-        delay(2500) // مدة عرض الشاشة
-        onTimeout()
+    }
+
+    LaunchedEffect(isLanguageSelected) {
+        if (isLanguageSelected) {
+            delay(2500) // مدة عرض الشاشة
+            onTimeout()
+        } else {
+            // If language not selected, wait a bit then show selection
+            delay(1500)
+            showLanguageSelection = true
+        }
     }
 
     // --- تصميم الخلفية ---
@@ -123,34 +137,88 @@ fun BootScreen(onTimeout: () -> Unit) {
                         .padding(top = 8.dp)
                         .alpha(alphaAnim.value)
                 )
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                // Language Selection Area
+                AnimatedVisibility(
+                    visible = showLanguageSelection,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 32.dp)
+                    ) {
+                        Text(
+                            text = "Choose Language / اختر اللغة",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            BootLanguageButton(text = "English", onClick = { viewModel.setLanguage("en") })
+                            BootLanguageButton(text = "العربية", onClick = { viewModel.setLanguage("ar") })
+                        }
+                    }
+                }
             }
 
             // --- الجزء السفلي (مؤشر التحميل والإصدار) ---
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 48.dp)
-                    .alpha(alphaAnim.value),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // شريط تحميل أنيق
-                LinearProgressIndicator(
+            // Hide progress if selecting language
+            if (!showLanguageSelection) {
+                Column(
                     modifier = Modifier
-                        .width(120.dp)
-                        .height(4.dp)
-                        .clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.primaryContainer
-                )
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 48.dp)
+                        .alpha(alphaAnim.value),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // شريط تحميل أنيق
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .width(120.dp)
+                            .height(4.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primaryContainer
+                    )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                Text(
-                    text = "Version 1.0.0",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
+                    Text(
+                        text = "Version 1.0.0",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+fun BootLanguageButton(text: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .height(50.dp)
+            .width(120.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        ),
+        shape = RoundedCornerShape(25.dp)
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

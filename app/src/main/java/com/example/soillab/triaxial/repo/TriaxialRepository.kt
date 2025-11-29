@@ -1,7 +1,7 @@
 package com.example.soillab.triaxial.repo
 
 import com.example.soillab.data.ReportDao
-import com.example.soillab.directshear.TriaxialTestReport
+import com.example.soillab.triaxial.TriaxialTestReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 

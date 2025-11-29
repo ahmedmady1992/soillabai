@@ -72,7 +72,7 @@ class FwdViewModel @Inject constructor(
         }
     }
 
-    private fun loadReport(id: String) {
+    fun loadReport(id: String) { // Changed to public
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val report = repository.getFwdReportById(id)

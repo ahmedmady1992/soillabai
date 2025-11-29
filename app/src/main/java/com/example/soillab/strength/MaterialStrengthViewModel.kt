@@ -183,10 +183,10 @@ class MaterialStrengthViewModel @Inject constructor(
                 if(state.calculatedStress == null){ throw IllegalStateException("Result not calculated yet") }
 
                 val borehole = state.selectedBorehole ?: if(boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-                val project = if(borehole != null) projectRepository.getProjectById(borehole.projectId) else null
+                val project = if(borehole != null) projectRepository.getProjectById(borehole.projectId) else null // Corrected to borehole.projectId
                 
-                val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = null, latitude = null, longitude = null, dateCreated = System.currentTimeMillis())
-                val finalProject = project ?: Project(projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null, dateCreated = System.currentTimeMillis())
+                val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, boreholeId = UUID.randomUUID(), projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = null, latitude = null, longitude = null, dateCreated = System.currentTimeMillis()) // Corrected Borehole constructor
+                val finalProject = project ?: Project(id = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null, dateCreated = System.currentTimeMillis()) // Correct: Project's primary key is id
 
                 val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
                 

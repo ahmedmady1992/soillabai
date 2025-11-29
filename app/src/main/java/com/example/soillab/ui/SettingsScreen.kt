@@ -1,9 +1,5 @@
 package com.example.soillab.ui
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,23 +22,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.os.LocaleListCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import com.example.soillab.MainActivity
 import com.example.soillab.R
 import com.example.soillab.util.LanguageViewModel
-import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -51,12 +42,10 @@ fun SettingsScreen(
 ) {
     val currentLanguage by viewModel.currentLanguage.collectAsState()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
             // Optional: Add your custom TopBar here
-            // CommonComposables.SoilLabTopBar(title = stringResource(R.string.settings))
         }
     ) { paddingValues ->
         Column(
@@ -84,7 +73,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = stringResource(id = R.string.choose_language), // Make sure this string exists or use "Choose Language" / "اختر اللغة"
+                        text = stringResource(id = R.string.choose_language),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -110,8 +99,9 @@ fun SettingsScreen(
                             isSelected = currentLanguage == "en",
                             modifier = Modifier.weight(1f)
                         ) {
-                            viewModel.setLanguage("en")
-                            updateAppLocale(context,"en")
+                            if (currentLanguage != "en") {
+                                viewModel.setLanguage("en")
+                            }
                         }
 
                         // Vertical Divider
@@ -128,29 +118,14 @@ fun SettingsScreen(
                             isSelected = currentLanguage == "ar",
                             modifier = Modifier.weight(1f)
                         ) {
-                            viewModel.setLanguage("ar")
-                            updateAppLocale(context,"ar")
+                            if (currentLanguage != "ar") {
+                                viewModel.setLanguage("ar")
+                            }
                         }
                     }
                 }
             }
-
-            // Other settings can go here...
         }
-    }
-}
-
-private fun updateAppLocale(context: Context, language: String) {
-    val appLocale: LocaleListCompat = LocaleListCompat.forLanguageTags(language)
-    AppCompatDelegate.setApplicationLocales(appLocale)
-
-    // Restart activity to apply language changes
-    val activity = context as? Activity
-    activity?.let {
-        val intent = Intent(it, MainActivity::class.java)
-        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
-        it.startActivity(intent)
-        it.finish()
     }
 }
 

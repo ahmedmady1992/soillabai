@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 fun BoreholeContextSelector(
     viewModel: ProjectViewModel,
     sheetState: SheetState,
-    initialLocation: LatLng? = null, // 🟢 دعم الإحداثيات الأولية (من الخريطة)
+    initialLocation: LatLng? = null, // 🟢 لدعم الإحداثيات الأولية (من الخريطة)
     onDismiss: () -> Unit,
     onBoreholeSelected: (Project, Borehole) -> Unit,
     onBoreholeCreated: (Borehole) -> Unit
@@ -182,10 +182,10 @@ fun ExistingBoreholeSelector(
         // 3. القائمة المفلترة (Filtered List)
         val filteredItems = remember(boreholes, projects, selectedProject, searchQuery) {
             boreholes.mapNotNull { bh ->
-                val proj = projects.find { it.projectId == bh.projectId }
+                val proj = projects.find { it.id == bh.projectId } // Changed it.projectId to it.id
                 if (proj != null) proj to bh else null
             }.filter { (proj, bh) ->
-                (selectedProject == null || proj.projectId == selectedProject?.projectId) &&
+                (selectedProject == null || proj.id == selectedProject?.id) && // Changed proj.projectId to proj.id and selectedProject?.projectId to selectedProject?.id
                         (bh.boreholeName.contains(searchQuery, ignoreCase = true) || proj.projectName.contains(searchQuery, ignoreCase = true))
             }
         }

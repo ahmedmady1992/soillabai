@@ -1,7 +1,7 @@
 package com.example.soillab.unconfined.repo
 
 import com.example.soillab.data.ReportDao
-import com.example.soillab.directshear.UnconfinedTestReport
+import com.example.soillab.unconfined.UnconfinedTestReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
