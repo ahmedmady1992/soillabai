@@ -1,4 +1,3 @@
-
 package com.example.soillab.aggquality
 
 import android.widget.Toast
@@ -55,7 +54,6 @@ fun LAAbrasionScreen(
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Handlers for side effects
     LaunchedEffect(Unit) {
         viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
     }
@@ -68,7 +66,6 @@ fun LAAbrasionScreen(
         viewModel.loadReportForEditing(reportIdToLoad)
     }
 
-    // UI for selecting a borehole
     if (showBoreholeSelector) {
         BoreholeContextSelector(
             viewModel = projectViewModel,
@@ -137,7 +134,7 @@ fun LAAbrasionScreen(
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
                         IdentityRow(
                             label = stringResource(R.string.location_bh),
-                            value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
+                            value = uiState.selectedBorehole?.boreholeName ?: uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
                             onAction = { viewModel.requestBoreholeLink() },
                             actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
                         )
@@ -237,11 +234,10 @@ fun LADrawerContent(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Using TestInfoSection for consistency
             TestInfoSection(
                 info = testInfo,
                 onInfoChange = onTestInfoChange,
-                isEnabled = true // Drawer is for editing, so it's always enabled
+                isEnabled = true
             )
         }
     }

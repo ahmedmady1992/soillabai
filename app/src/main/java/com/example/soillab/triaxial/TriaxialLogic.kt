@@ -1,8 +1,8 @@
 package com.example.soillab.triaxial
 
 import com.example.soillab.data.FloatPair
-import com.example.soillab.directshear.TriaxialTestData
-import com.example.soillab.directshear.TriaxialTestResult
+import com.example.soillab.triaxial.TriaxialTestData
+import com.example.soillab.triaxial.TriaxialTestResult
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
@@ -59,8 +59,8 @@ object TriaxialTestCalculator {
         val linePoints = generateRegressionLine(pqPoints, regression)
 
         return TriaxialTestResult(
-            cohesion = cohesion.coerceAtLeast(0f), // التماسك لا يكون سالب
-            frictionAngle = phiDeg.coerceAtLeast(0f), // زاوية الاحتكاك لا تكون سالبة
+            cohesion = cohesion.coerceAtLeast(0f).toDouble(), // التماسك لا يكون سالب
+            frictionAngle = phiDeg.coerceAtLeast(0f).toDouble(), // زاوية الاحتكاك لا تكون سالبة
             regressionPoints = linePoints
         )
     }

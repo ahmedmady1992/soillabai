@@ -10,8 +10,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +39,7 @@ fun MaterialStrengthScreen(
     modifier: Modifier = Modifier,
     viewModel: MaterialStrengthViewModel,
     projectViewModel: ProjectViewModel,
+    reportIdToLoad: String, 
     onNavigateUp: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -43,6 +47,12 @@ fun MaterialStrengthScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExporting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -140,6 +150,16 @@ fun MaterialStrengthScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom=16.dp)
             ) {
+                item {
+                    SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.selectedBorehole?.boreholeName ?: uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { viewModel.requestBoreholeLink() },
+                            actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                        )
+                    }
+                }
                 item {
                     SegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

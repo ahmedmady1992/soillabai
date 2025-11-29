@@ -1,5 +1,7 @@
 package com.example.soillab.specificgravity
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -26,7 +29,6 @@ import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.text.DecimalFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,9 +42,9 @@ fun SpecificGravityScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val context = LocalContext.current
+    var isExporting by remember { mutableStateOf(false) }
 
-
-    // --- منطق ربط الجسّة ---
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -51,10 +53,11 @@ fun SpecificGravityScreen(
     }
 
     LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { snackbarHostState.showSnackbar("Operation Update") }
+        viewModel.userMessage.collect {
+            it?.let { snackbarHostState.showSnackbar(context.getString(it)) }
+        }
     }
 
-    // تحميل التقرير
     LaunchedEffect(reportIdToLoad) {
         viewModel.loadReportForEditing(reportIdToLoad)
     }
@@ -64,14 +67,8 @@ fun SpecificGravityScreen(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
-                showBoreholeSelector = false
-            },
-            onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
-                showBoreholeSelector = false
-            }
+            onBoreholeSelected = { _, borehole -> viewModel.onBoreholeSelected(borehole); showBoreholeSelector = false },
+            onBoreholeCreated = { borehole -> viewModel.onBoreholeSelected(borehole); showBoreholeSelector = false }
         )
     }
 
@@ -89,17 +86,35 @@ fun SpecificGravityScreen(
             topBar = {
                 CenterAlignedTopAppBar(
                     title = { Text(stringResource(R.string.gs_title), fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                        }
-                    },
+                    navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") } },
                     actions = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
-                        IconButton(onClick = viewModel::saveReport) {
-                            Icon(Icons.Default.Save, contentDescription = "Save")
+                        IconButton(onClick = viewModel::saveReport) { Icon(Icons.Default.Save, contentDescription = "Save") }
+                        IconButton(onClick = {
+                            isExporting = true
+                            viewModel.exportToPdf(
+                                onComplete = { uri ->
+                                    isExporting = false
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "application/pdf")
+                                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    }
+                                    try {
+                                        context.startActivity(Intent.createChooser(intent, "Open Report"))
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "No PDF viewer found.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onError = { error ->
+                                    isExporting = false
+                                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        }, enabled = !isExporting && uiState.result != null) {
+                            if (isExporting) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            else Icon(Icons.Default.PictureAsPdf, contentDescription = "Export to PDF")
                         }
                     }
                 )
@@ -107,77 +122,40 @@ fun SpecificGravityScreen(
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { padding ->
             LazyColumn(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 item {
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            IdentityRow(
-                                label = stringResource(R.string.location_bh),
-                                value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                                onAction = { viewModel.requestBoreholeLink() },
-                                actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
-                            )
-                        }
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = uiState.selectedBorehole?.boreholeName ?: uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
+                            onAction = { viewModel.requestBoreholeLink() },
+                            actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                        )
                     }
                 }
                 item {
                     DataPanel(title = stringResource(R.string.measurements)) {
-                        NeuralInput(
-                            value = uiState.massDrySoil,
-                            onValueChange = viewModel::onDrySoilMassChange,
-                            label = "Mass Dry Soil (Mo)"
-                        )
-                        NeuralInput(
-                            value = uiState.massPycWater,
-                            onValueChange = viewModel::onPycWaterMassChange,
-                            label = "Mass Pyc + Water (M2)"
-                        )
-                        NeuralInput(
-                            value = uiState.massPycSoilWater,
-                            onValueChange = viewModel::onPycSoilWaterMassChange,
-                            label = "Mass Pyc + Soil + Water (M3)"
-                        )
-                        NeuralInput(
-                            value = uiState.temperature,
-                            onValueChange = viewModel::onTempChange,
-                            label = "Temperature (°C)"
-                        )
+                        NeuralInput(value = uiState.massDrySoil, onValueChange = viewModel::onDrySoilMassChange, label = "Mass Dry Soil (Mo)")
+                        NeuralInput(value = uiState.massPycWater, onValueChange = viewModel::onPycWaterMassChange, label = "Mass Pyc + Water (M2)")
+                        NeuralInput(value = uiState.massPycSoilWater, onValueChange = viewModel::onPycSoilWaterMassChange, label = "Mass Pyc + Soil + Water (M3)")
+                        NeuralInput(value = uiState.temperature, onValueChange = viewModel::onTempChange, label = "Temperature (°C)")
                     }
                 }
                 item {
-                    ActionButtons(
-                        onCompute = viewModel::calculate,
-                        onLoadExample = viewModel::loadExampleData
-                    )
-                }
-
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        OutlinedButton(onClick = { viewModel.clearData() }) {
-                            Icon(Icons.Default.Delete, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.clear))
-                        }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = viewModel::calculate, Modifier.weight(1f)) { Text("Calculate") }
+                        OutlinedButton(onClick = viewModel::loadExampleData, Modifier.weight(1f)) { Text("Example") }
+                        OutlinedButton(onClick = viewModel::clearData, Modifier.weight(1f)) { Text("Clear") }
                     }
                 }
-
                 item {
-                    if (uiState.result != null) {
-                        SpecificGravityResultSection(result = uiState.result!!)
+                    AnimatedVisibility(visible = uiState.result != null) {
+                        uiState.result?.let { SpecificGravityResultSection(result = it) }
                     }
                 }
-
             }
         }
     }
@@ -185,90 +163,29 @@ fun SpecificGravityScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SpecificGravityDrawerContent(
-    testInfo: TestInfo,
-    onTestInfoChange: (TestInfo) -> Unit,
-    onCloseDrawer: () -> Unit
-) {
+fun SpecificGravityDrawerContent(testInfo: TestInfo, onTestInfoChange: (TestInfo) -> Unit, onCloseDrawer: () -> Unit) {
     ModalDrawerSheet {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.report_header_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer))
-                }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
             }
             HorizontalDivider()
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text(stringResource(R.string.sample_no)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text(stringResource(R.string.borehole_depth_m_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text(stringResource(R.string.sample_description)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text(stringResource(R.string.test_date)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text(stringResource(R.string.tested_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text(stringResource(R.string.checked_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(Modifier.height(8.dp))
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
 
-
 @Composable
 fun SpecificGravityResultSection(result: GsResult) {
     DataPanel(title = stringResource(R.string.analysis_results)) {
-        ResultDisplay(
-            title = "Specific Gravity (Gs)",
-            value = String.format(Locale.US, "%.3f", result.specificGravity),
-            isPrimary = true
-        )
-        Divider()
-        ResultDisplay(
-            title = "Correction Factor (K)",
-            value = String.format(Locale.US, "%.3f", result.kFactor)
-        )
+        ResultDisplay(title = "Specific Gravity (Gs) at 20°C", value = String.format(Locale.US, "%.3f", result.specificGravity), isPrimary = true)
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        ResultDisplay(title = "Specific Gravity at Test Temp (${String.format(Locale.US, "%.1f", result.waterTemp)}°C)", value = String.format(Locale.US, "%.3f", result.specificGravity))
+        ResultDisplay(title = "Correction Factor (K)", value = String.format(Locale.US, "%.4f", result.kFactor))
     }
 }

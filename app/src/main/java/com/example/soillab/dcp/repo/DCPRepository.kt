@@ -1,5 +1,6 @@
 package com.example.soillab.dcp.repo
 
+import com.example.soillab.data.DcpDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.dcp.DcpReport
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,7 @@ interface DcpRepository {
 }
 
 class DcpRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: DcpDao
 ) : DcpRepository {
 
     override val allReports: Flow<List<DcpReport>> =

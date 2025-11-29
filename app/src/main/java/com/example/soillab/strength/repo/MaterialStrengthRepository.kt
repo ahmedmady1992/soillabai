@@ -1,5 +1,6 @@
 package com.example.soillab.strength.repo
 
+import com.example.soillab.data.MaterialStrengthDao
 import com.example.soillab.data.ReportDao
 import com.example.soillab.strength.MaterialStrengthReport
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +15,7 @@ interface MaterialStrengthRepository {
 }
 
 class MaterialStrengthRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: MaterialStrengthDao
 ) : MaterialStrengthRepository {
 
     override val allReports: Flow<List<MaterialStrengthReport>> =

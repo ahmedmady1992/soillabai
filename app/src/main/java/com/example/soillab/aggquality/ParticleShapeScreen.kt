@@ -1,4 +1,3 @@
-
 package com.example.soillab.aggquality
 
 import android.widget.Toast
@@ -136,7 +135,7 @@ fun ParticleShapeScreen(
                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
                         IdentityRow(
                             label = stringResource(R.string.location_bh),
-                            value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
+                            value = uiState.selectedBorehole?.boreholeName ?: uiState.testInfo.boreholeNo.ifEmpty { stringResource(R.string.not_linked) },
                             onAction = { viewModel.requestBoreholeLink() },
                             actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
                         )

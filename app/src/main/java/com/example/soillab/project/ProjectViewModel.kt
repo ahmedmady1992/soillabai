@@ -9,12 +9,14 @@ import com.example.soillab.ui.DrawingMode
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.SphericalUtil
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-// Removed import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.*
+import kotlinx.coroutines.Dispatchers // <-- تم التأكد من وجود هذا السطر
+import kotlinx.coroutines.flow.flowOn
 
 enum class MapStyle { STANDARD, SATELLITE, TERRAIN, HYBRID }
 
@@ -77,6 +79,9 @@ class ProjectViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(DashboardUiState(isLoading = true))
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
+    private val _uiEvent = Channel<UiEvent>()
+    val uiEvent = _uiEvent.receiveAsFlow()
+
     init {
         loadData()
     }
@@ -88,36 +93,38 @@ class ProjectViewModel @Inject constructor(
                 projectRepository.boreholes
             ) { projects, boreholes ->
                 val items = projects.map { project ->
-                    val projectBoreholes = boreholes.filter { it.projectId == project.projectId }
+                    val projectBoreholes = boreholes.filter { it.projectId == project.id }
                     ProjectItemUiState(project = project, boreholeCount = projectBoreholes.size, progress = if (projectBoreholes.isNotEmpty()) 0.5f else 0f)
                 }
                 DashboardUiState(
                     projects = projects, boreholes = boreholes, projectItems = items,
                     filteredProjects = projects, projectCount = projects.size, totalBoreholes = boreholes.size, isLoading = false
                 )
-            }.collect { newState ->
-                _uiState.update { it.copy(
-                    projects = newState.projects, boreholes = newState.boreholes, projectItems = newState.projectItems,
-                    filteredProjects = newState.filteredProjects, projectCount = newState.projectCount, totalBoreholes = newState.totalBoreholes, isLoading = false
-                )}
-            }
+            }.flowOn(Dispatchers.Default) // <-- ✨ هذا هو التحسين المطلوب
+                .collect { newState ->
+                    _uiState.update { it.copy(
+                        projects = newState.projects, boreholes = newState.boreholes, projectItems = newState.projectItems,
+                        filteredProjects = newState.filteredProjects, projectCount = newState.projectCount, totalBoreholes = newState.totalBoreholes, isLoading = false
+                    )}
+                }
         }
     }
+
 
     // --- Data Operations (create/save/delete project/borehole) ---
     fun saveProject(name: String, client: String, location: String) {
-        viewModelScope.launch { projectRepository.saveProject(Project(projectId = UUID.randomUUID(), projectName = name, clientName = client, location = location, dateCreated = System.currentTimeMillis())) } // Corrected Project constructor
+        viewModelScope.launch { projectRepository.saveProject(Project(id = UUID.randomUUID(), projectName = name, clientName = client, location = location, dateCreated = System.currentTimeMillis())) }
     }
 
-    fun deleteProject(projectId: String) { viewModelScope.launch { projectRepository.deleteProject(projectId) } }
+    fun deleteProject(id: String) { viewModelScope.launch { projectRepository.deleteProject(id) } }
 
     suspend fun createProjectAndOrBorehole(existingProjectId: String?, newProjectName: String?, newProjectClient: String?, newProjectLocation: String?, newProjectLat: String?, newProjectLon: String?, boreholeName: String, boreholeDepth: String): Borehole {
         val projectId = existingProjectId ?: run {
-            val newProject = Project(projectId = UUID.randomUUID(), projectName = newProjectName ?: "Untitled", clientName = newProjectClient ?: "", location = newProjectLocation ?: "", dateCreated = System.currentTimeMillis()) // Corrected Project constructor
+            val newProject = Project(id = UUID.randomUUID(), projectName = newProjectName ?: "Untitled", clientName = newProjectClient ?: "", location = newProjectLocation ?: "", dateCreated = System.currentTimeMillis())
             projectRepository.saveProject(newProject)
-            newProject.projectId.toString()
+            newProject.id.toString()
         }
-        val newBorehole = Borehole(boreholeId = UUID.randomUUID(), projectId = UUID.fromString(projectId), boreholeName = boreholeName, depth = boreholeDepth.toDoubleOrNull() ?: 0.0, latitude = newProjectLat?.toDoubleOrNull(), longitude = newProjectLon?.toDoubleOrNull(), dateCreated = System.currentTimeMillis()) // Corrected Borehole constructor
+        val newBorehole = Borehole(boreholeId = UUID.randomUUID(), projectId = UUID.fromString(projectId), boreholeName = boreholeName, depth = boreholeDepth.toDoubleOrNull() ?: 0.0, latitude = newProjectLat?.toDoubleOrNull(), longitude = newProjectLon?.toDoubleOrNull(), dateCreated = System.currentTimeMillis())
         projectRepository.saveBorehole(newBorehole)
         return newBorehole
     }
@@ -202,32 +209,53 @@ class ProjectViewModel @Inject constructor(
         _uiState.update { it.copy(currentDrawingPoints = emptyList(), drawingState = it.drawingState.copy(drawnPoints = emptyList(), totalDistance = 0.0, area = 0.0, radius = 0.0, segments = emptyList())) }
     }
 
-    fun saveAreaAndApplyFilter(name: String) {
-        val currentState = _uiState.value
-        var points = currentState.currentDrawingPoints
-        val mode = currentState.drawingState.drawingMode
+    fun saveDrawnArea(name: String) {
+        viewModelScope.launch {
+            val currentState = _uiState.value
+            var points = currentState.currentDrawingPoints
+            val mode = currentState.drawingState.drawingMode
 
-        // تحويل الدائرة إلى مضلع للحفظ
-        if (mode == DrawingMode.CIRCLE && points.size == 2) {
-            points = createCirclePolygon(points[0], currentState.drawingState.radius)
-        } else if ((mode == DrawingMode.POLYGON || mode == DrawingMode.AREA_FILTER) && points.isNotEmpty()) {
-            if (points.first() != points.last()) points = points + points.first()
-        }
+            if (name.isBlank()) {
+                _uiEvent.send(UiEvent.ShowToast("Area name cannot be empty."))
+                return@launch
+            }
 
-        if (points.size >= 3) {
-            val areaSqm = SphericalUtil.computeArea(points)
-            val areaKm2 = areaSqm / 1_000_000.0 // 🟢 تحويل لمتر مربع
-            val center = calculateCentroid(points) // 🟢 حساب المركز
+            if (mode == DrawingMode.CIRCLE) {
+                if (points.size < 2) {
+                    _uiEvent.send(UiEvent.ShowToast("Please draw a circle (two points) first."))
+                    return@launch
+                }
+                points = createCirclePolygon(points[0], currentState.drawingState.radius)
+            } else if (mode == DrawingMode.POLYGON || mode == DrawingMode.AREA_FILTER) {
+                if (points.size < 3) {
+                    _uiEvent.send(UiEvent.ShowToast("Please draw a polygon (at least three points) first."))
+                    return@launch
+                }
+                if (points.first() != points.last()) points = points + points.first()
+            } else {
+                _uiEvent.send(UiEvent.ShowToast("Please draw an area first (select a drawing mode)."))
+                return@launch
+            }
 
-            val newArea = NamedArea(name = name, points = points, areaKm2 = areaKm2, center = center)
+            if (points.size >= 3) {
+                val areaSqm = SphericalUtil.computeArea(points)
+                val areaKm2 = areaSqm / 1_000_000.0
+                val center = calculateCentroid(points)
 
-            _uiState.update {
-                it.copy(
-                    savedAreas = it.savedAreas + newArea,
-                    activeFilterArea = if (mode == DrawingMode.AREA_FILTER) newArea else it.activeFilterArea,
-                    currentDrawingPoints = emptyList(),
-                    drawingState = MapDrawingState(drawingMode = DrawingMode.NONE)
-                )
+                val newArea = NamedArea(name = name, points = points, areaKm2 = areaKm2, center = center)
+
+                _uiState.update {
+                    it.copy(
+                        savedAreas = it.savedAreas + newArea,
+                        activeFilterArea = if (mode == DrawingMode.AREA_FILTER) newArea else it.activeFilterArea,
+                        currentDrawingPoints = emptyList(),
+                        drawingState = MapDrawingState(drawingMode = DrawingMode.NONE)
+                    )
+                }
+                _uiEvent.send(UiEvent.ShowToast("Area '$name' saved successfully!"))
+                _uiEvent.send(UiEvent.DismissSaveAreaDialog)
+            } else {
+                _uiEvent.send(UiEvent.ShowToast("Invalid drawing to save. Please draw a valid area."))
             }
         }
     }
@@ -285,4 +313,9 @@ class ProjectViewModel @Inject constructor(
     }
 
     data class GeometryStats(val distance: Double = 0.0, val area: Double = 0.0, val radius: Double = 0.0, val segments: List<MeasurementSegment> = emptyList())
+
+    sealed interface UiEvent {
+        data class ShowToast(val message: String) : UiEvent
+        object DismissSaveAreaDialog : UiEvent
+    }
 }

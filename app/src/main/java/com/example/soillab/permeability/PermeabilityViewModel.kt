@@ -64,7 +64,7 @@ class PermeabilityViewModel @Inject constructor(
     private val projectRepository: ProjectRepository,
     private val reportDao: ReportDao,
     private val pdfEngine: PdfReportEngine,
-    private val profileDao: OrganizationProfileDao, // Corrected type
+    private val profileDao: OrganizationProfileDao, 
     @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -78,8 +78,6 @@ class PermeabilityViewModel @Inject constructor(
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage = _userMessage.asSharedFlow()
 
-    // Removed _onRequestBoreholeLink and onRequestBoreholeLink()
-
     init {
         if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
             loadReport(reportIdArg)
@@ -91,11 +89,22 @@ class PermeabilityViewModel @Inject constructor(
     private fun initNewReport() {
         viewModelScope.launch {
             val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: "")) }
+            val project = borehole?.let { projectRepository.getProjectById(it.projectId) }
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole?.boreholeName ?: "",
+                        projectName = project?.projectName ?: "",
+                        clientName = project?.clientName ?: "",
+                        location = project?.location ?: ""
+                    )
+                )
+            }
         }
     }
 
-    private fun loadReport(reportId: String) {
+    fun loadReport(reportId: String) { 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             permeabilityRepository.getReportById(reportId)?.let { report ->
@@ -130,8 +139,7 @@ class PermeabilityViewModel @Inject constructor(
     }
 
     fun onTestInfoChange(newInfo: TestInfo) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        _uiState.update { it.copy(testInfo = if (currentBorehole != null) newInfo.copy(boreholeNo = currentBorehole.boreholeName) else newInfo) }
+        _uiState.update { it.copy(testInfo = newInfo) }
     }
 
     fun onTestTypeChange(type: PermeabilityTestType) {
@@ -202,7 +210,6 @@ class PermeabilityViewModel @Inject constructor(
             }
             if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
                 _userMessage.emit(context.getString(R.string.error_borehole_link_required))
-                // Removed _onRequestBoreholeLink.emit(Unit)
                 return@launch
             }
             
@@ -233,22 +240,23 @@ class PermeabilityViewModel @Inject constructor(
                 val result = state.permeabilityResult ?: throw IllegalStateException("Result not calculated")
                 
                 val borehole = state.selectedBorehole ?: if(boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-                val project = borehole?.let { projectRepository.getProjectById(it.projectId) } // Changed to it.projectId (UUID)
+                val project = borehole?.let { projectRepository.getProjectById(it.projectId) } 
                 
                 val finalBorehole = borehole ?: Borehole(
                     boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" },
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
-                    depth = 0.0, // Default value for depth
-                    latitude = 0.0, // Default value for latitude
-                    longitude = 0.0, // Default value for longitude
-                    dateCreated = System.currentTimeMillis() // Default value for dateCreated
+                    boreholeId = UUID.randomUUID(), 
+                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), 
+                    depth = 0.0, 
+                    latitude = 0.0, 
+                    longitude = 0.0, 
+                    dateCreated = System.currentTimeMillis() 
                 )
                 val finalProject = project ?: Project(
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                    id = UUID.fromString("00000000-0000-0000-0000-000000000000"),
                     projectName = "General Project",
                     clientName = "Client",
                     location = null,
-                    dateCreated = System.currentTimeMillis() // Default value for dateCreated
+                    dateCreated = System.currentTimeMillis() 
                 )
 
                 val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
@@ -285,7 +293,21 @@ class PermeabilityViewModel @Inject constructor(
         _uiState.update { it.copy(constHeadSampleLength = "", constHeadSampleArea = "", constHeadHeadDiff = "", constHeadTime = "", constHeadQuantity = "", fallHeadSampleLength = "", fallHeadSampleArea = "", fallHeadStandpipeArea = "", fallHeadInitialHead = "", fallHeadFinalHead = "", fallHeadTime = "", permeabilityResult = null, isCalculated = false, currentReportId = null) }
     }
 
-    // Removed requestBoreholeLink()
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } }
+    fun onBoreholeSelected(borehole: Borehole) {
+        viewModelScope.launch {
+            val project = projectRepository.getProjectById(borehole.projectId)
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project?.projectName ?: it.testInfo.projectName,
+                        clientName = project?.clientName ?: it.testInfo.clientName,
+                        location = project?.location ?: it.testInfo.location
+                    )
+                )
+            }
+        }
+    }
     fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) } }
 }

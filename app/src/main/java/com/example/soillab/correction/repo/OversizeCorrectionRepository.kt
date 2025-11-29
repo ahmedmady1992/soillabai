@@ -1,6 +1,7 @@
 package com.example.soillab.correction.repo
 
 import com.example.soillab.correction.OversizeCorrectionReport
+import com.example.soillab.data.OversizeCorrectionDao
 import com.example.soillab.data.ReportDao
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -14,7 +15,7 @@ interface OversizeCorrectionRepository {
 }
 
 class OversizeCorrectionRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: OversizeCorrectionDao
 ) : OversizeCorrectionRepository {
 
     override val allReports: Flow<List<OversizeCorrectionReport>> =

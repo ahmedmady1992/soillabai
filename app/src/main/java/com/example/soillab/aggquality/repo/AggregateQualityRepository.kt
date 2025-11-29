@@ -1,9 +1,14 @@
 package com.example.soillab.aggquality.repo
 
 import com.example.soillab.aggquality.*
-import com.example.soillab.data.ReportDao
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
+
+import com.example.soillab.data.LaAbrasionDao
+import com.example.soillab.data.SoundnessDao
+import com.example.soillab.data.ClayLumpsDao
+import com.example.soillab.data.SandEquivalentDao
+import com.example.soillab.data.ParticleShapeDao
 
 /**
  * هذا Repository مجمع لجميع اختبارات جودة الركام (Aggregate Quality)
@@ -43,46 +48,50 @@ interface AggQualityRepository {
 }
 
 class AggQualityRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val laAbrasionDao: LaAbrasionDao,
+    private val soundnessDao: SoundnessDao,
+    private val clayLumpsDao: ClayLumpsDao,
+    private val sandEquivalentDao: SandEquivalentDao,
+    private val particleShapeDao: ParticleShapeDao
 ) : AggQualityRepository {
 
     // --- LA Abrasion ---
-    override fun getLaAbrasionReports(boreholeId: String) = reportDao.getLaAbrasionReportsForBorehole(boreholeId)
-    override suspend fun getLaAbrasionReport(id: String) = reportDao.getLAAbrasionReport(id)
-    override suspend fun saveLaAbrasionReport(report: LAAbrasionReport) = reportDao.insertLAAbrasionReport(report)
+    override fun getLaAbrasionReports(boreholeId: String): Flow<List<LAAbrasionReport>> = laAbrasionDao.getLaAbrasionReportsForBorehole(boreholeId)
+    override suspend fun getLaAbrasionReport(id: String): LAAbrasionReport? = laAbrasionDao.getLAAbrasionReport(id)
+    override suspend fun saveLaAbrasionReport(report: LAAbrasionReport) = laAbrasionDao.insertLAAbrasionReport(report)
     override suspend fun deleteLaAbrasionReport(id: String) {
-        reportDao.getLAAbrasionReport(id)?.let { reportDao.deleteLAAbrasionReport(it) }
+        laAbrasionDao.getLAAbrasionReport(id)?.let { laAbrasionDao.deleteLAAbrasionReport(it) }
     }
 
     // --- Soundness ---
-    override fun getSoundnessReports(boreholeId: String) = reportDao.getSoundnessReportsForBorehole(boreholeId)
-    override suspend fun getSoundnessReport(id: String) = reportDao.getSoundnessReport(id)
-    override suspend fun saveSoundnessReport(report: SoundnessReport) = reportDao.insertSoundnessReport(report)
+    override fun getSoundnessReports(boreholeId: String): Flow<List<SoundnessReport>> = soundnessDao.getSoundnessReportsForBorehole(boreholeId)
+    override suspend fun getSoundnessReport(id: String): SoundnessReport? = soundnessDao.getSoundnessReport(id)
+    override suspend fun saveSoundnessReport(report: SoundnessReport) = soundnessDao.insertSoundnessReport(report)
     override suspend fun deleteSoundnessReport(id: String) {
-        reportDao.getSoundnessReport(id)?.let { reportDao.deleteSoundnessReport(it) }
+        soundnessDao.getSoundnessReport(id)?.let { soundnessDao.deleteSoundnessReport(it) }
     }
 
     // --- Clay Lumps ---
-    override fun getClayLumpsReports(boreholeId: String) = reportDao.getClayLumpsReportsForBorehole(boreholeId)
-    override suspend fun getClayLumpsReport(id: String) = reportDao.getClayLumpsReport(id)
-    override suspend fun saveClayLumpsReport(report: ClayLumpsReport) = reportDao.insertClayLumpsReport(report)
+    override fun getClayLumpsReports(boreholeId: String): Flow<List<ClayLumpsReport>> = clayLumpsDao.getClayLumpsReportsForBorehole(boreholeId)
+    override suspend fun getClayLumpsReport(id: String): ClayLumpsReport? = clayLumpsDao.getClayLumpsReport(id)
+    override suspend fun saveClayLumpsReport(report: ClayLumpsReport) = clayLumpsDao.insertClayLumpsReport(report)
     override suspend fun deleteClayLumpsReport(id: String) {
-        reportDao.getClayLumpsReport(id)?.let { reportDao.deleteClayLumpsReport(it) }
+        clayLumpsDao.getClayLumpsReport(id)?.let { clayLumpsDao.deleteClayLumpsReport(it) }
     }
 
     // --- Sand Equivalent ---
-    override fun getSandEquivalentReports(boreholeId: String) = reportDao.getSandEquivalentReportsForBorehole(boreholeId)
-    override suspend fun getSandEquivalentReport(id: String) = reportDao.getSandEquivalentReport(id)
-    override suspend fun saveSandEquivalentReport(report: SandEquivalentReport) = reportDao.insertSandEquivalentReport(report)
+    override fun getSandEquivalentReports(boreholeId: String): Flow<List<SandEquivalentReport>> = sandEquivalentDao.getSandEquivalentReportsForBorehole(boreholeId)
+    override suspend fun getSandEquivalentReport(id: String): SandEquivalentReport? = sandEquivalentDao.getSandEquivalentReport(id)
+    override suspend fun saveSandEquivalentReport(report: SandEquivalentReport) = sandEquivalentDao.insertSandEquivalentReport(report)
     override suspend fun deleteSandEquivalentReport(id: String) {
-        reportDao.getSandEquivalentReport(id)?.let { reportDao.deleteSandEquivalentReport(it) }
+        sandEquivalentDao.getSandEquivalentReport(id)?.let { sandEquivalentDao.deleteSandEquivalentReport(it) }
     }
 
     // --- Particle Shape ---
-    override fun getParticleShapeReports(boreholeId: String) = reportDao.getParticleShapeReportsForBorehole(boreholeId)
-    override suspend fun getParticleShapeReport(id: String) = reportDao.getParticleShapeReport(id)
-    override suspend fun saveParticleShapeReport(report: ParticleShapeReport) = reportDao.insertParticleShapeReport(report)
+    override fun getParticleShapeReports(boreholeId: String): Flow<List<ParticleShapeReport>> = particleShapeDao.getParticleShapeReportsForBorehole(boreholeId)
+    override suspend fun getParticleShapeReport(id: String): ParticleShapeReport? = particleShapeDao.getParticleShapeReport(id)
+    override suspend fun saveParticleShapeReport(report: ParticleShapeReport) = particleShapeDao.insertParticleShapeReport(report)
     override suspend fun deleteParticleShapeReport(id: String) {
-        reportDao.getParticleShapeReport(id)?.let { reportDao.deleteParticleShapeReport(it) }
+        particleShapeDao.getParticleShapeReport(id)?.let { particleShapeDao.deleteParticleShapeReport(it) }
     }
 }

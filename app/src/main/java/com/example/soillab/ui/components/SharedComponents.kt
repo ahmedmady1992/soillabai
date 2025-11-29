@@ -32,16 +32,9 @@ import com.example.soillab.R
 import com.example.soillab.data.ValidationResult
 import com.example.soillab.ui.theme.Green500
 import com.example.soillab.ui.theme.Yellow500
+import com.example.soillab.util.NumberUtils
+import com.example.soillab.util.toEnglishDigits
 import java.util.Locale
-
-/**
- * دالة ملحقة لتحويل الأرقام العربية-الهندية في نص إلى أرقام لاتينية (إنجليزية).
- */
-private fun String.toEnglishNumerals(): String {
-    return this
-        .replace('٠', '0').replace('١', '1').replace('٢', '2').replace('٣', '3').replace('٤', '4')
-        .replace('٥', '5').replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
-}
 
 @Composable
 fun DataPanel(
@@ -67,7 +60,7 @@ fun DataPanel(
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
         )
-        Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
         content()
     }
 }
@@ -102,7 +95,8 @@ fun NeuralInput(
     infoContentResId: Int? = null
 ) {
     val onFilteredValueChange: (String) -> Unit = { newText ->
-        val englishNumeralsText = newText.toEnglishNumerals()
+        // Use global NumberUtils to enforce English digits
+        val englishNumeralsText = newText.toEnglishDigits()
         if (keyboardType == KeyboardType.Decimal) {
             val filteredText = englishNumeralsText.filter { it.isDigit() || it == '.' || it == '-' }
             if (filteredText.count { it == '.' } <= 1 &&
@@ -146,14 +140,10 @@ fun NeuralInput(
             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
             unfocusedLabelColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
             cursorColor = MaterialTheme.colorScheme.primary,
-
-            // 🟢 تصحيح جذري: استخدام onSurface لضمان ظهور الأرقام بوضوح (أسود/أبيض)
             focusedTextColor = MaterialTheme.colorScheme.onSurface,
             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
-
             disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
             disabledLabelColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
             disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
@@ -188,7 +178,7 @@ fun ResultDisplay(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-        Text(value, color = valueColor, fontWeight = FontWeight.Bold, fontSize = if (isPrimary) 20.sp else 16.sp)
+        Text(value.toEnglishDigits(), color = valueColor, fontWeight = FontWeight.Bold, fontSize = if (isPrimary) 20.sp else 16.sp)
     }
 }
 
@@ -237,7 +227,7 @@ fun ResultDisplayWithInfo(
                 }
             }
         }
-        Text(value, color = valueColor, fontWeight = FontWeight.Bold, fontSize = if (isPrimary) 20.sp else 16.sp)
+        Text(value.toEnglishDigits(), color = valueColor, fontWeight = FontWeight.Bold, fontSize = if (isPrimary) 20.sp else 16.sp)
     }
 }
 
@@ -263,7 +253,7 @@ fun InsightCard(icon: ImageVector, title: String, content: String) {
         )
         Column {
             Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-            Text(content, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 13.sp)
+            Text(content.toEnglishDigits(), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 13.sp)
         }
     }
 }
@@ -325,7 +315,7 @@ fun MoistureContentCalculatorDialog(onDismiss: () -> Unit, onCalculate: (String)
                 NeuralInput(value = canDrySoil, onValueChange = { canDrySoil = it; result = null; error = null }, label = stringResource(R.string.proctor_mc_can_dry))
                 NeuralInput(value = canWeight, onValueChange = { canWeight = it; result = null; error = null }, label = stringResource(R.string.proctor_mc_can_weight))
                 result?.let {
-                    Text(stringResource(R.string.result_prefix, it), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    Text(stringResource(R.string.result_prefix, it.toEnglishDigits()), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                 }
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
@@ -339,7 +329,8 @@ fun MoistureContentCalculatorDialog(onDismiss: () -> Unit, onCalculate: (String)
                 val mc = canWeight.toDoubleOrNull()
                 if (m1 != null && m2 != null && mc != null && m2 > mc && m1 >= m2) {
                     val moisture = ((m1 - m2) / (m2 - mc)) * 100
-                    val resultString = String.format(Locale.US, "%.2f", moisture)
+                    // Use NumberUtils for formatting
+                    val resultString = NumberUtils.format(moisture, 2)
                     result = resultString
                     error = null
                     onCalculate(resultString)
@@ -418,7 +409,7 @@ fun ReadOnlyTextField(
     modifier: Modifier = Modifier
 ) {
     OutlinedTextField(
-        value = value,
+        value = value.toEnglishDigits(),
         onValueChange = {},
         label = { Text(label) },
         modifier = modifier,

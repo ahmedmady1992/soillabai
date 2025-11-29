@@ -13,7 +13,7 @@ import java.util.UUID
 
 // --- (إضافة جديدة) نماذج اختبار الانضغاط (ASTM D2435) ---
 @Entity(
-    tableName = "consolidation_reports",
+    tableName = "consolidation_test_reports",
     indices = [Index(value = ["boreholeId"])]
 )
 @Serializable

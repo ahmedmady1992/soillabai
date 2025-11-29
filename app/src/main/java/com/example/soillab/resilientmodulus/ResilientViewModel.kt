@@ -1,5 +1,11 @@
 package com.example.soillab.resilientmodulus
 
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -9,10 +15,14 @@ import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.Borehole
+import com.example.soillab.project.Project
+import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfileDao
 import com.example.soillab.repository.ProjectRepository
 import com.example.soillab.resilientmodulus.repo.ResilientModulusRepository
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,17 +31,18 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
-// 🟢 التأكد من وجود الحقول المطلوبة في الحالة
 data class ResilientModulusUiState(
     val testInfo: TestInfo = TestInfo(),
-    val sampleHeight: String = "", // 🟢 تمت الإضافة
-    val sampleDiameter: String = "", // 🟢 تمت الإضافة
+    val sampleHeight: String = "",
+    val sampleDiameter: String = "",
     val testType: ModulusTestType = ModulusTestType.SUBGRADE,
-    val sequences: List<ModulusTestPoint> = emptyList(), // 🟢 تمت الإضافة
+    val sequences: List<ModulusTestPoint> = emptyList(),
     val result: ResilientModulusResult? = null,
     val isLoading: Boolean = false,
     val currentReportId: String? = null,
@@ -43,6 +54,9 @@ class ResilientViewModel @Inject constructor(
     private val repository: ResilientModulusRepository,
     private val projectRepository: ProjectRepository,
     private val reportDao: ReportDao,
+    private val profileDao: OrganizationProfileDao,
+    private val pdfEngine: PdfReportEngine,
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -59,7 +73,6 @@ class ResilientViewModel @Inject constructor(
     val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
 
     init {
-        // تهيئة التسلسلات الافتراضية
         _uiState.update { it.copy(sequences = ResilientModulusExampleDataGenerator.getStandardSequences(ModulusTestType.SUBGRADE)) }
 
         if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
@@ -117,8 +130,7 @@ class ResilientViewModel @Inject constructor(
         _uiState.update { it.copy(testInfo = updatedInfo) }
     }
 
-    // 🟢 دوال التحديث المفقودة
-    fun onDimsChange(sampleHeight: String, sampleDiameter: String) { // تأكد من أسماء المعاملات
+    fun onDimsChange(sampleHeight: String, sampleDiameter: String) {
         _uiState.update { it.copy(sampleHeight = sampleHeight, sampleDiameter = sampleDiameter) }
     }
 
@@ -183,7 +195,7 @@ class ResilientViewModel @Inject constructor(
                 val summary = ReportSummary(
                     reportId = report.id,
                     boreholeId = report.boreholeId,
-                    testType = AppScreen.RESILIENT_MODULUS.name, // 🟢 تصحيح
+                    testType = AppScreen.RESILIENT_MODULUS.name,
                     sampleNo = report.testInfo.sampleNo,
                     testDate = report.testInfo.testDate,
                     summaryText = summaryText
@@ -196,6 +208,61 @@ class ResilientViewModel @Inject constructor(
                 Log.e("MrVM", "Error saving", e)
                 _userMessage.emit(R.string.error_saving_report)
                 _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val state = _uiState.value
+                if (state.result == null || state.selectedBorehole == null) {
+                    throw Exception("Result or Borehole not available for export.")
+                }
+                
+                val report = ResilientModulusReport(
+                    id = state.currentReportId ?: UUID.randomUUID().toString(),
+                    boreholeId = state.selectedBorehole.boreholeId.toString(),
+                    testInfo = state.testInfo,
+                    testType = state.testType,
+                    data = state.sequences,
+                    result = state.result
+                )
+                val project = projectRepository.getProjectById(state.selectedBorehole.projectId)
+                val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
+                val tempFile = File(context.cacheDir, "Mr_Report_${System.currentTimeMillis()}.pdf")
+
+                pdfEngine.generateResilientModulusReport(
+                    project = project ?: Project(projectName="N/A", clientName="N/A", location="N/A"),
+                    borehole = state.selectedBorehole,
+                    report = report,
+                    profile = profile,
+                    file = tempFile
+                )
+                
+                val publicUri = saveFileToPublicDownloads(tempFile, "Resilient_Modulus_Report_${state.testInfo.sampleNo}.pdf")
+                if (publicUri != null) {
+                    launch(Dispatchers.Main) { onComplete(publicUri) }
+                } else {
+                    launch(Dispatchers.Main) { onError("Failed to save PDF to Downloads.") }
+                }
+            } catch (e: Exception) {
+                launch(Dispatchers.Main) { onError(e.message ?: "An unknown error occurred.") }
+            }
+        }
+    }
+
+    private fun saveFileToPublicDownloads(tempFile: File, fileName: String): Uri? {
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SoilLab")
+            }
+        }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
             }
         }
     }

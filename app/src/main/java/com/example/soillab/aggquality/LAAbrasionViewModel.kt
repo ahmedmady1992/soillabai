@@ -64,10 +64,16 @@ class LAAbrasionViewModel @Inject constructor(
     private fun initNewReport() {
         viewModelScope.launch {
             val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
+            val project = borehole?.let { projectRepository.getProjectById(it.projectId) }
             _uiState.update {
                 it.copy(
                     selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole?.boreholeName ?: "",
+                        projectName = project?.projectName ?: "",
+                        clientName = project?.clientName ?: "",
+                        location = project?.location ?: ""
+                    ),
                     currentLaReportId = null
                 )
             }
@@ -102,10 +108,7 @@ class LAAbrasionViewModel @Inject constructor(
     }
 
     fun onTestInfoChange(newInfo: TestInfo) {
-        val updatedInfo = if (_uiState.value.selectedBorehole != null) {
-            newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.boreholeName ?: newInfo.boreholeNo)
-        } else newInfo
-        _uiState.update { it.copy(testInfo = updatedInfo) }
+        _uiState.update { it.copy(testInfo = newInfo) }
     }
 
     fun onDataChange(newData: LAAbrasionData) {
@@ -155,7 +158,7 @@ class LAAbrasionViewModel @Inject constructor(
                 val summary = ReportSummary(
                     reportId = report.id,
                     boreholeId = report.boreholeId,
-                    testType = AppScreen.LA_ABRASION_TEST.name, // 🟢 تصحيح: استخدام .name
+                    testType = AppScreen.LA_ABRASION_TEST.name, 
                     sampleNo = report.testInfo.sampleNo,
                     testDate = report.testInfo.testDate,
                     summaryText = summaryText
@@ -201,7 +204,20 @@ class LAAbrasionViewModel @Inject constructor(
 
     fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
     fun onBoreholeSelected(borehole: Borehole) {
-        _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) }
+        viewModelScope.launch {
+            val project = projectRepository.getProjectById(borehole.projectId)
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = borehole,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = borehole.boreholeName,
+                        projectName = project?.projectName ?: it.testInfo.projectName,
+                        clientName = project?.clientName ?: it.testInfo.clientName,
+                        location = project?.location ?: it.testInfo.location
+                    )
+                )
+            }
+        }
     }
     fun onBoreholeUnlink() {
         _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) }

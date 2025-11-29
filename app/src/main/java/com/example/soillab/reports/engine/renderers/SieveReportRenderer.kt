@@ -6,9 +6,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import com.example.soillab.data.ReportSummary
 import com.example.soillab.sieveanalysis.Sieve
 import com.example.soillab.sieveanalysis.SieveAnalysisReport
+import com.example.soillab.sieveanalysis.SampleType
+import com.example.soillab.sieveanalysis.SieveSpecification
+import kotlin.math.abs
 import kotlin.math.log10
 
 /**
@@ -21,9 +23,8 @@ class SieveReportRenderer {
     // --- Configuration ---
     private val TABLE_HEADER_HEIGHT = 28f
     private val TABLE_ROW_HEIGHT = 22f
-    private val GRAPH_HEIGHT = 280f // Slightly reduced to fit more content
-    private val GRAPH_MARGIN_TOP = 25f
-    private val SUMMARY_BOX_HEIGHT = 120f // Increased height for better layout
+    private val GRAPH_HEIGHT = 280f
+    private val SUMMARY_BOX_HEIGHT = 220f // Increased height to accommodate separated classifications
 
     // --- Paints ---
     private val paintTextTitle = Paint().apply {
@@ -75,7 +76,7 @@ class SieveReportRenderer {
     }
 
     private val paintCurve = Paint().apply {
-        color = Color.BLUE // Use a distinct color for the curve
+        color = Color.BLUE
         strokeWidth = 2.0f
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
@@ -99,45 +100,46 @@ class SieveReportRenderer {
         style = Paint.Style.FILL
     }
 
-    /**
-     * Renders the first page of the report, which contains the results table.
-     */
-    fun renderPageOne(canvas: Canvas, startY: Float, width: Float, reportData: SieveAnalysisReport) {
+    fun renderPageOne(canvas: Canvas, startY: Float, width: Float, reportData: SieveAnalysisReport, spec: SieveSpecification?) {
+        var currentY = startY
+        val margin = 40f
+
+        // --- Draw Sample Weight & Type (Moved from Summary Box) ---
+        paintTextBold.textAlign = Paint.Align.LEFT
+        canvas.drawText("Total Sample Weight: ${reportData.parameters.initialWeight} g", margin, currentY + 10f, paintTextBold)
+
+        val typeStr = if (reportData.parameters.sampleType == SampleType.SOIL) "Soil" else "Aggregate"
+        paintTextNormal.textAlign = Paint.Align.RIGHT
+        canvas.drawText("Sample Type: $typeStr", margin + width, currentY + 10f, paintTextNormal)
+
+        currentY += 25f
+
         val sievesToRender = reportData.result?.sieves ?: reportData.sieves
-        drawResultsTable(canvas, startY, width, sievesToRender)
+        drawResultsTable(canvas, currentY, width, sievesToRender, spec)
     }
 
-    /**
-     * Renders the second page of the report, containing the gradation curve and summary.
-     */
     fun renderPageTwo(canvas: Canvas, startY: Float, width: Float, reportData: SieveAnalysisReport) {
         var currentY = startY
-
-        // 1. Gradation Curve
         drawGradationCurve(canvas, currentY, width, reportData.result?.sieves ?: reportData.sieves)
-
-        // 2. Classification Summary
-        currentY += GRAPH_HEIGHT + 60f // Position summary box below the graph area
+        currentY += GRAPH_HEIGHT + 50f
         drawClassificationSummaryBox(canvas, currentY, width, reportData)
     }
 
-    private fun drawResultsTable(canvas: Canvas, startY: Float, width: Float, data: List<Sieve>): Float {
+    private fun drawResultsTable(canvas: Canvas, startY: Float, width: Float, data: List<Sieve>, spec: SieveSpecification?): Float {
         var y = startY
         val margin = 40f
         val tableWidth = width
         val startX = margin
 
-        // Adjusted column widths for better spacing
-        val colWidths = floatArrayOf(0.12f, 0.12f, 0.18f, 0.18f, 0.18f, 0.22f)
+        val colWidths = floatArrayOf(0.14f, 0.14f, 0.16f, 0.16f, 0.16f, 0.24f)
         val colX = FloatArray(colWidths.size + 1)
         colX[0] = startX
         for (i in colWidths.indices) {
             colX[i + 1] = colX[i] + (tableWidth * colWidths[i])
         }
 
-        val headerLabels = arrayOf("Sieve (mm)", "Size (in)", "Retained (g)", "% Retained", "% Passing", "Specifications")
+        val headerLabels = arrayOf("Sieve (mm)", "Designation", "Retained (g)", "% Retained", "% Passing", "Specifications")
 
-        // Draw Header
         val headerRect = RectF(startX, y, startX + tableWidth, y + TABLE_HEADER_HEIGHT)
         val paintHeaderBg = Paint().apply { color = Color.parseColor("#E0E0E0"); style = Paint.Style.FILL }
         canvas.drawRect(headerRect, paintHeaderBg)
@@ -151,26 +153,34 @@ class SieveReportRenderer {
         }
         y += TABLE_HEADER_HEIGHT
 
-        // Draw Rows
         paintTextNormal.textAlign = Paint.Align.CENTER
         data.forEachIndexed { index, sieve ->
             val rowRect = RectF(startX, y, startX + tableWidth, y + TABLE_ROW_HEIGHT)
             if (index % 2 == 1) canvas.drawRect(rowRect, paintTableFillOdd)
 
-            drawCellText(canvas, String.format("%.2f", sieve.sizeMm), colX[0], colX[1], y)
-            drawCellText(canvas, getSieveName(sieve.sizeMm), colX[1], colX[2], y)
+            val sizeStr = if (sieve.isPan) "-" else String.format("%.2f", sieve.sizeMm)
+            drawCellText(canvas, sizeStr, colX[0], colX[1], y)
+            drawCellText(canvas, sieve.name, colX[1], colX[2], y)
             drawCellText(canvas, String.format("%.1f", sieve.getRetainedDouble()), colX[2], colX[3], y)
-            drawCellText(canvas, String.format("%.1f", sieve.percentRetained), colX[3], colX[4], y)
+            val pctRetStr = if (sieve.isPan) "-" else String.format("%.1f", sieve.percentRetained)
+            drawCellText(canvas, pctRetStr, colX[3], colX[4], y)
 
-            // Highlight Percent Passing
+            val pctPassStr = if (sieve.isPan) "-" else String.format("%.1f", sieve.percentPassing)
             val oldTypeface = paintTextNormal.typeface
             paintTextNormal.typeface = Typeface.DEFAULT_BOLD
-            drawCellText(canvas, String.format("%.1f", sieve.percentPassing), colX[4], colX[5], y)
+            drawCellText(canvas, pctPassStr, colX[4], colX[5], y)
             paintTextNormal.typeface = oldTypeface
 
-            drawCellText(canvas, "-", colX[5], colX[6], y) // Spec placeholder
+            // Specifications Column
+            var specStr = "-"
+            if (!sieve.isPan && spec != null) {
+                val limit = spec.limits.find { abs(it.sizeMm - sieve.sizeMm) < 0.0001 }
+                if (limit != null) {
+                    specStr = "${limit.minPassing.toInt()}-${limit.maxPassing.toInt()}"
+                }
+            }
+            drawCellText(canvas, specStr, colX[5], colX[6], y)
 
-            // Vertical lines
             for (i in 1 until colX.size - 1) {
                 canvas.drawLine(colX[i], y, colX[i], y + TABLE_ROW_HEIGHT, paintLine)
             }
@@ -207,7 +217,6 @@ class SieveReportRenderer {
         val logRange = logMax - logMin
         val graphWidth = graphRight - graphLeft
 
-        // X-Axis (Logarithmic)
         var currentVal = xMin
         while (currentVal <= xMax * 1.01) {
             val xPos = getXPos(currentVal, graphLeft, graphWidth, logMax, logRange)
@@ -218,7 +227,6 @@ class SieveReportRenderer {
             currentVal *= 10.0
         }
 
-        // Minor grid lines for log scale
         currentVal = xMin
         for (cycle in 0..3) {
             val base = currentVal
@@ -231,7 +239,6 @@ class SieveReportRenderer {
             currentVal *= 10.0
         }
 
-        // Y-Axis (Linear)
         val graphHeight = graphBottom - graphTop
         for (i in 0..10) {
             val value = i * 10
@@ -250,7 +257,6 @@ class SieveReportRenderer {
         canvas.drawText("Percent Passing (%)", graphLeft - 28f, graphTop + graphHeight/2, paintTextNormal)
         canvas.restore()
 
-        // Plot the Curve
         if (data.isEmpty()) return
         val path = Path()
         var firstPoint = true
@@ -278,47 +284,62 @@ class SieveReportRenderer {
         val margin = 40f
         val boxWidth = width
         
-        // Draw Background Box
         val boxRect = RectF(margin, y, margin + boxWidth, y + SUMMARY_BOX_HEIGHT)
         canvas.drawRect(boxRect, paintBoxBg)
         canvas.drawRect(boxRect, paintLine)
 
-        var currentY = y + 18f
+        var currentY = y + 20f
         paintTextTitle.textAlign = Paint.Align.LEFT
-        canvas.drawText("SUMMARY & CLASSIFICATION", margin + 10f, currentY, paintTextTitle)
+        canvas.drawText("SUMMARY & CLASSIFICATION", margin + 15f, currentY, paintTextTitle)
         
-        currentY += 22f
+        currentY += 25f
         val col1 = margin + 15f
-        val col2 = margin + boxWidth * 0.33f
-        val col3 = margin + boxWidth * 0.66f
+        val col2 = margin + boxWidth * 0.35f
+        val col3 = margin + boxWidth * 0.70f
+
+        paintTextBold.textAlign = Paint.Align.LEFT
+        paintTextNormal.textAlign = Paint.Align.LEFT
 
         // D-Values
-        paintTextNormal.textAlign = Paint.Align.LEFT
         canvas.drawText("D10: ${formatD(result.d10)} mm", col1, currentY, paintTextNormal)
         canvas.drawText("D30: ${formatD(result.d30)} mm", col2, currentY, paintTextNormal)
         canvas.drawText("D60: ${formatD(result.d60)} mm", col3, currentY, paintTextNormal)
 
-        currentY += 18f
+        currentY += 20f
+        // Cu, Cc
         canvas.drawText("Cu: ${formatD(result.cu)}", col1, currentY, paintTextNormal)
         canvas.drawText("Cc: ${formatD(result.cc)}", col2, currentY, paintTextNormal)
 
-        currentY += 22f
+        currentY += 20f
         // Fractions
         canvas.drawText("Gravel: ${String.format("%.1f", result.percentGravel)}%", col1, currentY, paintTextNormal)
         canvas.drawText("Sand: ${String.format("%.1f", result.percentSand)}%", col2, currentY, paintTextNormal)
         canvas.drawText("Fines: ${String.format("%.1f", result.percentFines)}%", col3, currentY, paintTextNormal)
 
-        // Classifications
+        // Classifications - Separated
         if (result.classification != null) {
-            currentY += 22f
+            currentY += 30f
             val uscs = result.classification.uscs
             val aashto = result.classification.aashto
             
-            canvas.drawText("USCS: ", col1, currentY, paintTextBold)
-            canvas.drawText("${uscs.groupSymbol} (${uscs.groupNameFallback})", col1 + 40f, currentY, paintTextNormal)
+            // USCS Section - Modified to split into two lines
+            canvas.drawText("USCS Classification:", col1, currentY, paintTextBold)
+            canvas.drawText(uscs.groupSymbol, col1 + 130f, currentY, paintTextBold) // Symbol on first line
             
-            canvas.drawText("AASHTO: ", col3 - 20f, currentY, paintTextBold)
-            canvas.drawText("${aashto.groupName} (${aashto.groupIndex})", col3 + 35f, currentY, paintTextNormal)
+            currentY += 15f
+            canvas.drawText(uscs.groupNameFallback, col1, currentY, paintTextNormal) // Description on second line
+            
+            currentY += 25f
+            // AASHTO Section
+            canvas.drawText("AASHTO Classification:", col1, currentY, paintTextBold)
+            canvas.drawText("${aashto.groupName} (${aashto.groupIndex}) - ${aashto.descriptionFallback}", col1 + 130f, currentY, paintTextNormal)
+            
+            // Atterberg Limits (if provided)
+            if (report.parameters.liquidLimit.isNotEmpty()) {
+                currentY += 25f
+                val paintAtterberg = Paint(paintTextNormal).apply { textSize = 9f; textAlign = Paint.Align.LEFT }
+                canvas.drawText("Atterberg Limits:  LL: ${report.parameters.liquidLimit}   PL: ${report.parameters.plasticLimit}   PI: ${report.parameters.getPI()}", col1, currentY, paintAtterberg)
+            }
         }
     }
 
@@ -330,26 +351,5 @@ class SieveReportRenderer {
         val logVal = log10(value.coerceAtLeast(0.0001))
         val ratio = (logMax - logVal) / logRange
         return (left + (ratio * width)).toFloat()
-    }
-
-    private fun getSieveName(mm: Double): String {
-        return when {
-            mm >= 75.0 -> "3\""
-            mm >= 50.0 -> "2\""
-            mm >= 37.5 -> "1.5\""
-            mm >= 25.0 -> "1\""
-            mm >= 19.0 -> "3/4\""
-            mm >= 12.5 -> "1/2\""
-            mm >= 9.5 -> "3/8\""
-            mm >= 4.75 -> "#4"
-            mm >= 2.00 -> "#10"
-            mm >= 0.850 -> "#20"
-            mm >= 0.425 -> "#40"
-            mm >= 0.250 -> "#60"
-            mm >= 0.150 -> "#100"
-            mm >= 0.075 -> "#200"
-            mm == 0.0 -> "Pan"
-            else -> String.format("%.3f", mm)
-        }
     }
 }

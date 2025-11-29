@@ -1,6 +1,7 @@
 package com.example.soillab.sieveanalysis.repo
 
 import com.example.soillab.data.ReportDao
+import com.example.soillab.data.SieveDao
 import com.example.soillab.data.Specification
 import com.example.soillab.sieveanalysis.SieveAnalysisReport
 import kotlinx.coroutines.flow.Flow
@@ -28,25 +29,26 @@ interface SieveRepository {
  */
 @Singleton
 class SieveRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val sieveDao: SieveDao,
+    private val reportDao: ReportDao // Inject the general ReportDao for CustomSpecs
 ) : SieveRepository {
 
     override fun getReportsForBorehole(boreholeId: String): Flow<List<SieveAnalysisReport>> {
-        return reportDao.getSieveAnalysisReportsForBorehole(boreholeId)
+        return sieveDao.getSieveAnalysisReportsForBorehole(boreholeId)
     }
 
     override suspend fun getReportById(id: String): SieveAnalysisReport? {
-        return reportDao.getSieveAnalysisReportById(id)
+        return sieveDao.getSieveAnalysisReportById(id)
     }
 
     override suspend fun saveReport(report: SieveAnalysisReport) {
-        reportDao.insertSieveAnalysisReport(report)
+        sieveDao.insertSieveAnalysisReport(report)
     }
 
     override suspend fun deleteReport(reportId: String) {
-        val report = reportDao.getSieveAnalysisReportById(reportId)
+        val report = sieveDao.getSieveAnalysisReportById(reportId)
         if (report != null) {
-            reportDao.deleteSieveAnalysisReport(report)
+            sieveDao.deleteSieveAnalysisReport(report)
         }
     }
 

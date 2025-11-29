@@ -1,6 +1,7 @@
 package com.example.soillab.resilientmodulus.repo
 
 import com.example.soillab.data.ReportDao
+import com.example.soillab.data.ResilientModulusDao
 import com.example.soillab.resilientmodulus.ResilientModulusReport
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -14,7 +15,7 @@ interface ResilientModulusRepository {
 }
 
 class ResilientModulusRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: ResilientModulusDao
 ) : ResilientModulusRepository {
 
     override val allReports: Flow<List<ResilientModulusReport>> =

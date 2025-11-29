@@ -28,7 +28,10 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.UUID
 import javax.inject.Inject
-import com.example.soillab.R // Import R
+import com.example.soillab.R
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class SieveUiState(
     val testInfo: TestInfo = TestInfo(),
@@ -38,6 +41,7 @@ data class SieveUiState(
     val isLoading: Boolean = false,
     val currentReportId: String? = null,
     val selectedBorehole: Borehole? = null,
+    val linkedProject: Project? = null,
     val availableSpecs: List<SieveSpecification> = emptyList(),
     val selectedSpec: SieveSpecification? = null
 )
@@ -133,21 +137,23 @@ class SieveAnalysisViewModel @Inject constructor(
                         sieves = result.sieves
                     )
                 }
-            } catch (_: Exception) {
-                // Log or handle error if needed, but 'e' is not used
-            }
+            } catch (_: Exception) {}
         }
     }
 
     private fun initNewReport() {
         viewModelScope.launch {
-            val borehole =
-                if (boreholeIdArg.isNotEmpty()) projectRepository.getBoreholeById(boreholeIdArg) else null
+            val borehole = if (boreholeIdArg.isNotEmpty()) projectRepository.getBoreholeById(boreholeIdArg) else null
+            val project = borehole?.let { projectRepository.getProjectById(it.projectId) }
             _uiState.update {
                 it.copy(
                     selectedBorehole = borehole,
+                    linkedProject = project,
                     testInfo = it.testInfo.copy(
-                        boreholeNo = borehole?.boreholeName ?: ""
+                        boreholeNo = borehole?.boreholeName ?: "",
+                        projectName = project?.projectName ?: "",
+                        clientName = project?.clientName ?: "",
+                        location = project?.location ?: ""
                     ),
                     sieves = sieveLogic.getSievesForType(SampleType.SOIL),
                     currentReportId = null
@@ -202,18 +208,67 @@ class SieveAnalysisViewModel @Inject constructor(
     }
 
     fun loadExampleData() {
-        val totalWeight = 1000.0
+        val currentType = _uiState.value.parameters.sampleType
+        if (currentType == SampleType.SOIL) {
+            loadSoilExample()
+        } else {
+            loadAggregateExample()
+        }
+    }
+
+    private fun loadSoilExample() {
+        val totalWeight = 1500.0
         val exampleSieves = _uiState.value.sieves.map { s ->
-            when (s.sizeMm) {
-                19.0 -> s.copy(retainedWeight = "0")
-                9.5 -> s.copy(retainedWeight = "50")
-                4.75 -> s.copy(retainedWeight = "150")
-                2.0 -> s.copy(retainedWeight = "200")
-                0.425 -> s.copy(retainedWeight = "300")
-                0.075 -> s.copy(retainedWeight = "200")
-                0.0 -> s.copy(retainedWeight = "100")
-                else -> s.copy(retainedWeight = "0")
+            val weight = when (s.sizeMm) {
+                25.0 -> "0"
+                19.0 -> "0"
+                9.5 -> "120"
+                4.75 -> "230"
+                2.00 -> "350"
+                0.85 -> "250"
+                0.425 -> "200"
+                0.25 -> "150"
+                0.15 -> "100"
+                0.075 -> "70"
+                0.0 -> "30" 
+                else -> "0"
             }
+            s.copy(retainedWeight = weight)
+        }
+        _uiState.update {
+            it.copy(
+                parameters = it.parameters.copy(
+                    initialWeight = totalWeight.toString(),
+                    sampleType = SampleType.SOIL,
+                    liquidLimit = "35",
+                    plasticLimit = "22"
+                ),
+                sieves = exampleSieves
+            )
+        }
+    }
+
+    private fun loadAggregateExample() {
+        val totalWeight = 5000.0
+        val exampleSieves = _uiState.value.sieves.map { s ->
+            val weight = when (s.sizeMm) {
+                50.0 -> "0"
+                37.5 -> "0"
+                25.0 -> "500"
+                19.0 -> "800"
+                12.5 -> "1200"
+                9.5 -> "900"
+                4.75 -> "1100"
+                2.36 -> "300"
+                1.18 -> "100"
+                0.60 -> "50"
+                0.30 -> "30"
+                0.15 -> "10"
+                0.075 -> "5"
+                0.0 -> "5" 
+                else -> "0"
+            }
+            s.copy(retainedWeight = weight)
         }
         _uiState.update {
             it.copy(
@@ -231,11 +286,17 @@ class SieveAnalysisViewModel @Inject constructor(
             try {
                 val s = _uiState.value
                 val r = s.result ?: return@launch
+                var updatedTestInfo = s.testInfo
+                if (s.selectedBorehole == null && updatedTestInfo.sampleNo.isBlank()) {
+                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                    updatedTestInfo = updatedTestInfo.copy(sampleNo = "UNLNKD_$timestamp")
+                }
+
                 val report = SieveAnalysisReport(
                     id = s.currentReportId ?: UUID.randomUUID().toString(),
                     boreholeId = s.selectedBorehole?.boreholeId?.toString()
                         ?: boreholeIdArg,
-                    testInfo = s.testInfo,
+                    testInfo = updatedTestInfo,
                     parameters = s.parameters,
                     sieves = s.sieves.toList(),
                     result = r,
@@ -243,11 +304,11 @@ class SieveAnalysisViewModel @Inject constructor(
                 )
                 repository.saveReport(report)
                 _userMessage.emit(context.getString(R.string.report_saved_success))
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 _userMessage.emit(
                     context.getString(
                         R.string.error_saving_report_message,
-                        "Unknown error"
+                        e.message ?: "Unknown error"
                     )
                 )
             }
@@ -288,25 +349,23 @@ class SieveAnalysisViewModel @Inject constructor(
                     ?: if (boreholeIdArg.isNotEmpty()) projectRepository.getBoreholeById(
                         boreholeIdArg
                     ) else null
-                val project =
-                    if (borehole != null) projectRepository.getProjectById(borehole.projectId) else null
+                val project = state.linkedProject ?: borehole?.let { projectRepository.getProjectById(it.projectId) }
 
                 val finalBorehole = borehole ?: Borehole(
                     boreholeName = state.testInfo.boreholeNo.ifEmpty {
-                        context.getString(
-                            R.string.not_available_abbr
-                        )
+                        context.getString(R.string.not_available_abbr)
                     },
+                    boreholeId = UUID.randomUUID(),
                     projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
                     depth = null,
                     latitude = null,
                     longitude = null
                 )
                 val finalProject = project ?: Project(
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
-                    projectName = "General Project",
-                    clientName = "Client",
-                    location = null
+                    id = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                    projectName = state.testInfo.projectName.ifEmpty { "General Project" },
+                    clientName = state.testInfo.clientName.ifEmpty { "Client" },
+                    location = state.testInfo.location.ifEmpty { null }
                 )
 
                 val profile = profileDao.getProfile()
@@ -369,8 +428,8 @@ class SieveAnalysisViewModel @Inject constructor(
     private fun loadReportForEditing(id: String) {
         viewModelScope.launch {
             repository.getReportById(id)?.let { r ->
-                val bh =
-                    if (r.boreholeId.isNotEmpty()) projectRepository.getBoreholeById(r.boreholeId) else null
+                val bh = if (r.boreholeId.isNotEmpty()) projectRepository.getBoreholeById(r.boreholeId) else null
+                val proj = bh?.let { projectRepository.getProjectById(it.projectId) }
                 _uiState.update {
                     it.copy(
                         testInfo = r.testInfo,
@@ -379,6 +438,7 @@ class SieveAnalysisViewModel @Inject constructor(
                         result = r.result,
                         currentReportId = r.id,
                         selectedBorehole = bh,
+                        linkedProject = proj,
                         selectedSpec = it.availableSpecs.find { s -> s.id == r.selectedSpecId }
                     )
                 }
@@ -391,11 +451,20 @@ class SieveAnalysisViewModel @Inject constructor(
     }
 
     fun onBoreholeSelected(bh: Borehole) {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = bh,
-                testInfo = it.testInfo.copy(boreholeNo = bh.boreholeName)
-            )
+        viewModelScope.launch {
+            val proj = projectRepository.getProjectById(bh.projectId)
+            _uiState.update {
+                it.copy(
+                    selectedBorehole = bh,
+                    linkedProject = proj,
+                    testInfo = it.testInfo.copy(
+                        boreholeNo = bh.boreholeName,
+                        projectName = proj?.projectName ?: it.testInfo.projectName,
+                        clientName = proj?.clientName ?: it.testInfo.clientName,
+                        location = proj?.location ?: it.testInfo.location
+                    )
+                )
+            }
         }
     }
 
@@ -403,7 +472,8 @@ class SieveAnalysisViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 selectedBorehole = null,
-                testInfo = it.testInfo.copy(boreholeNo = "")
+                linkedProject = null,
+                // We keep the testInfo as it might have manual overrides
             )
         }
     }

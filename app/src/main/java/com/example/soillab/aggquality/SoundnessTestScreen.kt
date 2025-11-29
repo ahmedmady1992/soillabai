@@ -1,5 +1,7 @@
 package com.example.soillab.aggquality
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -38,13 +41,19 @@ fun SoundnessTestScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-
+    val context = LocalContext.current
+    var isExporting by remember { mutableStateOf(false) }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
         viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
+    }
+     LaunchedEffect(Unit) {
+        viewModel.userMessage.collect {
+            it?.let { snackbarHostState.showSnackbar(context.getString(it)) }
+        }
     }
 
     if (showBoreholeSelector) {
@@ -79,9 +88,34 @@ fun SoundnessTestScreen(
                             Icon(Icons.Outlined.EditNote, contentDescription = "Edit Report Header")
                         }
                         IconButton(onClick = { viewModel.saveReport() }) { Icon(Icons.Default.Save, "Save") }
+                        IconButton(onClick = {
+                            isExporting = true
+                            viewModel.exportToPdf(
+                                onComplete = { uri ->
+                                    isExporting = false
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "application/pdf")
+                                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    }
+                                    try {
+                                        context.startActivity(Intent.createChooser(intent, "Open Report"))
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "No PDF viewer found.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onError = { error ->
+                                    isExporting = false
+                                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        }, enabled = !isExporting && uiState.result != null) {
+                            if (isExporting) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            else Icon(Icons.Default.PictureAsPdf, contentDescription = "Export to PDF")
+                        }
                     }
                 )
-            }
+            },
+             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { padding ->
             LazyColumn(
                 modifier = Modifier
@@ -92,19 +126,16 @@ fun SoundnessTestScreen(
             ) {
                 item {
                     SectionCard(title = "Project Identifiers", icon = Icons.Outlined.Business) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            IdentityRow(
-                                label = "Location/BH",
-                                value = uiState.selectedBorehole?.boreholeName ?: "Not Linked",
-                                onAction = { viewModel.requestBoreholeLink() },
-                                actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
-                            )
-                        }
+                        IdentityRow(
+                            label = "Location/BH",
+                            value = uiState.selectedBorehole?.boreholeName ?: "Not Linked",
+                            onAction = { viewModel.requestBoreholeLink() },
+                            actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
+                        )
                     }
                 }
                 item {
                     DataPanel(title = "Settings") {
-                        // Solution Type
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Solution:", style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.width(8.dp))
@@ -120,15 +151,10 @@ fun SoundnessTestScreen(
                                 label = { Text("Magnesium Sulfate") }
                             )
                         }
-
                         Spacer(Modifier.height(8.dp))
-
                         NeuralInput(
                             value = uiState.data.specLimit,
-                            onValueChange = {
-                                // تحديث مباشر للبيانات (لأن ViewModel لا يملك دالة خاصة لـ specLimit)
-                                viewModel.onDataChange(uiState.data.copy(specLimit = it))
-                            },
+                            onValueChange = { viewModel.onDataChange(uiState.data.copy(specLimit = it)) },
                             label = "Max Loss (%)",
                             keyboardType = KeyboardType.Number
                         )
@@ -150,7 +176,7 @@ fun SoundnessTestScreen(
                                     label = "Final (g)", modifier = Modifier.weight(1f)
                                 )
                             }
-                            Divider(Modifier.padding(vertical = 8.dp))
+                            if(index < uiState.data.fractions.lastIndex) Divider(Modifier.padding(vertical = 8.dp))
                         }
                     }
                 }
@@ -187,91 +213,39 @@ fun SoundnessDrawerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Report Header",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = "Close Drawer")
-                }
+                Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
             }
             HorizontalDivider()
-
             Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text("Sample No.") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text("Depth (m)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text("Sample Description") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text("Test Date") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text("Tested By") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text("Checked By") },
-                modifier = Modifier.fillMaxWidth()
-            )
+            OutlinedTextField(value = testInfo.sampleNo, onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) }, label = { Text(stringResource(R.string.sample_no)) }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = testInfo.depth, onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) }, label = { Text(stringResource(R.string.borehole_depth_m_label)) }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = testInfo.sampleDescription, onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) }, label = { Text(stringResource(R.string.sample_description)) }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = testInfo.testDate, onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) }, label = { Text(stringResource(R.string.test_date)) }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = testInfo.testedBy, onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) }, label = { Text(stringResource(R.string.tested_by)) }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = testInfo.checkedBy, onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) }, label = { Text(stringResource(R.string.checked_by)) }, modifier = Modifier.fillMaxWidth())
         }
     }
-}
-
-// إضافة دالة مساعدة في ViewModel إذا لزم الأمر، أو استخدام copy مباشرة في UI
-// في هذا الحل، افترضنا أن SoundnessTestViewModel لا يملك onDataChange، لذا سنضيفها هنا كـ extension أو نعتمد على المتوفر.
-// بما أننا لا نستطيع تعديل VM هنا، سنضيف دالة مساعدة وهمية داخل الملف:
-fun SoundnessTestViewModel.onDataChange(newData: SoundnessData) {
-    // هذه مجرد تلميح، في الواقع يجب أن تكون الدالة موجودة في VM
-    // إذا لم تكن موجودة، استخدم existing methods
-    // في SoundnessTestViewModel لديك onSolutionTypeChange، ولكن ليس للـ specLimit
-    // الحل: إضافة onDataChange في ViewModel (تم إرساله سابقاً) أو استخدام الطريقة المتاحة.
-    // سنفترض وجود onDataChange في الـ ViewModel المحدث (راجع الرد السابق).
 }
 
 @Composable
 fun SoundnessResultPanel(result: SoundnessTestResult, specLimit: Double?) {
     val isPass = specLimit == null || result.weightedAverageLoss <= specLimit
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Results", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            ResultDisplay(
-                title = "Weighted Average Loss",
-                value = String.format(Locale.US, "%.1f%%", result.weightedAverageLoss),
-                isPrimary = true,
-                valueColor = if (isPass) Green500 else MaterialTheme.colorScheme.error
+    DataPanel(title = "Results") {
+        ResultDisplay(
+            title = "Weighted Average Loss",
+            value = String.format(Locale.US, "%.1f%%", result.weightedAverageLoss),
+            isPrimary = true,
+            valueColor = if (isPass) Green500 else MaterialTheme.colorScheme.error
+        )
+        if (specLimit != null) {
+            Text(
+                text = if (isPass) "PASS (Limit: ${String.format(Locale.US, "%.1f%%", specLimit)})"
+                       else "FAIL (Limit: ${String.format(Locale.US, "%.1f%%", specLimit)})",
+                color = if (isPass) Green500 else MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.End)
             )
-            if (specLimit != null) {
-                Text(
-                    text = if (isPass) "PASS" else "FAIL",
-                    color = if (isPass) Green500 else MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.End)
-                )
-            }
         }
     }
 }
