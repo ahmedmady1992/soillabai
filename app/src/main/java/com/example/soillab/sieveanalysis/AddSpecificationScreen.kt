@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
@@ -24,7 +24,7 @@ import com.example.soillab.ui.components.NeuralInput
 @Composable
 fun AddSpecificationScreen(
     onNavigateBack: () -> Unit,
-    viewModel: SieveAnalysisViewModel = hiltViewModel()
+    viewModel: AddSpecificationViewModel = hiltViewModel()
 ) {
     var specName by remember { mutableStateOf("") }
     var limits by remember { mutableStateOf(listOf(SpecLimit(0.0, 0.0, 100.0))) }
@@ -35,7 +35,7 @@ fun AddSpecificationScreen(
                 title = { Text(stringResource(R.string.custom_spec_panel_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {

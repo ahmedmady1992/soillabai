@@ -2,52 +2,102 @@ package com.example.soillab.reports
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.*
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class ReportsHubUiState(
+// Import all specific DAOs
+import com.example.soillab.data.AtterbergDao
+import com.example.soillab.data.SieveDao
+import com.example.soillab.data.ProctorDao
+import com.example.soillab.data.CbrDao
+import com.example.soillab.data.SandConeDao
+import com.example.soillab.data.SpecificGravityDao
+import com.example.soillab.data.AggregateReportDao
+import com.example.soillab.data.HydrometerDao
+import com.example.soillab.data.UnconfinedTestDao
+import com.example.soillab.data.DirectShearDao
+import com.example.soillab.data.TriaxialTestDao
+import com.example.soillab.data.ConsolidationTestDao
+import com.example.soillab.data.PermeabilityDao
+import com.example.soillab.data.MaterialStrengthDao
+import com.example.soillab.data.ResilientModulusDao
+import com.example.soillab.data.FwdDao
+import com.example.soillab.data.OversizeCorrectionDao
+import com.example.soillab.data.LaAbrasionDao
+import com.example.soillab.data.ParticleShapeDao
+import com.example.soillab.data.SoundnessDao
+import com.example.soillab.data.ClayLumpsDao
+import com.example.soillab.data.SandEquivalentDao
+import com.example.soillab.data.DcpDao
+
+data class ReportsUiState(
     val recentReports: List<ReportSummary> = emptyList(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = false
 )
 
 @HiltViewModel
 class ReportsViewModel @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: ReportDao,
+    private val atterbergDao: AtterbergDao,
+    private val sieveDao: SieveDao,
+    private val proctorDao: ProctorDao,
+    private val cbrDao: CbrDao,
+    private val sandConeDao: SandConeDao,
+    private val specificGravityDao: SpecificGravityDao,
+    private val aggregateReportDao: AggregateReportDao,
+    private val hydrometerDao: HydrometerDao,
+    private val unconfinedTestDao: UnconfinedTestDao,
+    private val directShearDao: DirectShearDao,
+    private val triaxialTestDao: TriaxialTestDao,
+    private val consolidationTestDao: ConsolidationTestDao,
+    private val permeabilityDao: PermeabilityDao,
+    private val materialStrengthDao: MaterialStrengthDao,
+    private val resilientModulusDao: ResilientModulusDao,
+    private val fwdDao: FwdDao,
+    private val oversizeCorrectionDao: OversizeCorrectionDao,
+    private val laAbrasionDao: LaAbrasionDao,
+    private val particleShapeDao: ParticleShapeDao,
+    private val soundnessDao: SoundnessDao,
+    private val clayLumpsDao: ClayLumpsDao,
+    private val sandEquivalentDao: SandEquivalentDao,
+    private val dcpDao: DcpDao
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ReportsHubUiState())
-    val uiState: StateFlow<ReportsHubUiState> = _uiState.asStateFlow()
+    private val hiddenTestTypes = setOf(AppScreen.FWD.name, AppScreen.MATERIAL_STRENGTH.name)
 
-    init {
-        loadRecentReports()
-    }
-
-    private fun loadRecentReports() {
-        viewModelScope.launch {
-            // نراقب جدول الملخصات فقط - سريع جداً
-            reportDao.getAllRecentSummaries().collect { summaries ->
-                _uiState.value = ReportsHubUiState(
-                    recentReports = summaries,
-                    isLoading = false
-                )
-            }
+    // UI State for non-paging screens like SavedReportsScreen
+    val uiState: StateFlow<ReportsUiState> = reportDao.getAllRecentSummaries()
+        .map { summaries -> 
+            ReportsUiState(recentReports = summaries.filter { it.testType !in hiddenTestTypes }) 
         }
-    }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ReportsUiState(isLoading = true)
+        )
 
-    // دالة حذف التقرير (نفس المنطق الموحد)
+    // Paging for Reports Hub
+    val reportsPagingData: Flow<PagingData<ReportSummary>> = Pager(
+        config = PagingConfig(
+            pageSize = 20,
+            enablePlaceholders = false,
+            initialLoadSize = 20
+        ),
+        pagingSourceFactory = { reportDao.getAllRecentSummariesPaging() }
+    ).flow.map { pagingData ->
+        pagingData.filter { it.testType !in hiddenTestTypes }
+    }.cachedIn(viewModelScope)
+
     fun deleteReport(summary: ReportSummary) {
         viewModelScope.launch {
             reportDao.deleteReportSummary(summary.reportId)
-
-            // حذف التفاصيل بناءً على النوع
-            // تحويل اسم الـ Enum النصي المخزن في قاعدة البيانات إلى كائن Enum
+            
             val screenType = try {
                 AppScreen.valueOf(summary.testType)
             } catch (_: Exception) {
@@ -56,30 +106,30 @@ class ReportsViewModel @Inject constructor(
 
             if (screenType != null) {
                 when (screenType) {
-                    AppScreen.ATTERBERG_LIMITS_TEST -> reportDao.deleteAtterbergReportById(summary.reportId)
-                    AppScreen.SIEVE_ANALYSIS -> reportDao.deleteSieveReportById(summary.reportId)
-                    AppScreen.PROCTOR_TEST -> reportDao.deleteProctorReportById(summary.reportId)
-                    AppScreen.CBR_TEST -> reportDao.deleteCbrReportById(summary.reportId)
-                    AppScreen.FIELD_DENSITY -> reportDao.deleteSandConeReportById(summary.reportId)
-                    AppScreen.SPECIFIC_GRAVITY -> reportDao.deleteSpecificGravityReportById(summary.reportId)
-                    AppScreen.AGGREGATE_SG -> reportDao.deleteAggregateSgReportById(summary.reportId)
-                    AppScreen.AGGREGATE_UNIT_WEIGHT -> reportDao.deleteUnitWeightReportById(summary.reportId)
-                    AppScreen.HYDROMETER -> reportDao.deleteHydrometerReportById(summary.reportId)
-                    AppScreen.UNCONFINED_TEST -> reportDao.deleteUnconfinedReportById(summary.reportId)
-                    AppScreen.DIRECT_SHEAR -> reportDao.deleteDirectShearReportById(summary.reportId)
-                    AppScreen.TRIAXIAL_TEST -> reportDao.deleteTriaxialReportById(summary.reportId)
-                    AppScreen.CONSOLIDATION_TEST -> reportDao.deleteConsolidationReportById(summary.reportId)
-                    AppScreen.MATERIAL_STRENGTH -> reportDao.deleteMaterialStrengthReportById(summary.reportId)
-                    AppScreen.PERMEABILITY -> reportDao.deletePermeabilityReportById(summary.reportId)
-                    AppScreen.CLAY_LUMPS_TEST -> reportDao.deleteClayLumpsReportById(summary.reportId)
-                    AppScreen.LA_ABRASION_TEST -> reportDao.deleteLAAbrasionReportById(summary.reportId)
-                    AppScreen.PARTICLE_SHAPE_TEST -> reportDao.deleteParticleShapeReportById(summary.reportId)
-                    AppScreen.SAND_EQUIVALENT_TEST -> reportDao.deleteSandEquivalentReportById(summary.reportId)
-                    AppScreen.SOUNDNESS_TEST -> reportDao.deleteSoundnessReportById(summary.reportId)
-                    AppScreen.DCP -> reportDao.deleteDCPReportById(summary.reportId)
-                    AppScreen.FWD -> reportDao.deleteFWDReportById(summary.reportId)
-                    AppScreen.OVERSIZE_CORRECTION -> reportDao.deleteOversizeCorrectionReportById(summary.reportId)
-                    AppScreen.RESILIENT_MODULUS -> reportDao.deleteResilientModulusReportById(summary.reportId)
+                    AppScreen.ATTERBERG_LIMITS_TEST -> atterbergDao.deleteTestById(summary.reportId)
+                    AppScreen.SIEVE_ANALYSIS -> sieveDao.deleteTestById(summary.reportId)
+                    AppScreen.PROCTOR_TEST -> proctorDao.deleteTestById(summary.reportId)
+                    AppScreen.CBR_TEST -> cbrDao.deleteTestById(summary.reportId)
+                    AppScreen.FIELD_DENSITY -> sandConeDao.deleteTestById(summary.reportId)
+                    AppScreen.SPECIFIC_GRAVITY -> specificGravityDao.deleteTestById(summary.reportId)
+                    AppScreen.AGGREGATE_SG -> aggregateReportDao.deleteAggregateSgTestById(summary.reportId)
+                    AppScreen.AGGREGATE_UNIT_WEIGHT -> aggregateReportDao.deleteUnitWeightTestById(summary.reportId)
+                    AppScreen.HYDROMETER -> hydrometerDao.deleteTestById(summary.reportId)
+                    AppScreen.UNCONFINED_TEST -> unconfinedTestDao.deleteTestById(summary.reportId)
+                    AppScreen.DIRECT_SHEAR -> directShearDao.deleteTestById(summary.reportId)
+                    AppScreen.TRIAXIAL_TEST -> triaxialTestDao.deleteTestById(summary.reportId)
+                    AppScreen.CONSOLIDATION_TEST -> consolidationTestDao.deleteTestById(summary.reportId)
+                    AppScreen.MATERIAL_STRENGTH -> materialStrengthDao.deleteTestById(summary.reportId)
+                    AppScreen.PERMEABILITY -> permeabilityDao.deleteTestById(summary.reportId)
+                    AppScreen.CLAY_LUMPS_TEST -> clayLumpsDao.deleteTestById(summary.reportId)
+                    AppScreen.LA_ABRASION_TEST -> laAbrasionDao.deleteTestById(summary.reportId)
+                    AppScreen.PARTICLE_SHAPE_TEST -> particleShapeDao.deleteTestById(summary.reportId)
+                    AppScreen.SAND_EQUIVALENT_TEST -> sandEquivalentDao.deleteTestById(summary.reportId)
+                    AppScreen.SOUNDNESS_TEST -> soundnessDao.deleteTestById(summary.reportId)
+                    AppScreen.DCP -> dcpDao.deleteTestById(summary.reportId)
+                    AppScreen.FWD -> fwdDao.deleteTestById(summary.reportId)
+                    AppScreen.OVERSIZE_CORRECTION -> oversizeCorrectionDao.deleteTestById(summary.reportId)
+                    AppScreen.RESILIENT_MODULUS -> resilientModulusDao.deleteTestById(summary.reportId)
                     else -> {}
                 }
             }

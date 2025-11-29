@@ -7,7 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -16,14 +16,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.soillab.R
+import com.example.soillab.cbr.TestStandard
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.Borehole
 
-/**
- * مكون جديد لإدارة ربط الجسّات (Boreholes) بشكل اختياري.
- * يعرض إما حالة "غير مرتبط" مع زر للربط، أو حالة "مرتبط" مع زر لإلغاء الربط.
- * يتحكم أيضاً في إمكانية تحرير `TestInfoSection`.
- */
 @Composable
 fun BoreholeLinker(
     selectedBorehole: Borehole?,
@@ -87,64 +83,133 @@ fun BoreholeLinker(
     }
 }
 
-/**
- * تم نقل هذا المكون من SharedComponents.kt
- * تمت إضافة معلمة `isEnabled` للتحكم في الحقول عند ربط الجسّة.
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TestInfoSection(
     info: TestInfo,
     onInfoChange: (TestInfo) -> Unit,
-    isEnabled: Boolean = true // 🟢 جديد: للتحكم في التحرير
+    isEnabled: Boolean = true
 ) {
     DataPanel(
         title = stringResource(R.string.project_identifiers),
-        // 🟢 جديد: تطبيق Alpha لجعلها تبدو معطلة
-        modifier = Modifier.alpha(if (isEnabled) 1.0f else 0.6f)
+        modifier = Modifier.alpha(1.0f)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Project Identification", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+
             NeuralInput(
-                value = info.boreholeNo,
-                onValueChange = { onInfoChange(info.copy(boreholeNo = it)) },
-                label = stringResource(R.string.location_bh),
-                modifier = Modifier.weight(1f),
-                keyboardType = KeyboardType.Text,
-                isEnabled = isEnabled // 🟢 جديد
+                value = info.projectName,
+                onValueChange = { onInfoChange(info.copy(projectName = it)) },
+                label = "Project Name",
+                modifier = Modifier.fillMaxWidth()
             )
+
             NeuralInput(
-                value = info.sampleNo,
-                onValueChange = { onInfoChange(info.copy(sampleNo = it)) },
-                label = stringResource(R.string.sample_no),
-                modifier = Modifier.weight(1f),
-                keyboardType = KeyboardType.Text,
-                isEnabled = isEnabled // 🟢 جديد
+                value = info.clientName,
+                onValueChange = { onInfoChange(info.copy(clientName = it)) },
+                label = "Client Name",
+                modifier = Modifier.fillMaxWidth()
             )
-        }
-        NeuralInput(
-            info.sampleDescription,
-            { onInfoChange(info.copy(sampleDescription = it)) },
-            stringResource(R.string.sample_description),
-            Modifier.fillMaxWidth(),
-            keyboardType = KeyboardType.Text,
-            isEnabled = true // 🟢 هذا الحقل يبقى مفعلاً دائماً
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+
             NeuralInput(
-                info.testedBy,
-                { onInfoChange(info.copy(testedBy = it)) },
-                stringResource(R.string.tested_by),
-                Modifier.weight(1f),
-                keyboardType = KeyboardType.Text,
-                isEnabled = true // 🟢 هذا الحقل يبقى مفعلاً دائماً
+                value = info.location,
+                onValueChange = { onInfoChange(info.copy(location = it)) },
+                label = "Location",
+                modifier = Modifier.fillMaxWidth()
             )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NeuralInput(
+                    value = info.boreholeNo,
+                    onValueChange = { onInfoChange(info.copy(boreholeNo = it)) },
+                    label = stringResource(R.string.location_bh),
+                    modifier = Modifier.weight(1f),
+                    keyboardType = KeyboardType.Text
+                )
+                NeuralInput(
+                    value = info.sampleNo,
+                    onValueChange = { onInfoChange(info.copy(sampleNo = it)) },
+                    label = stringResource(R.string.sample_no),
+                    modifier = Modifier.weight(1f),
+                    keyboardType = KeyboardType.Text
+                )
+            }
+
             NeuralInput(
-                info.checkedBy,
-                { onInfoChange(info.copy(checkedBy = it)) },
-                stringResource(R.string.checked_by),
-                Modifier.weight(1f),
-                keyboardType = KeyboardType.Text,
-                isEnabled = true // 🟢 هذا الحقل يبقى مفعلاً دائماً
+                info.sampleDescription,
+                { onInfoChange(info.copy(sampleDescription = it)) },
+                stringResource(R.string.sample_description),
+                Modifier.fillMaxWidth(),
+                keyboardType = KeyboardType.Text
             )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Text("Stakeholders", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NeuralInput(
+                    value = info.consultant,
+                    onValueChange = { onInfoChange(info.copy(consultant = it)) },
+                    label = "Consultant",
+                    modifier = Modifier.weight(1f)
+                )
+                NeuralInput(
+                    value = info.contractor,
+                    onValueChange = { onInfoChange(info.copy(contractor = it)) },
+                    label = "Contractor",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Text("Administrative", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NeuralInput(
+                    info.testedBy,
+                    { onInfoChange(info.copy(testedBy = it)) },
+                    stringResource(R.string.tested_by),
+                    Modifier.weight(1f),
+                    keyboardType = KeyboardType.Text
+                )
+                NeuralInput(
+                    info.checkedBy,
+                    { onInfoChange(info.copy(checkedBy = it)) },
+                    stringResource(R.string.checked_by),
+                    Modifier.weight(1f),
+                    keyboardType = KeyboardType.Text
+                )
+            }
+
+            var expanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(
+                expanded = expanded,
+                onExpandedChange = { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = info.testStandard,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Test Standard") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor()
+                )
+                ExposedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false }
+                ) {
+                    TestStandard.values().forEach { selectionOption ->
+                        DropdownMenuItem(
+                            text = { Text(selectionOption.name) },
+                            onClick = {
+                                onInfoChange(info.copy(testStandard = selectionOption.name))
+                                expanded = false
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -1,37 +1,25 @@
 package com.example.soillab.hydrometer.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.hydrometer.HydrometerReport
-import kotlinx.coroutines.flow.Flow
+import com.example.soillab.data.HydrometerDao
+import com.example.soillab.data.HydrometerReadingEntity
+import com.example.soillab.data.HydrometerResult
+import com.example.soillab.data.HydrometerTest
+import com.example.soillab.data.HydrometerTestDetails
 import javax.inject.Inject
+import javax.inject.Singleton
 
-interface HydrometerRepository {
-    val allReports: Flow<List<HydrometerReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<HydrometerReport>>
-    suspend fun getReportById(id: String?): HydrometerReport?
-    suspend fun saveReport(report: HydrometerReport)
-    suspend fun deleteReport(reportId: String)
-}
+@Singleton
+class HydrometerRepository @Inject constructor(private val hydrometerDao: HydrometerDao) {
 
-class HydrometerRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
-) : HydrometerRepository {
+    suspend fun getTestById(testId: String): HydrometerTestDetails? {
+        return hydrometerDao.getHydrometerTestWithDetails(testId)
+    }
 
-    override val allReports: Flow<List<HydrometerReport>> =
-        reportDao.getAllHydrometerReports()
-
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<HydrometerReport>> =
-        reportDao.getHydrometerReportsForBorehole(boreholeId)
-
-    override suspend fun getReportById(id: String?): HydrometerReport? =
-        reportDao.getHydrometerReportById(id)
-
-    override suspend fun saveReport(report: HydrometerReport) =
-        reportDao.insertHydrometerReport(report)
-
-    override suspend fun deleteReport(reportId: String) {
-        reportDao.getHydrometerReportById(reportId)?.let {
-            reportDao.deleteHydrometerReport(it)
-        }
+    suspend fun saveTest(
+        test: HydrometerTest,
+        readings: List<HydrometerReadingEntity>,
+        result: HydrometerResult
+    ) {
+        hydrometerDao.saveCompleteTest(test, readings, result)
     }
 }

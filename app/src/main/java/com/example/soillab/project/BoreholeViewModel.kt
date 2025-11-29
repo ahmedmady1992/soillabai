@@ -3,37 +3,55 @@ package com.example.soillab.project
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.soillab.project.Borehole 
-import com.example.soillab.data.ReportDao
+import com.example.soillab.data.ReportSummaryDao
 import com.example.soillab.data.ReportSummary
-import com.example.soillab.ui.navigation.AppScreen
+import com.example.soillab.repository.BoreholeReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * BoreholeDetailsUiState
- * حالة الواجهة المبسطة. تحتوي فقط على الجسّة وقائمة الملخصات (ReportSummaries).
- * هذا التصميم يضمن أداءً عالياً جداً مقارنة بالتصميم القديم.
  */
 data class BoreholeDetailsUiState(
     val borehole: Borehole? = null,
     val reports: List<ReportSummary> = emptyList(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    val isEditing: Boolean = false,
+    val editedName: String = "",
+    val editedDepth: String = "",
+    val editedLat: String = "",
+    val editedLon: String = "",
+    val nameError: String? = null,
+    val depthError: String? = null,
+    val latError: String? = null,
+    val lonError: String? = null
 )
+
+sealed interface BoreholeUiEvent {
+    data class NameChanged(val name: String) : BoreholeUiEvent
+    data class DepthChanged(val depth: String) : BoreholeUiEvent
+    data class LatChanged(val lat: String) : BoreholeUiEvent
+    data class LonChanged(val lon: String) : BoreholeUiEvent
+    object EditClicked : BoreholeUiEvent
+    object CancelEditClicked : BoreholeUiEvent
+    object SaveClicked : BoreholeUiEvent
+}
+
 
 @HiltViewModel
 class BoreholeViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val reportDao: ReportDao
+    private val projectDao: ProjectDao,
+    private val reportSummaryDao: ReportSummaryDao, // Updated to use ReportSummaryDao
+    private val boreholeReportRepository: BoreholeReportRepository
 ) : ViewModel() {
 
-    // استخراج معرف الجسّة من الـ Arguments
     private val boreholeId: String = checkNotNull(savedStateHandle["boreholeId"])
-
     private val _uiState = MutableStateFlow(BoreholeDetailsUiState())
     val uiState = _uiState.asStateFlow()
 
@@ -41,90 +59,101 @@ class BoreholeViewModel @Inject constructor(
         loadBoreholeData()
     }
 
-    /**
-     * loadBoreholeData
-     * يقوم بدمج (Combine) تدفق بيانات الجسّة مع تدفق جدول الملخصات فقط.
-     * هذا التغيير يقلل الحمل على الذاكرة والمعالج بشكل كبير.
-     */
     private fun loadBoreholeData() {
         viewModelScope.launch {
             combine(
-                reportDao.getBoreholeFlow(boreholeId),
-                reportDao.getReportSummariesForBorehole(boreholeId)
+                projectDao.getBoreholeFlow(boreholeId),
+                reportSummaryDao.getReportSummariesForBorehole(boreholeId) // Fetch summaries from index table
             ) { borehole, summaries ->
-                if (borehole == null) {
-                    BoreholeDetailsUiState(isLoading = false)
-                } else {
-                    BoreholeDetailsUiState(
+                _uiState.update {
+                    it.copy(
                         borehole = borehole,
                         reports = summaries,
-                        isLoading = false
+                        isLoading = false,
+                        editedName = if (it.isEditing) it.editedName else borehole?.boreholeName ?: "",
+                        editedDepth = if (it.isEditing) it.editedDepth else borehole?.depth?.toString() ?: "",
+                        editedLat = if (it.isEditing) it.editedLat else borehole?.latitude?.toString() ?: "",
+                        editedLon = if (it.isEditing) it.editedLon else borehole?.longitude?.toString() ?: ""
                     )
                 }
-            }.collect { newState ->
-                _uiState.value = newState
+            }.collect {} 
+        }
+    }
+
+    fun onEvent(event: BoreholeUiEvent) {
+        when (event) {
+            is BoreholeUiEvent.NameChanged -> _uiState.update { it.copy(editedName = event.name, nameError = null) }
+            is BoreholeUiEvent.DepthChanged -> _uiState.update { it.copy(editedDepth = event.depth, depthError = null) }
+            is BoreholeUiEvent.LatChanged -> _uiState.update { it.copy(editedLat = event.lat, latError = null) }
+            is BoreholeUiEvent.LonChanged -> _uiState.update { it.copy(editedLon = event.lon, lonError = null) }
+            BoreholeUiEvent.EditClicked -> _uiState.update { it.copy(isEditing = true) }
+            BoreholeUiEvent.CancelEditClicked -> {
+                _uiState.update {
+                    it.copy(
+                        isEditing = false,
+                        editedName = it.borehole?.boreholeName ?: "",
+                        editedDepth = it.borehole?.depth?.toString() ?: "",
+                        editedLat = it.borehole?.latitude?.toString() ?: "",
+                        editedLon = it.borehole?.longitude?.toString() ?: "",
+                        nameError = null,
+                        depthError = null,
+                        latError = null,
+                        lonError = null
+                    )
+                }
+            }
+            BoreholeUiEvent.SaveClicked -> validateAndSaveChanges()
+        }
+    }
+
+    private fun validateAndSaveChanges() {
+        val state = _uiState.value
+        val name = state.editedName
+        val depthStr = state.editedDepth
+        val latStr = state.editedLat
+        val lonStr = state.editedLon
+
+        val isNameValid = name.isNotBlank()
+        val depthVal = depthStr.toDoubleOrNull()
+        val isDepthValid = depthStr.isBlank() || depthVal != null
+        val latVal = latStr.toDoubleOrNull()
+        val isLatValid = latStr.isBlank() || (latVal != null && latVal in -90.0..90.0)
+        val lonVal = lonStr.toDoubleOrNull()
+        val isLonValid = lonStr.isBlank() || (lonVal != null && lonVal in -180.0..180.0)
+
+        if (isNameValid && isDepthValid && isLatValid && isLonValid) {
+            val currentBorehole = state.borehole ?: return
+            val updatedBorehole = currentBorehole.copy(
+                boreholeName = name,
+                depth = if (depthStr.isBlank()) null else depthVal,
+                latitude = if (latStr.isBlank()) null else latVal,
+                longitude = if (lonStr.isBlank()) null else lonVal
+            )
+            viewModelScope.launch {
+                projectDao.updateBorehole(updatedBorehole)
+                _uiState.update { it.copy(isEditing = false, nameError = null, depthError = null, latError = null, lonError = null) }
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    nameError = if (!isNameValid) "Name cannot be empty" else null,
+                    depthError = if (!isDepthValid) "Invalid number format" else null,
+                    latError = if (!isLatValid) "Invalid latitude (-90 to 90)" else null,
+                    lonError = if (!isLonValid) "Invalid longitude (-180 to 180)" else null
+                )
             }
         }
     }
 
-    /**
-     * updateBorehole
-     * دالة لتحديث بيانات الجسّة الأساسية (الاسم، العمق، الموقع).
-     */
-    fun updateBorehole(name: String, depth: String, lat: String, lon: String) {
-        val currentBorehole = _uiState.value.borehole ?: return
-
-        val updatedBorehole = currentBorehole.copy(
-            boreholeName = name,
-            depth = depth.toDoubleOrNull() ?: currentBorehole.depth,
-            latitude = lat.toDoubleOrNull() ?: currentBorehole.latitude,
-            longitude = lon.toDoubleOrNull() ?: currentBorehole.longitude
-        )
-
-        viewModelScope.launch {
-            reportDao.updateBorehole(updatedBorehole)
-        }
-    }
-
-    /**
-     * deleteReport
-     * دالة الحذف المركزية. تقوم بحذف السجل من جدول الملخصات ومن الجدول التفصيلي.
-     * تم مراجعة أسماء الدوال لتتطابق مع ReportDao.kt بدقة.
-     */
     fun deleteReport(summary: ReportSummary) {
         viewModelScope.launch {
-            // 1. حذف الملخص (يخفي التقرير من القائمة فوراً)
-            reportDao.deleteReportSummary(summary.reportId)
+            boreholeReportRepository.deleteReport(summary)
+        }
+    }
 
-            // 2. حذف التقرير الأصلي من قاعدة البيانات (تنظيف البيانات)
-            when (summary.testType) {
-                AppScreen.ATTERBERG_LIMITS_TEST.name -> reportDao.deleteAtterbergReportById(summary.reportId)
-                AppScreen.SIEVE_ANALYSIS.name -> reportDao.deleteSieveReportById(summary.reportId)
-                AppScreen.PROCTOR_TEST.name -> reportDao.deleteProctorReportById(summary.reportId)
-                AppScreen.CBR_TEST.name -> reportDao.deleteCbrReportById(summary.reportId)
-                AppScreen.FIELD_DENSITY.name -> reportDao.deleteSandConeReportById(summary.reportId)
-                AppScreen.SPECIFIC_GRAVITY.name -> reportDao.deleteSpecificGravityReportById(summary.reportId)
-                AppScreen.AGGREGATE_SG.name -> reportDao.deleteAggregateSgReportById(summary.reportId)
-                AppScreen.AGGREGATE_UNIT_WEIGHT.name -> reportDao.deleteUnitWeightReportById(summary.reportId)
-                AppScreen.HYDROMETER.name -> reportDao.deleteHydrometerReportById(summary.reportId)
-                AppScreen.UNCONFINED_TEST.name -> reportDao.deleteUnconfinedReportById(summary.reportId)
-                AppScreen.DIRECT_SHEAR.name -> reportDao.deleteDirectShearReportById(summary.reportId)
-                AppScreen.TRIAXIAL_TEST.name -> reportDao.deleteTriaxialReportById(summary.reportId)
-                AppScreen.CONSOLIDATION_TEST.name -> reportDao.deleteConsolidationReportById(summary.reportId)
-                AppScreen.MATERIAL_STRENGTH.name -> reportDao.deleteMaterialStrengthReportById(summary.reportId)
-                AppScreen.PERMEABILITY.name -> reportDao.deletePermeabilityReportById(summary.reportId)
-                AppScreen.CLAY_LUMPS_TEST.name -> reportDao.deleteClayLumpsReportById(summary.reportId)
-                AppScreen.LA_ABRASION_TEST.name -> reportDao.deleteLAAbrasionReportById(summary.reportId)
-                AppScreen.PARTICLE_SHAPE_TEST.name -> reportDao.deleteParticleShapeReportById(summary.reportId)
-                AppScreen.SAND_EQUIVALENT_TEST.name -> reportDao.deleteSandEquivalentReportById(summary.reportId)
-                AppScreen.SOUNDNESS_TEST.name -> reportDao.deleteSoundnessReportById(summary.reportId)
-                // انتبه: الدوال التالية تستخدم الأحرف الكبيرة في DAO (DCP, FWD)
-                AppScreen.DCP.name -> reportDao.deleteDCPReportById(summary.reportId)
-                AppScreen.FWD.name -> reportDao.deleteFWDReportById(summary.reportId)
-                AppScreen.OVERSIZE_CORRECTION.name -> reportDao.deleteOversizeCorrectionReportById(summary.reportId)
-                AppScreen.RESILIENT_MODULUS.name -> reportDao.deleteResilientModulusReportById(summary.reportId)
-                else -> { /* لا يوجد إجراء للأنواع غير المعرفة */ }
-            }
+    fun loadSampleData() {
+        viewModelScope.launch {
+            boreholeReportRepository.loadSampleData(boreholeId)
         }
     }
 }

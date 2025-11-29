@@ -5,7 +5,7 @@ import android.content.Context
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import com.example.soillab.R
-import com.example.soillab.aggregate.AggregateSgReport
+import com.example.soillab.aggregate.AggregateSgTest
 import com.example.soillab.aggregate.AggregateSgTestType
 import com.example.soillab.project.Project
 import java.util.*
@@ -14,7 +14,7 @@ object AggregateSgReportRenderer : ReportRenderer() {
 
     fun createPdf(
         context: Context,
-        report: AggregateSgReport,
+        report: AggregateSgTest,
         project: Project?
     ) {
         val document = PdfDocument()
@@ -96,6 +96,6 @@ object AggregateSgReportRenderer : ReportRenderer() {
 
 
         document.finishPage(page)
-        saveAndOpenFile(context, document, "AggregateSG_Report_${report.id.substring(0, 5)}.pdf")
+        saveAndOpenFile(context, document, "AggregateSG_Report_${report.testId.substring(0, 5)}.pdf")
     }
 }

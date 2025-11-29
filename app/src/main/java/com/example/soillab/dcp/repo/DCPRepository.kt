@@ -1,37 +1,31 @@
 package com.example.soillab.dcp.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.dcp.DcpReport
+import com.example.soillab.data.DcpDao
+import com.example.soillab.dcp.*
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface DcpRepository {
-    val allReports: Flow<List<DcpReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<DcpReport>>
-    suspend fun getReportById(id: String): DcpReport?
-    suspend fun saveReport(report: DcpReport)
-    suspend fun deleteReport(id: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<DcpTestWithDetails>>
+    suspend fun getTestById(id: String): DcpTestWithDetails?
+    suspend fun saveTest(test: DcpTest, readings: List<DcpReadingEntity>, result: DcpResult)
+    suspend fun deleteTest(id: String)
 }
 
 class DcpRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val dcpDao: DcpDao
 ) : DcpRepository {
 
-    override val allReports: Flow<List<DcpReport>> =
-        reportDao.getAllDcpReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<DcpTestWithDetails>> =
+        dcpDao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<DcpReport>> =
-        reportDao.getDcpReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): DcpTestWithDetails? =
+        dcpDao.getDcpTestWithDetails(id)
 
-    override suspend fun getReportById(id: String): DcpReport? =
-        reportDao.getDcpReportById(id)
+    override suspend fun saveTest(test: DcpTest, readings: List<DcpReadingEntity>, result: DcpResult) =
+        dcpDao.saveCompleteTest(test, readings, result)
 
-    override suspend fun saveReport(report: DcpReport) =
-        reportDao.insertDcpReport(report)
-
-    override suspend fun deleteReport(id: String) {
-        reportDao.getDcpReportById(id)?.let {
-            reportDao.deleteDcpReport(it)
-        }
+    override suspend fun deleteTest(id: String) {
+        dcpDao.deleteTestById(id)
     }
 }

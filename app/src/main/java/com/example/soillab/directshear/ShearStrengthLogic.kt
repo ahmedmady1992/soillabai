@@ -4,11 +4,11 @@ import com.example.soillab.data.FloatPair
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
-// تمت إزالة الاستيرادات غير المستخدمة لمنع الاخطاء
+import kotlin.math.max // Import max for coherence
 
 object DirectShearCalculator {
 
-    fun calculate(data: DirectShearData): DirectShearResult? {
+    fun calculate(data: DirectShearData, testId: String): DirectShearResult? {
         // 1. تحويل البيانات والتحقق من صحتها
         val points = data.specimens.mapNotNull {
             val normal = it.normalStress.toFloatOrNull()
@@ -54,10 +54,11 @@ object DirectShearCalculator {
         }
 
         return DirectShearResult(
-            peakFrictionAngle = frictionAngle,
-            peakCohesion = cohesion,
-            residualFrictionAngle = resResultData?.second,
-            residualCohesion = resResultData?.first,
+            testId = testId, // Pass testId here
+            peakFrictionAngle = frictionAngle.toDouble(),
+            peakCohesion = cohesion.toDouble(),
+            residualFrictionAngle = resResultData?.second?.toDouble(),
+            residualCohesion = resResultData?.first?.toDouble(),
             peakRegressionPoints = linePoints,
             residualRegressionPoints = resLinePoints
         )
@@ -68,13 +69,13 @@ object DirectShearCalculator {
     private data class LinearRegressionResult(val slope: Float, val intercept: Float)
 
     private fun simpleLinearRegression(points: List<FloatPair>): LinearRegressionResult {
-        val n = points.size
+        val n = points.size // Use .size
         if (n < 2) return LinearRegressionResult(0f, 0f)
 
         val sumX = points.sumOf { it.mc.toDouble() }
         val sumY = points.sumOf { it.dd.toDouble() }
-        val sumXY = points.sumOf { (it.mc * it.dd).toDouble() }
-        val sumX2 = points.sumOf { (it.mc * it.mc).toDouble() }
+        val sumXY = points.sumOf { (it.mc * it.dd).toDouble() } // Explicit toDouble
+        val sumX2 = points.sumOf { (it.mc * it.mc).toDouble() } // Explicit toDouble
 
         val denominator = (n * sumX2 - sumX * sumX)
 

@@ -1,53 +1,45 @@
 package com.example.soillab.sieveanalysis.repo
 
 import com.example.soillab.data.ReportDao
+import com.example.soillab.data.SieveDao
 import com.example.soillab.data.Specification
-import com.example.soillab.sieveanalysis.SieveAnalysisReport
+import com.example.soillab.sieveanalysis.*
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * واجهة المستودع (Repository Interface).
- */
 interface SieveRepository {
-    fun getReportsForBorehole(boreholeId: String): Flow<List<SieveAnalysisReport>>
-    suspend fun getReportById(id: String): SieveAnalysisReport?
-    suspend fun saveReport(report: SieveAnalysisReport)
-    suspend fun deleteReport(reportId: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<SieveTestWithDetails>>
+    suspend fun getTestById(id: String): SieveTestWithDetails?
+    suspend fun saveTest(test: SieveTest, sieves: List<SieveEntity>, result: SieveResult)
+    suspend fun deleteTest(testId: String)
     
-    // Specifications
+    // Specifications can remain as they are, managed by a general ReportDao
     fun getAllCustomSpecs(): Flow<List<Specification>>
     suspend fun saveCustomSpec(spec: Specification)
     suspend fun deleteCustomSpec(spec: Specification)
 }
 
-/**
- * التنفيذ الفعلي للمستودع.
- * تم تصحيح استدعاءات DAO لتتوافق مع الأسماء الطويلة (getSieveAnalysisReports...).
- */
 @Singleton
 class SieveRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val sieveDao: SieveDao,
+    private val reportDao: ReportDao // Inject the general ReportDao for CustomSpecs
 ) : SieveRepository {
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<SieveAnalysisReport>> {
-        return reportDao.getSieveAnalysisReportsForBorehole(boreholeId)
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<SieveTestWithDetails>> {
+        return sieveDao.getTestsForBorehole(boreholeId)
     }
 
-    override suspend fun getReportById(id: String): SieveAnalysisReport? {
-        return reportDao.getSieveAnalysisReportById(id)
+    override suspend fun getTestById(id: String): SieveTestWithDetails? {
+        return sieveDao.getSieveTestWithDetails(id)
     }
 
-    override suspend fun saveReport(report: SieveAnalysisReport) {
-        reportDao.insertSieveAnalysisReport(report)
+    override suspend fun saveTest(test: SieveTest, sieves: List<SieveEntity>, result: SieveResult) {
+        sieveDao.saveCompleteTest(test, sieves, result)
     }
 
-    override suspend fun deleteReport(reportId: String) {
-        val report = reportDao.getSieveAnalysisReportById(reportId)
-        if (report != null) {
-            reportDao.deleteSieveAnalysisReport(report)
-        }
+    override suspend fun deleteTest(testId: String) {
+        sieveDao.deleteTestById(testId)
     }
 
     override fun getAllCustomSpecs(): Flow<List<Specification>> {
