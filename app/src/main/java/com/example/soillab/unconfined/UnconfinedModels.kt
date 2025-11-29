@@ -1,45 +1,59 @@
 @file:OptIn(InternalSerializationApi::class)
+package com.example.soillab.unconfined
 
-package com.example.soillab.directshear
-
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// --- نماذج اختبار الضغط غير المحصور (ASTM D2166) ---
+// --- NEW Structured Entity ---
 
 @Entity(
-    tableName = "unconfined_reports",
+    tableName = "unconfined_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
     indices = [Index(value = ["boreholeId"])]
 )
 @Serializable
-data class UnconfinedTestReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    var data: UnconfinedTestData = UnconfinedTestData(),
-    var result: UnconfinedTestResult? = null
+data class UnconfinedTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded(prefix = "data_") var data: UnconfinedTestData = UnconfinedTestData(),
+    @Embedded(prefix = "result_") var result: UnconfinedTestResult? = null
 )
+
+// --- Data classes to be Embedded ---
 
 @Serializable
 data class UnconfinedTestData(
-    var sampleDiameter: String = "71", // mm
-    var sampleHeight: String = "140", // mm
-    var sampleMass: String = "",       // g (الكتلة - لحساب الكثافة إذا لزم الأمر)
-    var maxLoad: String = "",          // N (الحمل الأقصى عند الانهيار)
-    var axialDeformation: String = ""  // mm (التشوه المحوري عند الانهيار)
+    var sampleDiameter: String = "71",
+    var sampleHeight: String = "140",
+    var sampleMass: String = "",
+    var maxLoad: String = "",
+    var axialDeformation: String = ""
 )
 
 @Serializable
 data class UnconfinedTestResult(
-    var sampleArea: Double = 0.0,      // m² (المساحة الأولية)
-    var axialStrain: Double = 0.0,     // % (الانفعال المحوري)
-    var correctedArea: Double = 0.0,   // m² (المساحة المصححة)
-    var unconfinedCompressiveStrength: Double = 0.0, // Qu (kPa)
-    var shearStrength: Double = 0.0    // Su (kPa) = Qu / 2
+    var sampleArea: Double = 0.0,
+    var axialStrain: Double = 0.0,
+    var correctedArea: Double = 0.0,
+    var unconfinedCompressiveStrength: Double = 0.0,
+    var shearStrength: Double = 0.0
+)
+
+
+// --- POJO for grouping ---
+data class UnconfinedTestWithDetails(
+    @Embedded
+    val test: UnconfinedTest
 )

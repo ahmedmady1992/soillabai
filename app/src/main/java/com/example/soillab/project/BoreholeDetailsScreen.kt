@@ -7,6 +7,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,15 +25,11 @@ import com.example.soillab.ui.navigation.AppScreen
 fun BoreholeDetailsScreen(
     viewModel: BoreholeViewModel = hiltViewModel(),
     boreholeId: String,
-    onNavigateToTest: (AppScreen, String) -> Unit, // Callback: (ScreenType, ReportId)
+    onNavigateToTest: (AppScreen, String) -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-
-    // حالة للتحكم في ظهور حوار "حذف التقرير"
     var reportToDelete by remember { mutableStateOf<ReportSummary?>(null) }
-
-    // حالة للتحكم في ظهور "قائمة الاختبارات الجديدة" (Bottom Sheet أو Dialog)
     var showNewTestDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -41,6 +39,13 @@ fun BoreholeDetailsScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (uiState.borehole != null) {
+                        IconButton(onClick = { viewModel.onEvent(BoreholeUiEvent.EditClicked) }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Borehole")
+                        }
                     }
                 }
             )
@@ -60,20 +65,15 @@ fun BoreholeDetailsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 1. معلومات الجسّة
+            // 1. معلومات الجسّة (مع إمكانية التعديل)
             item {
-                uiState.borehole?.let { bh ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Depth: ${bh.depth}m", style = MaterialTheme.typography.bodyLarge)
-                            if (bh.latitude != null && bh.longitude != null) {
-                                Text("Location: ${bh.latitude}, ${bh.longitude}", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
-                            }
-                        }
-                    }
+                uiState.borehole?.let {
+                    BoreholeInfoCard(
+                        borehole = it,
+                        isEditing = uiState.isEditing,
+                        uiState = uiState,
+                        onEvent = viewModel::onEvent
+                    )
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("Tests History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -84,24 +84,12 @@ fun BoreholeDetailsScreen(
                 ReportSummaryCard(
                     report = report,
                     onClick = {
-                        // 🟢 تصحيح: تحويل String (من قاعدة البيانات) إلى Enum بأمان
                         try {
-                            // نحاول أولاً المطابقة المباشرة
-                            var screen = try {
-                                AppScreen.valueOf(report.testType)
-                            } catch (e: IllegalArgumentException) {
-                                // محاولة معالجة الأسماء القديمة أو المختلفة قليلاً إذا لزم الأمر
-                                // هنا نفترض التطابق التام، أو يمكن إضافة logic للتحويل
-                                null
-                            }
-
-                            if (screen != null) {
-                                onNavigateToTest(screen, report.reportId)
-                            } else {
-                                // (اختياري) إظهار رسالة خطأ أو تجاهل
-                            }
+                            val screen = AppScreen.valueOf(report.testType)
+                            onNavigateToTest(screen, report.reportId)
                         } catch (e: Exception) {
                             e.printStackTrace()
+                            // Optionally show a toast for unknown test type
                         }
                     },
                     onDelete = { reportToDelete = report }
@@ -110,7 +98,6 @@ fun BoreholeDetailsScreen(
         }
     }
 
-    // نافذة حذف التقرير
     if (reportToDelete != null) {
         AlertDialog(
             onDismissRequest = { reportToDelete = null },
@@ -131,13 +118,11 @@ fun BoreholeDetailsScreen(
         )
     }
 
-    // نافذة اختيار اختبار جديد
     if (showNewTestDialog) {
         NewTestSelectionDialog(
             onDismiss = { showNewTestDialog = false },
             onTestSelected = { screen ->
                 showNewTestDialog = false
-                // عند إنشاء اختبار جديد، نمرر المعرف فارغاً أو "new" حسب اتفاق NavHost
                 onNavigateToTest(screen, "new")
             }
         )
@@ -163,9 +148,9 @@ fun ReportSummaryCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                // عرض اسم الاختبار بشكل مقروء
                 Text(
-                    text = report.testType.replace("_", " ").replace("TEST", "").trim(),
+                    // Use AppScreen title directly for cleaner display
+                    text = try { AppScreen.valueOf(report.testType).title } catch (e: Exception) { report.testType.replace("_", " ").trim() },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
@@ -200,32 +185,30 @@ fun NewTestSelectionDialog(
     onDismiss: () -> Unit,
     onTestSelected: (AppScreen) -> Unit
 ) {
-    // قائمة الاختبارات المتاحة للإضافة
     val availableTests = listOf(
-        AppScreen.SIEVE_ANALYSIS to "Sieve Analysis",
-        AppScreen.ATTERBERG_LIMITS_TEST to "Atterberg Limits",
-        AppScreen.PROCTOR_TEST to "Proctor Compaction",
-        AppScreen.CBR_TEST to "CBR Test",
-        AppScreen.FIELD_DENSITY to "Field Density (Sand Cone)",
-        AppScreen.SPECIFIC_GRAVITY to "Specific Gravity (Soil)",
-        AppScreen.AGGREGATE_SG to "Aggregate Specific Gravity",
-        AppScreen.AGGREGATE_UNIT_WEIGHT to "Aggregate Unit Weight",
-        AppScreen.HYDROMETER to "Hydrometer Analysis",
-        AppScreen.PERMEABILITY to "Permeability Test",
-        AppScreen.DCP to "DCP Test",
-        AppScreen.FWD to "FWD Test",
-        AppScreen.MATERIAL_STRENGTH to "Material Strength (UCS/ITS)",
-        AppScreen.DIRECT_SHEAR to "Direct Shear",
-        AppScreen.TRIAXIAL_TEST to "Triaxial Test",
-        AppScreen.UNCONFINED_TEST to "Unconfined Compression",
-        AppScreen.CONSOLIDATION_TEST to "Consolidation",
-        AppScreen.RESILIENT_MODULUS to "Resilient Modulus",
-        AppScreen.OVERSIZE_CORRECTION to "Oversize Correction",
-        AppScreen.LA_ABRASION_TEST to "L.A. Abrasion",
-        AppScreen.PARTICLE_SHAPE_TEST to "Particle Shape",
-        AppScreen.SOUNDNESS_TEST to "Soundness",
-        AppScreen.CLAY_LUMPS_TEST to "Clay Lumps",
-        AppScreen.SAND_EQUIVALENT_TEST to "Sand Equivalent"
+        AppScreen.SIEVE_ANALYSIS,
+        AppScreen.ATTERBERG_LIMITS_TEST,
+        AppScreen.PROCTOR_TEST,
+        AppScreen.CBR_TEST,
+        AppScreen.FIELD_DENSITY,
+        AppScreen.SPECIFIC_GRAVITY,
+        AppScreen.AGGREGATE_SG,
+        AppScreen.AGGREGATE_UNIT_WEIGHT,
+        AppScreen.HYDROMETER,
+        AppScreen.PERMEABILITY,
+        AppScreen.DCP,
+        AppScreen.DIRECT_SHEAR,
+        AppScreen.TRIAXIAL_TEST,
+        AppScreen.UNCONFINED_TEST,
+        AppScreen.CONSOLIDATION_TEST,
+        AppScreen.RESILIENT_MODULUS,
+        AppScreen.OVERSIZE_CORRECTION,
+        AppScreen.LA_ABRASION_TEST,
+        AppScreen.PARTICLE_SHAPE_TEST,
+        AppScreen.SOUNDNESS_TEST,
+        AppScreen.CLAY_LUMPS_TEST,
+        AppScreen.SAND_EQUIVALENT_TEST,
+        AppScreen.RELATIVE_DENSITY
     )
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -243,15 +226,15 @@ fun NewTestSelectionDialog(
 
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxHeight(0.7f) // تحديد ارتفاع القائمة
+                modifier = Modifier.fillMaxHeight(0.7f)
             ) {
-                items(availableTests) { (screen, title) ->
+                items(availableTests) { screen ->
                     OutlinedButton(
                         onClick = { onTestSelected(screen) },
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(12.dp)
                     ) {
-                        Text(title, style = MaterialTheme.typography.bodyLarge)
+                        Text(screen.title, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }

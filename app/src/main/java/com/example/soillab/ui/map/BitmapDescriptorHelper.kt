@@ -14,9 +14,13 @@ fun bitmapDescriptorFromVector(
     color: Int? = null
 ): BitmapDescriptor? {
     val vectorDrawable = ContextCompat.getDrawable(context, vectorResId) ?: return null
-    vectorDrawable.setBounds(0, 0, vectorDrawable.intrinsicWidth, vectorDrawable.intrinsicHeight)
+
+    val width = vectorDrawable.intrinsicWidth.coerceAtLeast(1)
+    val height = vectorDrawable.intrinsicHeight.coerceAtLeast(1)
+
+    vectorDrawable.setBounds(0, 0, width, height)
     if (color != null) vectorDrawable.setTint(color)
-    val bitmap = Bitmap.createBitmap(vectorDrawable.intrinsicWidth, vectorDrawable.intrinsicHeight, Bitmap.Config.ARGB_8888)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     vectorDrawable.draw(canvas)
     return BitmapDescriptorFactory.fromBitmap(bitmap)

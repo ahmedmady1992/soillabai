@@ -4,62 +4,67 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import com.example.soillab.project.ProjectDao
+
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
+import com.example.soillab.data.*
+import com.example.soillab.hydrometer.repo.HydrometerRepository
 import com.example.soillab.project.Borehole
 import com.example.soillab.project.Project
-import com.example.soillab.data.ReportDao
-import com.example.soillab.data.ReportSummary
-import com.example.soillab.data.TestInfo
-import com.example.soillab.hydrometer.repo.HydrometerRepository
+import com.example.soillab.reports.BaseReportViewModel
 import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfile
 import com.example.soillab.reports.settings.OrganizationProfileDao
-import com.example.soillab.repository.ProjectRepository
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileInputStream
-import java.util.Locale
-import java.util.UUID
+import java.util.*
 import javax.inject.Inject
 
-// حالة واجهة المستخدم لاختبار الهيدروميتر
+// --- Updated UI State ---
 data class HydrometerUiState(
+    // Identifiers
+    val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String? = null,
+
+    // Data - Main Fields
     val testInfo: TestInfo = TestInfo(),
-    val data: HydrometerData = HydrometerData(),
+    var hydrometerType: HydrometerType = HydrometerType.H152,
+    var soilWeight: String = "",
+    var specificGravity: String = "2.65",
+    var hygroscopicMoisture: String = "0.0",
+    var dispersingAgentCorrection: String = "0.0",
+    var meniscusCorrection: String = "0.0",
+    var zeroCorrection: String = "0.0",
+    var testTemperature: String = "20.0",
+
+    // Data - Readings & Result
+    val readings: List<HydrometerReading> = emptyList(),
     val result: HydrometerResult? = null,
-    val isCalculated: Boolean = false,
-    val isLoading: Boolean = false,
-    val currentReportId: String? = null,
-    val selectedBorehole: Borehole? = null
+
+    // Interaction
+    val isLoading: Boolean = false
 )
 
 @HiltViewModel
 class HydrometerViewModel @Inject constructor(
     private val hydrometerRepository: HydrometerRepository,
-    private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao,
     private val pdfEngine: PdfReportEngine,
     private val profileDao: OrganizationProfileDao,
-    @param:ApplicationContext private val context: Context, // Fixed weak warning
+    @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<HydrometerTest, HydrometerUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(HydrometerUiState())
     val uiState: StateFlow<HydrometerUiState> = _uiState.asStateFlow()
@@ -67,177 +72,241 @@ class HydrometerViewModel @Inject constructor(
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage = _userMessage.asSharedFlow()
 
-    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
-    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
-
     init {
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
-        }
-    }
-    
-    private fun initNewReport() {
-        viewModelScope.launch {
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update {
-                it.copy(
-                    selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
-                    currentReportId = null
-                )
-            }
-        }
+        loadInitialData()
     }
 
-    fun loadReportForEditing(reportId: String?) {
-        if(reportId.isNullOrEmpty() || reportId == "new") return
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val report = hydrometerRepository.getReportById(reportId)
-            if (report != null) {
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
-                    projectRepository.getBoreholeById(report.boreholeId)
-                } else null
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
+                val initialBoreholeId = if (boreholeId == "new") null else boreholeId
                 _uiState.update {
                     it.copy(
-                        testInfo = report.testInfo,
-                        data = report.data,
-                        result = report.result,
-                        currentReportId = report.id,
-                        selectedBorehole = linkedBorehole,
-                        isLoading = false,
-                        isCalculated = report.result != null
+                        testId = UUID.randomUUID().toString(),
+                        boreholeId = initialBoreholeId,
+                        testInfo = newInfo,
+                        isLoading = false
                     )
                 }
             } else {
-                _userMessage.emit(context.getString(R.string.error_loading_report))
-                _uiState.update { it.copy(isLoading = false) }
+                hydrometerRepository.getTestById(reportId)?.let { testDetails ->
+                    _uiState.update { testDetails.toUiState() }
+                } ?: _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    fun onTestInfoChange(newInfo: TestInfo) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        if (currentBorehole != null) {
-            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = currentBorehole.boreholeName)) }
-        } else {
-            _uiState.update { it.copy(testInfo = newInfo) }
-        }
-    }
-    
-    fun onDataChange(newData: HydrometerData) {
-        _uiState.update { it.copy(data = newData, result = null, isCalculated = false) }
-    }
-    
+    //region UI Event Handlers
+    fun onTestInfoChange(newInfo: TestInfo) = _uiState.update { it.copy(testInfo = newInfo) }
+    fun onHydrometerTypeChange(type: HydrometerType) = _uiState.update { it.copy(hydrometerType = type) }
+    fun onSoilWeightChange(value: String) = _uiState.update { it.copy(soilWeight = value) }
+    fun onSpecificGravityChange(value: String) = _uiState.update { it.copy(specificGravity = value) }
+    fun onHygroscopicMoistureChange(value: String) = _uiState.update { it.copy(hygroscopicMoisture = value) }
+    fun onDispersingAgentCorrectionChange(value: String) = _uiState.update { it.copy(dispersingAgentCorrection = value) }
+    fun onMeniscusCorrectionChange(value: String) = _uiState.update { it.copy(meniscusCorrection = value) }
+    fun onZeroCorrectionChange(value: String) = _uiState.update { it.copy(zeroCorrection = value) }
+    fun onTestTemperatureChange(value: String) = _uiState.update { it.copy(testTemperature = value) }
+
     fun addReading() {
         _uiState.update { state ->
-            val newList = state.data.hydrometerReadings.toMutableList()
-            newList.add(HydrometerReadingPoint())
-            state.copy(data = state.data.copy(hydrometerReadings = newList))
+            val newList = state.readings.toMutableList()
+            newList.add(HydrometerReading())
+            state.copy(readings = newList, result = null)
         }
     }
 
-    fun removeReading(id: Int) {
+    fun removeReading(id: String) {
         _uiState.update { state ->
-            val newList = state.data.hydrometerReadings.filterNot { it.id == id }
-            state.copy(data = state.data.copy(hydrometerReadings = newList))
+            val newList = state.readings.filterNot { it.id == id }
+            state.copy(readings = newList, result = null)
         }
     }
 
-    fun onReadingChanged(id: Int, time: String, reading: String, temp: String) {
+    fun onReadingChanged(id: String, time: String, reading: String, temp: String) {
         _uiState.update { state ->
-            val newList = state.data.hydrometerReadings.map { r ->
+            val newList = state.readings.map { r ->
                 if (r.id == id) r.copy(elapsedTime = time, hydrometerReading = reading, temperature = temp) else r
             }
-            state.copy(data = state.data.copy(hydrometerReadings = newList))
+            state.copy(readings = newList, result = null)
         }
     }
+
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName,
+                    projectName = project.projectName,
+                    clientName = project.clientName ?: "",
+                    location = project.location ?: ""
+                )
+            )
+        }
+    }
+    //endregion
 
     fun calculateResults() {
         val state = _uiState.value
-        val result = HydrometerCalculator.calculate(state.data)
+        
+        // Map UI state to logic data object for calculation
+        val logicData = HydrometerData(
+            hydrometerType = state.hydrometerType,
+            soilWeight = state.soilWeight,
+            specificGravity = state.specificGravity,
+            hygroscopicMoisture = state.hygroscopicMoisture,
+            dispersingAgentCorrection = state.dispersingAgentCorrection,
+            meniscusCorrection = state.meniscusCorrection,
+            zeroCorrection = state.zeroCorrection,
+            testTemperature = state.testTemperature,
+            hydrometerReadings = state.readings.map { 
+                HydrometerReadingPoint(elapsedTime = it.elapsedTime, hydrometerReading = it.hydrometerReading, temperature = it.temperature) 
+            }
+        )
+        
+        val calculationResult: HydrometerCalculator.HydrometerCalculationResult? = HydrometerCalculator.calculate(logicData)
+        
         viewModelScope.launch {
-            if (result == null) {
+            if (calculationResult == null) {
                 _userMessage.emit(context.getString(R.string.error_invalid_numbers))
-                _uiState.update { it.copy(result = null, isCalculated = false) }
+                _uiState.update { it.copy(result = null) }
             } else {
-                _uiState.update { it.copy(result = result, isCalculated = true) }
+                // Map Logic result to Entity result
+                val mappedResult = HydrometerResult(
+                    testId = state.testId,
+                    resultPoints = calculationResult.calculatedPoints.map {
+                        HydrometerResultPoint(
+                            reading = it.reading,
+                            correctedReading = it.correctedReading,
+                            effectiveDepth = it.effectiveDepth,
+                            particleDiameter = it.particleDiameter,
+                            percentFiner = it.percentFiner,
+                            K = it.K
+                        )
+                    }
+                )
+                _uiState.update { it.copy(result = mappedResult) }
             }
         }
     }
-    
+
+    override fun createSummary(report: HydrometerTest): ReportSummary {
+        val result = _uiState.value.result
+        val lastPoint = result?.resultPoints?.lastOrNull()
+        val summaryText = if (lastPoint != null) "Finer: ${String.format(Locale.US, "%.1f", lastPoint.percentFiner)}% @ ${String.format(Locale.US, "%.4f", lastPoint.particleDiameter)}mm" else "Hydrometer Analysis Complete"
+        
+        return ReportSummary(
+            reportId = report.testId,
+            boreholeId = report.boreholeId,
+            testType = AppScreen.HYDROMETER.name,
+            sampleNo = report.testInfo.sampleNo,
+            testDate = report.testInfo.testDate,
+            testDateLong = System.currentTimeMillis(),
+            summaryText = summaryText
+        )
+    }
+
     fun saveReport() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val state = _uiState.value
-            if (state.result == null) {
-                _userMessage.emit(context.getString(R.string.error_fill_info_and_compute))
-                return@launch
-            }
-            if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
-                _userMessage.emit(context.getString(R.string.error_borehole_link_required))
-                _onRequestBoreholeLink.emit(Unit)
-                return@launch
-            }
-
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val report = HydrometerReport(
-                    id = state.currentReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId,
-                    testInfo = state.testInfo,
-                    data = state.data,
-                    result = state.result
-                )
-                hydrometerRepository.saveReport(report)
-
-                val lastPoint = state.result.hydrometerResultPoints.lastOrNull()
-                val summaryText = if (lastPoint != null) "Finer: ${String.format(Locale.US, "%.1f", lastPoint.percentFiner)}% @ ${String.format(Locale.US, "%.4f", lastPoint.particleDiameter)}mm" else "Hydrometer Analysis Complete"
-                val summary = ReportSummary(report.id, report.boreholeId, AppScreen.HYDROMETER.name, report.testInfo.sampleNo, report.testInfo.testDate, summaryText)
-                reportDao.insertReportSummary(summary)
-
-                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
-                _userMessage.emit(context.getString(R.string.success_report_saved))
-            } catch (_: Exception) {
-                _userMessage.emit(context.getString(R.string.error_saving_report))
-                _uiState.update { it.copy(isLoading = false) }
-            }
+        val state = _uiState.value
+        
+        if (state.boreholeId == null) {
+             viewModelScope.launch { _userMessage.emit(context.getString(R.string.error_select_borehole)) }
+             return
         }
+
+        if (state.result == null) {
+            viewModelScope.launch { _userMessage.emit(context.getString(R.string.error_fill_info_and_compute)) }
+            return
+        }
+
+        val testEntity = state.toEntity(state.testId, state.boreholeId)
+        val readingEntities = state.readings.toEntities(state.testId)
+        val resultEntity = state.result!!.copy(testId = state.testId)
+
+        viewModelScope.launch {
+            hydrometerRepository.saveTest(testEntity, readingEntities, resultEntity)
+            
+            val summary = createSummary(testEntity)
+            reportDao.insertReportSummary(summary)
+            
+            _userMessage.emit(context.getString(R.string.success_report_saved))
+        }
+    }
+
+    fun loadExampleData() {
+        val exampleReadings = listOf(
+            HydrometerReading(elapsedTime = "0.5", hydrometerReading = "35", temperature = "21.5"),
+            HydrometerReading(elapsedTime = "1", hydrometerReading = "32", temperature = "21.5"),
+            HydrometerReading(elapsedTime = "2", hydrometerReading = "29", temperature = "21.6"),
+            HydrometerReading(elapsedTime = "5", hydrometerReading = "25", temperature = "21.6"),
+            HydrometerReading(elapsedTime = "15", hydrometerReading = "20", temperature = "21.7"),
+            HydrometerReading(elapsedTime = "30", hydrometerReading = "17", temperature = "21.7"),
+            HydrometerReading(elapsedTime = "60", hydrometerReading = "14", temperature = "21.8"),
+            HydrometerReading(elapsedTime = "240", hydrometerReading = "10", temperature = "21.8"),
+            HydrometerReading(elapsedTime = "1440", hydrometerReading = "5", temperature = "21.9")
+        )
+        _uiState.update {
+            it.copy(
+                soilWeight = "50.0",
+                specificGravity = "2.70",
+                hygroscopicMoisture = "1.2",
+                dispersingAgentCorrection = "1.5",
+                meniscusCorrection = "0.5",
+                zeroCorrection = "0.0",
+                testTemperature = "21.7",
+                readings = exampleReadings,
+                testInfo = it.testInfo.copy(
+                    sampleNo = "HYD-EXP-01",
+                    sampleDescription = "Gray Clayey Silt"
+                )
+            )
+        }
+        calculateResults()
     }
 
     fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val state = _uiState.value
-                val result = state.result ?: throw Exception(context.getString(R.string.no_results_available_error))
+                val bhId = safeBoreholeId ?: state.boreholeId ?: throw Exception(context.getString(R.string.error_select_borehole))
+                val borehole = projectDao.getBoreholeById(bhId) ?: throw Exception("Borehole not found.")
+                val project = projectDao.getProjectById(borehole.projectId) ?: throw Exception("Project not found.")
+                val profile = profileDao.getProfile() ?: OrganizationProfile()
 
-                val borehole = state.selectedBorehole ?: if(boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-                val project = if(borehole != null) projectRepository.getProjectById(borehole.projectId) else null
-                
-                val finalBorehole = borehole ?: Borehole(boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" }, projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), depth = 0.0, latitude = 0.0, longitude = 0.0)
-                val finalProject = project ?: Project(projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), projectName = "General Project", clientName = "Client", location = null)
-
-                val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
-                val tempFile = File(context.cacheDir, "Hydrometer_Report_${System.currentTimeMillis()}.pdf")
-
-                pdfEngine.generateHydrometerReport(
-                    project = finalProject,
-                    borehole = finalBorehole,
-                    result = result,
-                    profile = profile,
+                val reportData = HydrometerReport(
                     testInfo = state.testInfo,
+                    hydrometerType = state.hydrometerType,
+                    soilWeight = state.soilWeight.toDoubleOrNull() ?: 0.0,
+                    specificGravity = state.specificGravity.toDoubleOrNull() ?: 0.0,
+                    dispersingAgentCorrection = state.dispersingAgentCorrection.toDoubleOrNull() ?: 0.0,
+                    meniscusCorrection = state.meniscusCorrection.toDoubleOrNull() ?: 0.0,
+                    zeroCorrection = state.zeroCorrection.toDoubleOrNull() ?: 0.0,
+                    testTemperature = state.testTemperature.toDoubleOrNull() ?: 0.0,
+                    readings = state.readings,
+                    result = state.result
+                )
+
+                val tempFile = File(context.cacheDir, "Hydrometer_Report_${System.currentTimeMillis()}.pdf")
+                
+                pdfEngine.generateHydrometerReport(
+                    project = project,
+                    borehole = borehole,
+                    report = reportData,
+                    profile = profile,
                     file = tempFile
                 )
 
-                val publicUri = saveFileToPublicDownloads(tempFile, "Hydrometer_Report_${state.testInfo.sampleNo}_${System.currentTimeMillis()}.pdf")
+                val publicUri = saveFileToPublicDownloads(tempFile, "Hydrometer_Report_${state.testInfo.sampleNo}.pdf")
                 if (publicUri != null) {
                     launch(Dispatchers.Main) { onComplete(publicUri) }
                 } else {
-                    launch(Dispatchers.Main) { onError(context.getString(R.string.error_failed_to_save_to_downloads)) }
+                    launch(Dispatchers.Main) { onError("Failed to save PDF to Downloads.") }
                 }
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.message ?: context.getString(R.string.export_failed_generic)) }
+                launch(Dispatchers.Main) { onError(e.message ?: "An unknown error occurred.") }
             }
         }
     }
@@ -250,20 +319,10 @@ class HydrometerViewModel @Inject constructor(
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SoilLab")
             }
         }
-        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also {
-            context.contentResolver.openOutputStream(it)?.use { outputStream ->
-                FileInputStream(tempFile).use { inputStream -> inputStream.copyTo(outputStream) }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
             }
         }
     }
-
-    fun clearData() {
-        _uiState.update {
-            it.copy(data = HydrometerData(), result = null, isCalculated = false, testInfo = it.testInfo.copy(sampleNo = "", sampleDescription = "", testedBy = "", checkedBy = ""))
-        }
-    }
-
-    fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName, sampleNo = "")) } }
-    fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "", sampleNo = "")) } }
 }

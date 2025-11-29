@@ -39,6 +39,31 @@ data class UnitWeightUiState(
     val selectedBorehole: Borehole? = null
 )
 
+// Mapper function to convert UiState to data entity
+private fun UnitWeightUiState.toEntity(boreholeId: String): UnitWeightTest {
+    val data = UnitWeightData(
+        measureMass = this.measureMass,
+        measurePlusAggMass = this.measurePlusAggMass,
+        measureVolume = this.measureVolume,
+        bulkDrySpecificGravity = this.bulkDrySpecificGravity
+    )
+    val result = UnitWeightResult(
+        unitWeight = this.unitWeight ?: 0.0,
+        voidsPercent = this.voidsPercent ?: 0.0
+    )
+    val testInfoToSave = this.testInfo.copy(
+        testStandard = this.testInfo.testStandard.ifBlank { "ASTM C29" }
+    )
+    return UnitWeightTest(
+        testId = this.currentReportId ?: UUID.randomUUID().toString(),
+        boreholeId = boreholeId,
+        testInfo = testInfoToSave,
+        data = data,
+        result = result
+    )
+}
+
+
 @HiltViewModel
 class UnitWeightViewModel @Inject constructor(
     private val repository: AggregatePropertiesRepository,
@@ -49,6 +74,9 @@ class UnitWeightViewModel @Inject constructor(
 
     private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
     private val reportIdArg: String? = savedStateHandle["reportId"]
+    
+    // Helper to get safe boreholeId for database
+    private val safeBoreholeId: String? = if (boreholeId == "new" || boreholeId.isBlank()) null else boreholeId
 
     private val _uiState = MutableStateFlow(UnitWeightUiState())
     val uiState: StateFlow<UnitWeightUiState> = _uiState.asStateFlow()
@@ -69,11 +97,14 @@ class UnitWeightViewModel @Inject constructor(
 
     private fun initNewReport() {
         viewModelScope.launch {
-            val fetchedBorehole: Borehole? = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
+            val fetchedBorehole: Borehole? = safeBoreholeId?.let { projectRepository.getBoreholeById(it) }
             _uiState.update { currentState ->
                 currentState.copy(
                     selectedBorehole = fetchedBorehole,
-                    testInfo = currentState.testInfo.copy(boreholeNo = fetchedBorehole?.boreholeName ?: ""),
+                    testInfo = currentState.testInfo.copy(
+                        boreholeNo = fetchedBorehole?.boreholeName ?: "",
+                        testStandard = "ASTM C29"
+                    ),
                     currentReportId = null
                 )
             }
@@ -84,8 +115,9 @@ class UnitWeightViewModel @Inject constructor(
         if (reportId == null || reportId == "new") return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val report = repository.getUnitWeightReportById(reportId)
-            if (report != null) {
+            val reportWithDetails = repository.getUnitWeightTestById(reportId)
+            if (reportWithDetails != null) {
+                val report = reportWithDetails.test
                 val linkedBorehole = if (report.boreholeId.isNotBlank()) {
                     projectRepository.getBoreholeById(report.boreholeId)
                 } else null
@@ -100,7 +132,7 @@ class UnitWeightViewModel @Inject constructor(
                         unitWeight = report.result?.unitWeight,
                         voidsPercent = report.result?.voidsPercent,
                         isCalculated = report.result != null,
-                        currentReportId = report.id,
+                        currentReportId = report.testId,
                         selectedBorehole = linkedBorehole,
                         isLoading = false
                     )
@@ -119,24 +151,43 @@ class UnitWeightViewModel @Inject constructor(
         _uiState.update { it.copy(testInfo = updatedInfo) }
     }
 
-    // 🟢 (تصحيح) توحيد اسم الدالة
     fun onInputChanged(m: String, s: String, v: String, gs: String) {
         _uiState.update {
-            it.copy(measureMass = m, measurePlusAggMass = s, measureVolume = v, bulkDrySpecificGravity = gs)
+            it.copy(
+                measureMass = m.replace(',', '.'),
+                measurePlusAggMass = s.replace(',', '.'),
+                measureVolume = v.replace(',', '.'),
+                bulkDrySpecificGravity = gs.replace(',', '.')
+            )
         }
     }
-    // (اختياري) الإبقاء على القديمة للتوافق
+
     fun onDataChange(m: String, s: String, v: String, gs: String) = onInputChanged(m, s, v, gs)
 
-    // 🟢 (تصحيح) توحيد اسم الدالة
     fun calculateResults() {
         val state = _uiState.value
+        if (state.testInfo.sampleNo.isBlank()) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
+            return
+        }
+
         val data = UnitWeightData(
             measureMass = state.measureMass,
             measurePlusAggMass = state.measurePlusAggMass,
             measureVolume = state.measureVolume,
             bulkDrySpecificGravity = state.bulkDrySpecificGravity
         )
+        
+        val allInputsValid = state.measureMass.toDoubleOrNull() != null &&
+                state.measurePlusAggMass.toDoubleOrNull() != null &&
+                state.measureVolume.toDoubleOrNull() != null &&
+                state.bulkDrySpecificGravity.toDoubleOrNull() != null
+
+        if (!allInputsValid) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
+            _uiState.update { it.copy(isCalculated = false) }
+            return
+        }
 
         val result = UnitWeightCalculator.calculate(data)
 
@@ -155,62 +206,45 @@ class UnitWeightViewModel @Inject constructor(
             _uiState.update { it.copy(isCalculated = false) }
         }
     }
-    // (اختياري)
+    
     fun calculate() = calculateResults()
+
+    private fun createSummary(report: UnitWeightTest): ReportSummary {
+        val summaryText = "Unit Wt: ${String.format(Locale.US, "%.1f", report.result?.unitWeight)} kg/m³"
+        return ReportSummary(
+            reportId = report.testId,
+            boreholeId = report.boreholeId,
+            testType = AppScreen.AGGREGATE_UNIT_WEIGHT.name,
+            sampleNo = report.testInfo.sampleNo,
+            testDate = report.testInfo.testDate,
+            testDateLong = System.currentTimeMillis(),
+            summaryText = summaryText
+        )
+    }
 
     fun saveReport() {
         val state = _uiState.value
-        if (!state.isCalculated) {
+        if (!state.isCalculated || state.testInfo.sampleNo.isBlank()) {
             viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
             return
         }
 
-        val selectedBorehole = state.selectedBorehole
-        if (state.testInfo.boreholeNo.isBlank() && selectedBorehole == null) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_borehole_link_required)
-                _onRequestBoreholeLink.emit(Unit)
-            }
+        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: safeBoreholeId
+        if (linkedBoreholeId == null) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_select_borehole) }
             return
         }
 
-        val linkedBoreholeId = selectedBorehole?.boreholeId?.toString() ?: boreholeId
-
+        val report = state.toEntity(linkedBoreholeId)
+        
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoading = true) }
             try {
-                val data = UnitWeightData(
-                    measureMass = state.measureMass,
-                    measurePlusAggMass = state.measurePlusAggMass,
-                    measureVolume = state.measureVolume,
-                    bulkDrySpecificGravity = state.bulkDrySpecificGravity
-                )
-                val result = UnitWeightResult(
-                    unitWeight = state.unitWeight ?: 0.0,
-                    voidsPercent = state.voidsPercent
-                )
-
-                val report = UnitWeightReport(
-                    id = state.currentReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = linkedBoreholeId,
-                    testInfo = state.testInfo,
-                    data = data,
-                    result = result
-                )
-                repository.saveUnitWeightReport(report)
-
-                val summaryText = "Unit Wt: ${String.format(Locale.US, "%.1f", result.unitWeight)} kg/m³"
-                val summary = ReportSummary(
-                    reportId = report.id,
-                    boreholeId = report.boreholeId,
-                    testType = AppScreen.AGGREGATE_UNIT_WEIGHT.name, // 🟢 تصحيح
-                    sampleNo = report.testInfo.sampleNo,
-                    testDate = report.testInfo.testDate,
-                    summaryText = summaryText
-                )
+                repository.saveUnitWeightTest(report)
+                val summary = createSummary(report)
                 reportDao.insertReportSummary(summary)
 
-                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
+                _uiState.update { it.copy(currentReportId = report.testId, isLoading = false, testInfo = report.testInfo) }
                 _userMessage.emit(R.string.success_report_saved)
             } catch (_: Exception) {
                 _userMessage.emit(R.string.error_saving_report)
@@ -228,25 +262,53 @@ class UnitWeightViewModel @Inject constructor(
         }
     }
 
-    fun loadExampleData() {
+    fun loadAndSaveSampleData() {
         viewModelScope.launch {
+            val linkedBoreholeId = _uiState.value.selectedBorehole?.boreholeId?.toString() ?: safeBoreholeId
+
+            val sampleData = UnitWeightData(
+                measureMass = "5.40",
+                measurePlusAggMass = "22.30",
+                measureVolume = "0.01",
+                bulkDrySpecificGravity = "2.65"
+            )
+            val result = UnitWeightCalculator.calculate(sampleData)
+            val report = UnitWeightTest(
+                testId = UUID.randomUUID().toString(),
+                boreholeId = linkedBoreholeId ?: "",
+                testInfo = _uiState.value.testInfo.copy(sampleNo = "UW-SAMPLE", testedBy = "Auto-Generator", testStandard = "ASTM C29"),
+                data = sampleData,
+                result = result
+            )
+            
+            saveReportInternal(report)
             _uiState.update {
                 it.copy(
-                    measureMass = "5.40",
-                    measurePlusAggMass = "22.30",
-                    measureVolume = "0.01",
-                    bulkDrySpecificGravity = "2.65",
-                    testInfo = it.testInfo.copy(sampleDescription = "Example: Unit Weight Test"),
-                    unitWeight = null,
-                    voidsPercent = null,
-                    isCalculated = false
+                    measureMass = sampleData.measureMass,
+                    measurePlusAggMass = sampleData.measurePlusAggMass,
+                    measureVolume = sampleData.measureVolume,
+                    bulkDrySpecificGravity = sampleData.bulkDrySpecificGravity,
+                    unitWeight = result?.unitWeight,
+                    voidsPercent = result?.voidsPercent,
+                    isCalculated = result != null,
+                    currentReportId = report.testId
                 )
             }
-            _userMessage.emit(R.string.example_data_loaded_no_compute)
+        }
+    }
+
+    private suspend fun saveReportInternal(report: UnitWeightTest) {
+        try {
+            repository.saveUnitWeightTest(report)
+            val summary = createSummary(report)
+            reportDao.insertReportSummary(summary)
+            _userMessage.emit(R.string.success_report_saved)
+        } catch (_: Exception) {
+            _userMessage.emit(R.string.error_saving_report)
         }
     }
 
     fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } } // This line has a correct usage
+    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } }
     fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) } }
 }
