@@ -289,7 +289,7 @@ class SieveAnalysisViewModel @Inject constructor(
                         boreholeIdArg
                     ) else null
                 val project =
-                    if (borehole != null) projectRepository.getProjectById(borehole.projectId) else null
+                    if (borehole != null) projectRepository.getProjectById(borehole.projectId) else null // Corrected to borehole.projectId
 
                 val finalBorehole = borehole ?: Borehole(
                     boreholeName = state.testInfo.boreholeNo.ifEmpty {
@@ -297,13 +297,14 @@ class SieveAnalysisViewModel @Inject constructor(
                             R.string.not_available_abbr
                         )
                     },
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                    boreholeId = UUID.randomUUID(), // Changed to boreholeId
+                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"), // Added projectId
                     depth = null,
                     latitude = null,
                     longitude = null
                 )
                 val finalProject = project ?: Project(
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                    id = UUID.fromString("00000000-0000-0000-0000-000000000000"), // Correct: Project's primary key is id
                     projectName = "General Project",
                     clientName = "Client",
                     location = null

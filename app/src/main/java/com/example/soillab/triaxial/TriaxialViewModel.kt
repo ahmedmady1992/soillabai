@@ -4,15 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
-import com.example.soillab.project.Borehole // Corrected import
+import com.example.soillab.project.Borehole
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.data.TestInfo
 import com.example.soillab.repository.ProjectRepository
-import com.example.soillab.directshear.TriaxialSpecimenPoint
-import com.example.soillab.directshear.TriaxialTestData
-import com.example.soillab.directshear.TriaxialTestReport
-import com.example.soillab.directshear.TriaxialTestResult
+import com.example.soillab.triaxial.TriaxialSpecimenPoint
+import com.example.soillab.triaxial.TriaxialTestData
+import com.example.soillab.triaxial.TriaxialTestReport
+import com.example.soillab.triaxial.TriaxialTestResult
 import com.example.soillab.triaxial.repo.TriaxialRepository
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -72,14 +72,14 @@ class TriaxialViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""), // Corrected .name
+                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
                     currentReportId = null
                 )
             }
         }
     }
 
-    private fun loadReport(reportId: String) {
+    fun loadReport(reportId: String) { // Changed to public
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val report = repository.getReportById(reportId)
@@ -109,7 +109,7 @@ class TriaxialViewModel @Inject constructor(
 
     fun onTestInfoChange(newInfo: TestInfo) {
         if (_uiState.value.selectedBorehole != null) {
-            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.boreholeName ?: newInfo.boreholeNo)) } // Corrected .name
+            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.boreholeName ?: newInfo.boreholeNo)) }
         } else {
             _uiState.update { it.copy(testInfo = newInfo) }
         }
@@ -175,7 +175,7 @@ class TriaxialViewModel @Inject constructor(
             return
         }
 
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId // Corrected .id
+        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId
 
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoading = true) }
@@ -204,7 +204,7 @@ class TriaxialViewModel @Inject constructor(
 
                 _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
                 _userMessage.emit(R.string.success_report_saved)
-            } catch (_: Exception) { // Corrected catch block
+            } catch (_: Exception) {
                 _userMessage.emit(R.string.error_saving_report)
                 _uiState.update { it.copy(isLoading = false) }
             }
@@ -213,6 +213,6 @@ class TriaxialViewModel @Inject constructor(
 
     // --- إدارة الربط ---
     fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } } // Corrected .name
+    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } }
     fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) } }
 }

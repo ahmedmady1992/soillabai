@@ -115,11 +115,11 @@ fun ProjectListScreen(
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(items = filteredItems, key = { it.project.projectId }) { item ->
+                    items(items = filteredItems, key = { it.project.id }) { item ->
                         // 🟢 استخدام ModernProjectCardInternal التي تقبل ProjectItemUiState الصحيح
                         ModernProjectCardInternal(
                             projectItem = item,
-                            onClick = { onNavigateToProject(item.project.projectId.toString()) }
+                            onClick = { onNavigateToProject(item.project.id.toString()) }
                             // حذف onDelete مؤقتاً إذا لم تكن مدعومة في ModernProjectCardInternal
                         )
                     }

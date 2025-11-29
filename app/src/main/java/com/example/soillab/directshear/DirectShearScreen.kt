@@ -39,6 +39,7 @@ import java.text.DecimalFormat
 fun DirectShearScreen(
     viewModel: DirectShearViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel,
+    reportIdToLoad: String, // Added reportIdToLoad parameter
     onNavigateUp: () -> Unit
 ) {
     val reportState by viewModel.reportState.collectAsState()
@@ -46,6 +47,13 @@ fun DirectShearScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    // Load report if reportIdToLoad is not "new"
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

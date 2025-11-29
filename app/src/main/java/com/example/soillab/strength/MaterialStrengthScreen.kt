@@ -36,6 +36,7 @@ fun MaterialStrengthScreen(
     modifier: Modifier = Modifier,
     viewModel: MaterialStrengthViewModel,
     projectViewModel: ProjectViewModel,
+    reportIdToLoad: String, // Added reportIdToLoad parameter
     onNavigateUp: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -43,6 +44,13 @@ fun MaterialStrengthScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExporting by remember { mutableStateOf(false) }
+
+    // Load report if reportIdToLoad is not "new"
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

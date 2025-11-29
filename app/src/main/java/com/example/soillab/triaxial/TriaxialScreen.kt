@@ -3,9 +3,7 @@ package com.example.soillab.triaxial
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
@@ -21,19 +19,19 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
-import com.example.soillab.directshear.TriaxialSpecimenPoint
-import com.example.soillab.directshear.TriaxialTestResult
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import kotlinx.coroutines.launch
-import java.util.Locale
+import java.util.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TriaxialScreen(
     viewModel: TriaxialViewModel = hiltViewModel(),
     projectViewModel: ProjectViewModel = hiltViewModel(),
+    reportIdToLoad: String, // Added reportIdToLoad parameter
     onNavigateUp: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -41,6 +39,12 @@ fun TriaxialScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
+    // Load report if reportIdToLoad is not "new"
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
 
     // --- منطق ربط الجسّة ---
     var showBoreholeSelector by remember { mutableStateOf(false) }
@@ -82,7 +86,7 @@ fun TriaxialScreen(
                     title = { Text(stringResource(R.string.triaxial_test_astm_d2850), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") // Fixed deprecated ArrowBack
                         }
                     },
                     actions = {
@@ -138,7 +142,7 @@ fun TriaxialScreen(
                         onUpdate = { updatedSpecimen -> viewModel.updateSpecimen(index, updatedSpecimen) },
                         onDelete = { viewModel.removeSpecimen(index) }
                     )
-                    if (index < uiState.specimens.lastIndex) Divider()
+                    if (index < uiState.specimens.lastIndex) HorizontalDivider() // Fixed deprecated Divider
                 }
 
                 item {
@@ -172,8 +176,7 @@ fun TriaxialDrawerContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -262,7 +265,7 @@ fun TriaxialSpecimenRow(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = specimen.confiningStress, // 🟢 تصحيح الاسم ليطابق DcpModel (confiningStress وليس cellPressure)
+                    value = specimen.confiningStress,
                     onValueChange = { onUpdate(specimen.copy(confiningStress = it)) },
                     label = { Text("Cell Pres. (σ3)") },
                     modifier = Modifier.weight(1f),

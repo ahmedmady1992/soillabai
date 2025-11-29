@@ -13,10 +13,12 @@ import com.example.soillab.dcp.DcpResult
 import com.example.soillab.hydrometer.HydrometerResult
 import com.example.soillab.permeability.PermeabilityData
 import com.example.soillab.permeability.PermeabilityTestType
+import com.example.soillab.proctor.ProctorReport
 import com.example.soillab.reports.engine.renderers.DcpReportRenderer
 import com.example.soillab.reports.engine.renderers.HydrometerReportRenderer
 import com.example.soillab.reports.engine.renderers.MaterialStrengthReportRenderer
 import com.example.soillab.reports.engine.renderers.PermeabilityReportRenderer
+import com.example.soillab.reports.engine.renderers.ProctorReportRenderer
 import com.example.soillab.reports.engine.renderers.SieveReportRenderer
 import com.example.soillab.reports.settings.OrganizationProfile
 import com.example.soillab.sieveanalysis.Sieve
@@ -54,6 +56,22 @@ class PdfReportEngine @Inject constructor(
     private val paintBorder = Paint().apply { color = Color.BLACK; strokeWidth = 1.5f; style = Paint.Style.STROKE }
     private val paintFooterText = Paint().apply { color = Color.GRAY; textSize = 9f; textAlign = Paint.Align.LEFT; isAntiAlias = true }
 
+    fun generateProctorReport(project: Project, borehole: Borehole, report: ProctorReport, profile: OrganizationProfile, file: File) {
+        val document = PdfDocument()
+        try {
+            val proctorRenderer = ProctorReportRenderer()
+            val testInfo = report.parameters.testInfo
+
+            val pageInfo1 = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+            val page1 = document.startPage(pageInfo1)
+            drawPageInfrastructure(page1.canvas, project, borehole, testInfo, "Compaction Test (Proctor)", 1, 1, profile)
+            proctorRenderer.renderPageOne(page1.canvas, marginTop + headerHeight, contentWidth, report)
+            document.finishPage(page1)
+
+            FileOutputStream(file).use { document.writeTo(it) }
+        } finally { document.close() }
+    }
+    
     fun generateSieveReport(project: Project, borehole: Borehole, parameters: ClassificationParameters, sieves: List<Sieve>, result: com.example.soillab.sieveanalysis.SieveCalculationResult, profile: OrganizationProfile, testInfo: TestInfo, selectedSpec: SieveSpecification?, file: File) {
         val document = PdfDocument()
         try {

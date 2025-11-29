@@ -22,8 +22,8 @@ import com.example.soillab.correction.OversizeCorrectionReport
 
 // 3. Strength & Geotech
 import com.example.soillab.directshear.DirectShearReport
-import com.example.soillab.directshear.TriaxialTestReport
-import com.example.soillab.directshear.UnconfinedTestReport
+import com.example.soillab.triaxial.TriaxialTestReport
+import com.example.soillab.unconfined.UnconfinedTestReport
 import com.example.soillab.consolidation.ConsolidationTestReport
 import com.example.soillab.permeability.PermeabilityReport
 import com.example.soillab.strength.MaterialStrengthReport
@@ -52,13 +52,13 @@ interface ReportDao {
     @Query("SELECT * FROM projects ORDER BY dateCreated DESC")
     fun getAllProjects(): Flow<List<Project>>
 
-    @Query("SELECT * FROM projects WHERE projectId = :id")
+    @Query("SELECT * FROM projects WHERE id = :id")
     suspend fun getProjectById(id: UUID): Project?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProject(project: Project)
 
-    @Query("DELETE FROM projects WHERE projectId = :projectId")
+    @Query("DELETE FROM projects WHERE id = :projectId")
     suspend fun deleteProjectById(projectId: UUID) // Changed to UUID
 
     @Query("SELECT * FROM boreholes WHERE projectId = :projectId ORDER BY dateCreated DESC")

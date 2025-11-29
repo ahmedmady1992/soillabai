@@ -3,8 +3,6 @@ package com.example.soillab.unconfined
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
@@ -15,24 +13,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
-import com.example.soillab.directshear.UnconfinedTestResult
+import com.example.soillab.unconfined.UnconfinedTestResult
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
 import com.example.soillab.ui.components.*
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.text.DecimalFormat
+import androidx.compose.material.icons.automirrored.filled.ArrowBack // Added for AutoMirrored ArrowBack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnconfinedScreen(
     viewModel: UnconfinedViewModel,
     projectViewModel: ProjectViewModel,
+    reportIdToLoad: String, // Added reportIdToLoad parameter
     onNavigateUp: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -40,6 +38,12 @@ fun UnconfinedScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
+    // Load report if reportIdToLoad is not "new"
+    LaunchedEffect(reportIdToLoad) {
+        if (reportIdToLoad != "new") {
+            viewModel.loadReport(reportIdToLoad)
+        }
+    }
 
     // --- منطق ربط الجسّة ---
     var showBoreholeSelector by remember { mutableStateOf(false) }
@@ -85,7 +89,7 @@ fun UnconfinedScreen(
                     title = { Text(stringResource(R.string.unconfined_title), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") // Fixed deprecated ArrowBack
                         }
                     },
                     actions = {
@@ -138,7 +142,7 @@ fun UnconfinedScreen(
                             label = "Mass (g)"
                         )
 
-                        Divider(modifier = Modifier.padding(vertical = 8.dp))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) // Fixed deprecated Divider
 
                         NeuralInput(
                             value = uiState.data.maxLoad,
@@ -196,7 +200,7 @@ fun UnconfinedDrawerContent(
                     fontWeight = FontWeight.Bold
                 )
                 IconButton(onClick = onCloseDrawer) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer))
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) // Fixed R.R.string
                 }
             }
             HorizontalDivider()
@@ -262,7 +266,7 @@ fun UnconfinedResultSection(result: UnconfinedTestResult) {
             )
         }
 
-        Divider()
+        HorizontalDivider() // Fixed deprecated Divider
 
         // Physical Properties
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

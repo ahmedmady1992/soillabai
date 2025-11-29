@@ -971,4 +971,8 @@
     <string name="initial_head_h1">Initial Head (h1) cm</string>
     <string name="final_head_h2">Final Head (h2) cm</string>
     <string name="permeability_k">Permeability (k)</string>
+
+    <!-- Strings for SaveAreaNameDialog -->
+    <string name="save_area_title">Save Area</string>
+    <string name="area_name_hint">Area Name</string>
 </resources>
