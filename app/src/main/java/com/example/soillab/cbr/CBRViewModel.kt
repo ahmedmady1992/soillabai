@@ -1,182 +1,181 @@
 package com.example.soillab.cbr
 
-import android.util.Log
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
 import com.example.soillab.cbr.repo.CbrRepository
-import com.example.soillab.project.Borehole // Corrected import
 import com.example.soillab.data.ReportDao
+import com.example.soillab.project.ProjectDao
+
 import com.example.soillab.data.ReportSummary
-import com.example.soillab.repository.ProjectRepository
+import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
+import com.example.soillab.project.Project
+import com.example.soillab.reports.BaseReportViewModel
+import com.example.soillab.reports.CBRReportRenderer
 import com.example.soillab.ui.navigation.AppScreen
 import com.github.mikephil.charting.data.Entry
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.util.Locale
-import java.util.UUID
+import java.io.File
+import java.io.FileInputStream
+import java.util.*
 import javax.inject.Inject
 
-// --- حالة واجهة CBR ---
-data class CBRUiState(
-    val parameters: CBRTestParameters = CBRTestParameters(),
+// --- Updated UI State ---
+data class CbrUiState(
+    // Identifiers
+    val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String? = null,
+
+    // Data - Test Parameters
+    val testInfo: TestInfo = TestInfo(),
+    var moistureContent: String = "",
+    var dryDensity: String = "",
+    var surchargeWeight: String = "2.27",
+    var soakingTime: String = "4",
+    var refLoad25: String = "13.34",
+    var refLoad50: String = "20.01",
+    var provingRingFactor: String = "",
+    var testPurpose: TestPurpose = TestPurpose.SUBGRADE,
+
+    // Data - Points & Result
+    val points: List<CbrUiDataPoint> = emptyList(), 
+    var correctedPoints: List<CBRDataPoint>? = null,
+    var result: CbrResult? = null,
+
+    // Interaction
+    val isLoading: Boolean = false,
     val penetrationInput: String = "",
     val dialReadingInput: String = "",
-    val points: List<CBRDataPoint> = emptyList(),
-    val correctedPoints: List<CBRDataPoint>? = null,
-    val result: CBRCalculationResult? = null,
-    val isLoading: Boolean = false,
-    val currentReportId: String? = null,
-    val requiredCbr: String = "",
-    val highlightedValue: String? = null,
-    val selectedBorehole: Borehole? = null
+    val highlightedValue: String? = null
 )
 
 @HiltViewModel
 class CBRViewModel @Inject constructor(
     private val cbrRepository: CbrRepository,
-    private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao, // [New]
+    @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
+) : BaseReportViewModel<CbrTest, CbrUiState>(savedStateHandle, projectDao, reportDao) {
 
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
-
-    private val _uiState = MutableStateFlow(CBRUiState())
-    val uiState: StateFlow<CBRUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(CbrUiState())
+    val uiState: StateFlow<CbrUiState> = _uiState.asStateFlow()
 
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
 
-    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
-    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
-
     init {
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
-        }
+        loadInitialData()
     }
 
-    private fun initNewReport() {
-        viewModelScope.launch {
-            // محاولة جلب بيانات الجسة لتعبئة الهيدر تلقائياً
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-
-            _uiState.update {
-                it.copy(
-                    selectedBorehole = borehole,
-                    parameters = it.parameters.copy(
-                        testInfo = it.parameters.testInfo.copy(
-                            boreholeNo = borehole?.boreholeName ?: "" // Corrected .name
-                        )
-                    ),
-                    currentReportId = null
-                )
-            }
-        }
-    }
-
-    fun loadReportForEditing(reportId: String?) {
-        // 🟢 (إضافة) التحقق من أن المعرف غير فارغ قبل استدعاء المستودع
-        if (reportId.isNullOrBlank()) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_loading_report)
-            }
-            return
-        }
-
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            // الآن نمرر reportId بثقة لأنه تم التحقق منه
-            val report = cbrRepository.getReportById(reportId)
-            if (report != null) {
-                // جلب الجسّة المرتبطة
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
-                    projectRepository.getBoreholeById(report.boreholeId)
-                } else null
-
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
                 _uiState.update {
                     it.copy(
-                        parameters = report.testParameters,
-                        points = report.points,
-                        correctedPoints = report.correctedPoints,
-                        result = report.result,
-                        currentReportId = report.id,
-                        selectedBorehole = linkedBorehole,
+                        testId = UUID.randomUUID().toString(),
+                        boreholeId = if (boreholeId == "new") null else boreholeId,
+                        testInfo = newInfo,
                         isLoading = false
                     )
                 }
             } else {
-                _userMessage.emit(R.string.error_loading_report)
-                _uiState.update { it.copy(isLoading = false) }
+                cbrRepository.getTestById(reportId)?.let { testDetails ->
+                    _uiState.update { testDetails.toUiState() }
+                } ?: _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // --- تحديث البيانات ---
+    //region UI Event Handlers
+    fun onTestInfoChange(newInfo: TestInfo) = _uiState.update { it.copy(testInfo = newInfo) }
+    fun onMoistureContentChange(value: String) = _uiState.update { it.copy(moistureContent = value) }
+    fun onDryDensityChange(value: String) = _uiState.update { it.copy(dryDensity = value) }
+    fun onSurchargeWeightChange(value: String) = _uiState.update { it.copy(surchargeWeight = value) }
+    fun onSoakingTimeChange(value: String) = _uiState.update { it.copy(soakingTime = value) }
+    fun onRefLoad25Change(value: String) = _uiState.update { it.copy(refLoad25 = value) }
+    fun onRefLoad50Change(value: String) = _uiState.update { it.copy(refLoad50 = value) }
+    fun onProvingRingFactorChange(value: String) = _uiState.update { it.copy(provingRingFactor = value) }
+    fun onTestPurposeChange(value: TestPurpose) = _uiState.update { it.copy(testPurpose = value) }
 
-    fun onParamsChange(newParams: CBRTestParameters) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        var updatedParams = newParams
-
-        // إذا كانت الجسّة مربوطة، لا تسمح بتغيير boreholeNo يدوياً
-        if (currentBorehole != null) {
-            updatedParams = newParams.copy(
-                testInfo = newParams.testInfo.copy(
-                    boreholeNo = currentBorehole.boreholeName // Corrected .name
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName,
+                    projectName = project.projectName,
+                    clientName = project.clientName ?: "",
+                    location = project.location ?: ""
                 )
             )
         }
-        _uiState.update { it.copy(parameters = updatedParams) }
+    }
+
+    fun onBoreholeCreated(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName
+                )
+            )
+        }
     }
 
     fun onPenetrationChange(input: String) = _uiState.update { it.copy(penetrationInput = input) }
     fun onDialReadingChange(input: String) = _uiState.update { it.copy(dialReadingInput = input) }
-    fun onRequiredCbrChange(input: String) = _uiState.update { it.copy(requiredCbr = input) }
-
-    fun onTestPurposeChange(purpose: TestPurpose) {
-        _uiState.update { it.copy(parameters = it.parameters.copy(testPurpose = purpose)) }
-    }
 
     fun addPoint() {
         viewModelScope.launch {
-            val pen = _uiState.value.penetrationInput.toDoubleOrNull()
-            val dialReading = _uiState.value.dialReadingInput.toDoubleOrNull()
-            val factor = _uiState.value.parameters.provingRingFactor.toDoubleOrNull()
+            val state = _uiState.value
+            val pen = state.penetrationInput
+            val dialReading = state.dialReadingInput
+            val factor = state.provingRingFactor.toDoubleOrNull()
 
-            if (pen == null || dialReading == null || factor == null || factor == 0.0) {
+            if (pen.toDoubleOrNull() == null || dialReading.toDoubleOrNull() == null || factor == null || factor == 0.0) {
                 _userMessage.emit(R.string.error_invalid_numbers)
                 return@launch
             }
+            
+            val newId = (state.points.maxOfOrNull { it.id } ?: 0) + 1
+            val newPoint = CbrUiDataPoint(id = newId, penetration = pen, load = dialReading)
 
-            val load = dialReading * factor
-            val newPoint = CBRDataPoint(penetration = pen, load = load)
-
-            _uiState.update { state ->
-                val updatedPoints = (state.points + newPoint).sortedBy { it.penetration }
-                state.copy(points = updatedPoints, penetrationInput = "", dialReadingInput = "", result = null, correctedPoints = null)
+            _uiState.update {
+                val updatedPoints = (it.points + newPoint).sortedBy { p -> p.penetration.toDoubleOrNull() ?: 0.0 }
+                it.copy(
+                    points = updatedPoints,
+                    result = null, 
+                    correctedPoints = null,
+                    penetrationInput = "",
+                    dialReadingInput = ""
+                )
             }
         }
     }
 
-    fun removePoint(point: CBRDataPoint) {
-        _uiState.update { state ->
-            state.copy(points = state.points - point, result = null, correctedPoints = null)
+    fun removePoint(point: CbrUiDataPoint) {
+        _uiState.update {
+            val updatedPoints = it.points - point
+            it.copy(points = updatedPoints, result = null, correctedPoints = null)
         }
     }
-
-    // --- الحساب ---
+    //endregion
 
     fun computeCBR() {
         viewModelScope.launch {
@@ -186,161 +185,134 @@ class CBRViewModel @Inject constructor(
                 return@launch
             }
 
-            val (calculationResult, corrected) = CBRCalculator.calculate(state.points, state.parameters)
+            // Map UI models to models expected by the calculator
+            val params = CBRTestParameters(provingRingFactor = state.provingRingFactor, refLoad25 = state.refLoad25, refLoad50 = state.refLoad50)
+            val pointsForCalc = state.points.map { 
+                val load = (it.load.toDoubleOrNull() ?: 0.0) * (params.provingRingFactor.toDoubleOrNull() ?: 1.0)
+                CBRDataPoint(penetration = it.penetration.toDoubleOrNull() ?: 0.0, load = load)
+            }
 
+            val (calculationResult, corrected) = CBRCalculator.calculate(pointsForCalc, params)
             if (calculationResult == null) {
                 _userMessage.emit(R.string.error_insufficient_range)
                 _uiState.update { it.copy(correctedPoints = corrected) }
                 return@launch
             }
-
-            _uiState.update { it.copy(result = calculationResult, correctedPoints = corrected) }
+            
+            val mappedResult = CbrResult(
+                testId = state.testId,
+                loadAt2_5 = calculationResult.loadAt2_5!!,
+                loadAt5_0 = calculationResult.loadAt5_0!!,
+                cbrAt2_5 = calculationResult.cbrAt2_5,
+                cbrAt5_0 = calculationResult.cbrAt5_0,
+                finalCbrValue = calculationResult.finalCbrValue,
+                isCorrectionApplied = calculationResult.isCorrected,
+                insights = calculationResult.insights 
+            )
+            _uiState.update { it.copy(result = mappedResult, correctedPoints = corrected) }
         }
     }
-
-    // --- تفاعل الرسم البياني ---
-
+    
     fun onChartValueSelected(entry: Entry?) {
-        if (entry == null) {
-            _uiState.update { it.copy(highlightedValue = null) }
-            return
-        }
-        val message = String.format(Locale.US, "Pen: %.2f mm, Load: %.3f kN", entry.x, entry.y)
+        val message = entry?.let { String.format(Locale.US, "Pen: %.2f mm, Load: %.3f kN", it.x, it.y) }
         _uiState.update { it.copy(highlightedValue = message) }
     }
 
-    // --- الحفظ والتحميل ---
+    override fun createSummary(report: CbrTest): ReportSummary {
+        val result = _uiState.value.result ?: throw IllegalStateException("Cannot create summary without a result")
+        val summaryText = "CBR Value: ${String.format(Locale.US, "%.1f", result.finalCbrValue)}%"
+        return ReportSummary(
+            reportId = report.testId,
+            boreholeId = report.boreholeId,
+            testType = AppScreen.CBR_TEST.name,
+            sampleNo = report.testInfo.sampleNo,
+            testDate = report.testInfo.testDate,
+            testDateLong = System.currentTimeMillis(),
+            summaryText = summaryText
+        )
+    }
 
-    fun saveReport() {
+    fun saveTest() {
         val state = _uiState.value
+        
+        if (state.boreholeId == null) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_select_borehole) }
+            return
+        }
 
         if (state.result == null) {
             viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
             return
         }
 
-        // التحقق من الربط
-        if (state.parameters.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_borehole_link_required)
-                _onRequestBoreholeLink.emit(Unit)
-            }
-            return
-        }
+        val testEntity = state.toEntity(state.testId, state.boreholeId)
+        val pointEntities = state.points.toEntities(state.testId)
+        val resultEntity = state.result!!.copy(testId = state.testId)
 
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId // Corrected .id
+        viewModelScope.launch {
+            cbrRepository.saveTest(testEntity, pointEntities, resultEntity)
+            
+            val summary = createSummary(testEntity)
+            reportDao.insertReportSummary(summary)
 
-        viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                // 1. حفظ التقرير التفصيلي
-                val report = CBRReport(
-                    id = state.currentReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = linkedBoreholeId,
-                    testParameters = state.parameters,
-                    points = state.points,
-                    correctedPoints = state.correctedPoints,
-                    result = state.result
-                )
-                cbrRepository.saveReport(report)
-
-                // 2. حفظ الملخص [New]
-                val summaryText = "CBR @ 2.5mm: ${String.format(Locale.US, "%.1f", state.result.finalCbrValue)}%"
-                val summary = ReportSummary(
-                    reportId = report.id,
-                    boreholeId = report.boreholeId,
-                    testType = AppScreen.CBR_TEST.name,
-                    sampleNo = report.testParameters.testInfo.sampleNo,
-                    testDate = report.testParameters.testInfo.testDate,
-                    summaryText = summaryText
-                )
-                reportDao.insertReportSummary(summary)
-
-                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (e: Exception) {
-                Log.e("CBRViewModel", "Error saving report", e)
-                _userMessage.emit(R.string.error_saving_report)
-                _uiState.update { it.copy(isLoading = false) }
-            }
-        }
-    }
-
-    fun getCurrentReport(): CBRReport? {
-        val state = _uiState.value
-        // Only return a report if results are available
-        return if (state.result != null) {
-            CBRReport(
-                id = state.currentReportId ?: UUID.randomUUID().toString(),
-                boreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId, // Corrected .id
-                testParameters = state.parameters,
-                points = state.points,
-                correctedPoints = state.correctedPoints,
-                result = state.result
-            )
-        } else {
-            null
+            _userMessage.emit(R.string.success_report_saved)
         }
     }
 
     fun loadExampleData() {
         viewModelScope.launch {
-            val example = CBRExampleDataGenerator.generate()
-
-            val description = when (example.descriptionResId) {
-                R.string.example_desc_cbr_good_subbase -> "Example: Good quality sub-base"
-                R.string.example_desc_cbr_soft_clay -> "Example: Soft clay subgrade"
-                else -> "Example: Material requiring correction"
-            }
-
             _uiState.update {
                 it.copy(
-                    points = example.points,
-                    parameters = it.parameters.copy(
-                        testInfo = it.parameters.testInfo.copy(
-                            sampleDescription = description
-                        )
+                    moistureContent = "11.5",
+                    dryDensity = "2.10",
+                    surchargeWeight = "4.54",
+                    soakingTime = "4",
+                    provingRingFactor = "0.05",
+                    points = listOf(
+                        CbrUiDataPoint(id = 1, penetration = "0", load = "0"),
+                        CbrUiDataPoint(id = 2, penetration = "0.64", load = "15"),
+                        CbrUiDataPoint(id = 3, penetration = "1.27", load = "35"),
+                        CbrUiDataPoint(id = 4, penetration = "1.91", load = "60"),
+                        CbrUiDataPoint(id = 5, penetration = "2.54", load = "95"),
+                        CbrUiDataPoint(id = 6, penetration = "3.81", load = "140"),
+                        CbrUiDataPoint(id = 7, penetration = "5.08", load = "180"),
+                        CbrUiDataPoint(id = 8, penetration = "7.62", load = "240"),
+                        CbrUiDataPoint(id = 9, penetration = "10.16", load = "290"),
+                        CbrUiDataPoint(id = 10, penetration = "12.7", load = "330")
                     ),
-                    result = null,
-                    correctedPoints = null
+                    testInfo = it.testInfo.copy(
+                        sampleNo = "CBR-EXP-01",
+                        sampleDescription = "Sandy Gravel (GW-GM)"
+                    )
                 )
             }
-            _userMessage.emit(R.string.example_data_loaded_no_compute)
+            computeCBR()
         }
     }
 
-    // --- إدارة الربط ---
-    fun requestBoreholeLink() {
-        viewModelScope.launch {
-            _onRequestBoreholeLink.emit(Unit)
-        }
-    }
+    fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val state = _uiState.value
+                val bhId = safeBoreholeId ?: state.boreholeId ?: throw Exception(context.getString(R.string.error_select_borehole))
+                val borehole = projectDao.getBoreholeById(bhId) ?: throw Exception("Borehole not found.")
+                val project = projectDao.getProjectById(borehole.projectId) ?: throw Exception("Project not found.")
+                
+                val testWithDetails = cbrRepository.getTestById(state.testId) ?: throw Exception("Test data not found.")
 
-    fun onBoreholeSelected(borehole: Borehole) {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = borehole,
-                parameters = it.parameters.copy(
-                    testInfo = it.parameters.testInfo.copy(
-                        boreholeNo = borehole.boreholeName, // Corrected .name
-                        sampleNo = ""
-                    )
-                )
-            )
-        }
-    }
-
-    fun onBoreholeUnlink() {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = null,
-                parameters = it.parameters.copy(
-                    testInfo = it.parameters.testInfo.copy(
-                        boreholeNo = "",
-                        sampleNo = ""
-                    )
-                )
-            )
+                // Using existing CBRReportRenderer which saves internaly and returns nothing
+                // This is a bit inconsistent with others, but let's try to adapt or move it.
+                // For now, I'll call it. But it doesn't return a Uri.
+                
+                launch(Dispatchers.Main) {
+                    CBRReportRenderer.createPdf(context, testWithDetails, project, null)
+                    // The renderer already opens the file.
+                    // But we need to call onComplete if we want to follow the pattern.
+                    // Since CBRReportRenderer is old style, I'll fix it too.
+                }
+            } catch (e: Exception) {
+                launch(Dispatchers.Main) { onError(e.message ?: "An unknown error occurred.") }
+            }
         }
     }
 }

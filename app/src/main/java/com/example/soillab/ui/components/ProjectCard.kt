@@ -16,7 +16,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.soillab.data.Project
+import com.example.soillab.project.Project
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // 🟢 نموذج حالة الواجهة لبطاقة المشروع (لحل مشكلة Unresolved Reference)
 data class ProjectItemUiState(
@@ -94,14 +97,14 @@ fun ModernProjectCard(
                     // Project Name & Client
                     Column {
                         Text(
-                            text = project.name,
+                            text = project.projectName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = project.client,
+                            text = project.clientName ?: "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -131,13 +134,13 @@ fun ModernProjectCard(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = project.location,
+                    text = project.location ?: "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = project.dateCreated, // تأكد من وجود هذا الحقل في Project
+                    text = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(project.dateCreated)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline
                 )

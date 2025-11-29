@@ -1,37 +1,31 @@
 package com.example.soillab.directshear.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.directshear.DirectShearReport
+import com.example.soillab.data.DirectShearDao
+import com.example.soillab.directshear.*
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface DirectShearRepository {
-    val allReports: Flow<List<DirectShearReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<DirectShearReport>>
-    suspend fun getReportById(id: String): DirectShearReport?
-    suspend fun saveReport(report: DirectShearReport)
-    suspend fun deleteReport(id: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<DirectShearTestWithDetails>>
+    suspend fun getTestById(id: String): DirectShearTestWithDetails?
+    suspend fun saveTest(test: DirectShearTest, specimens: List<DirectShearSpecimenEntity>, result: DirectShearResult)
+    suspend fun deleteTest(id: String)
 }
 
 class DirectShearRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val directShearDao: DirectShearDao
 ) : DirectShearRepository {
 
-    override val allReports: Flow<List<DirectShearReport>> =
-        reportDao.getAllDirectShearReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<DirectShearTestWithDetails>> =
+        directShearDao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<DirectShearReport>> =
-        reportDao.getDirectShearReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): DirectShearTestWithDetails? =
+        directShearDao.getDirectShearTestWithDetails(id)
 
-    override suspend fun getReportById(id: String): DirectShearReport? =
-        reportDao.getDirectShearReport(id)
+    override suspend fun saveTest(test: DirectShearTest, specimens: List<DirectShearSpecimenEntity>, result: DirectShearResult) =
+        directShearDao.saveCompleteTest(test, specimens, result)
 
-    override suspend fun saveReport(report: DirectShearReport) =
-        reportDao.insertDirectShearReport(report)
-
-    override suspend fun deleteReport(id: String) {
-        reportDao.getDirectShearReport(id)?.let {
-            reportDao.deleteDirectShearReport(it)
-        }
+    override suspend fun deleteTest(id: String) {
+        directShearDao.deleteTestById(id)
     }
 }

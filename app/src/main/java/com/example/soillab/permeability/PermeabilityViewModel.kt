@@ -7,70 +7,57 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
+import com.example.soillab.data.*
+import com.example.soillab.project.ProjectDao
+
+import com.example.soillab.permeability.repo.PermeabilityRepository
 import com.example.soillab.project.Borehole
 import com.example.soillab.project.Project
-import com.example.soillab.data.ReportDao
-import com.example.soillab.data.ReportSummary
-import com.example.soillab.data.TestInfo
-import com.example.soillab.permeability.repo.PermeabilityRepository
+import com.example.soillab.reports.BaseReportViewModel
 import com.example.soillab.reports.engine.PdfReportEngine
 import com.example.soillab.reports.settings.OrganizationProfileDao
-import com.example.soillab.repository.ProjectRepository
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileInputStream
-import java.util.Locale
-import java.util.UUID
+import java.util.*
 import javax.inject.Inject
 import kotlin.math.log10
 
+// --- Updated UI State ---
 data class PermeabilityUiState(
+    // Identifiers
+    val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String? = null,
+
+    // Data
     val testInfo: TestInfo = TestInfo(),
-    val testType: PermeabilityTestType = PermeabilityTestType.CONSTANT_HEAD,
-    val constHeadSampleLength: String = "",
-    val constHeadSampleArea: String = "",
-    val constHeadHeadDiff: String = "",
-    val constHeadTime: String = "",
-    val constHeadQuantity: String = "",
-    val fallHeadSampleLength: String = "",
-    val fallHeadSampleArea: String = "",
-    val fallHeadStandpipeArea: String = "",
-    val fallHeadInitialHead: String = "",
-    val fallHeadFinalHead: String = "",
-    val fallHeadTime: String = "",
-    val permeabilityResult: Double? = null,
-    val isCalculated: Boolean = false,
+    var testType: PermeabilityTestType = PermeabilityTestType.CONSTANT_HEAD,
+    var data: PermeabilityData = PermeabilityData(),
+    var result: PermeabilityResult? = null,
+
+    // Interaction
     val isLoading: Boolean = false,
-    val currentReportId: String? = null,
+    val isCalculated: Boolean = false,
     val selectedBorehole: Borehole? = null
 )
 
 @HiltViewModel
 class PermeabilityViewModel @Inject constructor(
     private val permeabilityRepository: PermeabilityRepository,
-    private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao,
     private val pdfEngine: PdfReportEngine,
-    private val profileDao: OrganizationProfileDao, // Corrected type
+    private val profileDao: OrganizationProfileDao,
     @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<PermeabilityTest, PermeabilityUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(PermeabilityUiState())
     val uiState: StateFlow<PermeabilityUiState> = _uiState.asStateFlow()
@@ -78,106 +65,102 @@ class PermeabilityViewModel @Inject constructor(
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage = _userMessage.asSharedFlow()
 
-    // Removed _onRequestBoreholeLink and onRequestBoreholeLink()
-
     init {
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReport(reportIdArg)
-        } else {
-            initNewReport()
-        }
+        loadInitialData()
     }
     
-    private fun initNewReport() {
-        viewModelScope.launch {
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: "")) }
-        }
-    }
-
-    private fun loadReport(reportId: String) {
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            permeabilityRepository.getReportById(reportId)?.let { report ->
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) projectRepository.getBoreholeById(report.boreholeId) else null
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
+                val initialBoreholeId = if (boreholeId == "new") null else boreholeId
                 _uiState.update {
                     it.copy(
-                        testInfo = report.testInfo,
-                        testType = report.testType,
-                        constHeadSampleLength = report.data.constHeadSampleLength,
-                        constHeadSampleArea = report.data.constHeadSampleArea,
-                        constHeadHeadDiff = report.data.constHeadHeadDiff,
-                        constHeadTime = report.data.constHeadTime,
-                        constHeadQuantity = report.data.constHeadQuantity,
-                        fallHeadSampleLength = report.data.fallHeadSampleLength,
-                        fallHeadSampleArea = report.data.fallHeadSampleArea,
-                        fallHeadStandpipeArea = report.data.fallHeadStandpipeArea,
-                        fallHeadInitialHead = report.data.fallHeadInitialHead,
-                        fallHeadFinalHead = report.data.fallHeadFinalHead,
-                        fallHeadTime = report.data.fallHeadTime,
-                        permeabilityResult = report.result?.permeability,
-                        isCalculated = report.result != null,
-                        currentReportId = report.id,
-                        selectedBorehole = linkedBorehole,
+                        testId = UUID.randomUUID().toString(),
+                        boreholeId = initialBoreholeId,
+                        testInfo = newInfo,
                         isLoading = false
                     )
                 }
-            } ?: run {
-                _userMessage.emit(context.getString(R.string.error_loading_report))
-                _uiState.update { it.copy(isLoading = false) }
+            } else {
+                permeabilityRepository.getTestById(reportId)?.let { test ->
+                    val loadedState = test.toUiState()
+                    val borehole = loadedState.boreholeId?.let { projectDao.getBoreholeById(it) }
+                    _uiState.update {
+                        loadedState.copy(
+                            isCalculated = loadedState.result != null,
+                            selectedBorehole = borehole
+                        )
+                    }
+                } ?: _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    fun onTestInfoChange(newInfo: TestInfo) {
-        val currentBorehole = _uiState.value.selectedBorehole
-        _uiState.update { it.copy(testInfo = if (currentBorehole != null) newInfo.copy(boreholeNo = currentBorehole.boreholeName) else newInfo) }
-    }
+    //region UI Event Handlers
+    fun onTestInfoChange(newInfo: TestInfo) { _uiState.update { it.copy(testInfo = newInfo) } }
 
     fun onTestTypeChange(type: PermeabilityTestType) {
-        _uiState.update { it.copy(testType = type, isCalculated = false, permeabilityResult = null) }
+        _uiState.update { it.copy(testType = type, result = null, isCalculated = false) }
     }
 
-    fun onConstHeadInputChanged(l: String = uiState.value.constHeadSampleLength, a: String = uiState.value.constHeadSampleArea, h: String = uiState.value.constHeadHeadDiff, t: String = uiState.value.constHeadTime, q: String = uiState.value.constHeadQuantity) {
-        _uiState.update { it.copy(constHeadSampleLength = l, constHeadSampleArea = a, constHeadHeadDiff = h, constHeadTime = t, constHeadQuantity = q, isCalculated = false, permeabilityResult = null) }
+    fun onConstHeadInputChanged(l: String = _uiState.value.data.constHeadSampleLength, a: String = _uiState.value.data.constHeadSampleArea, h: String = _uiState.value.data.constHeadHeadDiff, t: String = _uiState.value.data.constHeadTime, q: String = _uiState.value.data.constHeadQuantity) {
+        _uiState.update { state ->
+            state.copy(data = state.data.copy(constHeadSampleLength = l, constHeadSampleArea = a, constHeadHeadDiff = h, constHeadTime = t, constHeadQuantity = q), result = null, isCalculated = false)
+        }
     }
 
-    fun onFallHeadInputChanged(sampleLength: String = uiState.value.fallHeadSampleLength, sampleArea: String = uiState.value.fallHeadSampleArea, standpipeArea: String = uiState.value.fallHeadStandpipeArea, initialHead: String = uiState.value.fallHeadInitialHead, finalHead: String = uiState.value.fallHeadFinalHead, time: String = uiState.value.fallHeadTime) {
-        _uiState.update { it.copy(fallHeadSampleLength = sampleLength, fallHeadSampleArea = sampleArea, fallHeadStandpipeArea = standpipeArea, fallHeadInitialHead = initialHead, fallHeadFinalHead = finalHead, fallHeadTime = time, isCalculated = false, permeabilityResult = null) }
+    fun onFallHeadInputChanged(sampleLength: String = _uiState.value.data.fallHeadSampleLength, sampleArea: String = _uiState.value.data.fallHeadSampleArea, standpipeArea: String = _uiState.value.data.fallHeadStandpipeArea, initialHead: String = _uiState.value.data.fallHeadInitialHead, finalHead: String = _uiState.value.data.fallHeadFinalHead, time: String = _uiState.value.data.fallHeadTime) {
+        _uiState.update { state ->
+            state.copy(data = state.data.copy(fallHeadSampleLength = sampleLength, fallHeadSampleArea = sampleArea, fallHeadStandpipeArea = standpipeArea, fallHeadInitialHead = initialHead, fallHeadFinalHead = finalHead, fallHeadTime = time), result = null, isCalculated = false)
+        }
     }
+
+    fun onBoreholeSelected(borehole: Borehole) {
+        _uiState.update { 
+            it.copy(
+                selectedBorehole = borehole,
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeNo = borehole.boreholeName
+                )
+            )
+        }
+    }
+
+    fun onBoreholeUnlink() {
+        _uiState.update { 
+            it.copy(
+                selectedBorehole = null,
+                boreholeId = null,
+                testInfo = it.testInfo.copy(
+                    boreholeNo = ""
+                )
+            )
+        }
+    }
+    //endregion
 
     fun calculatePermeability() {
         val state = _uiState.value
         val resultK = if (state.testType == PermeabilityTestType.CONSTANT_HEAD) {
-            val constHeadParams = listOf(state.constHeadQuantity, state.constHeadSampleLength, state.constHeadSampleArea, state.constHeadHeadDiff, state.constHeadTime).map { it.toDoubleOrNull() }
-            val q = constHeadParams[0]
-            val l = constHeadParams[1]
-            val a = constHeadParams[2]
-            val h = constHeadParams[3]
-            val t = constHeadParams[4]
+            val q = state.data.constHeadQuantity.toDoubleOrNull()
+            val l = state.data.constHeadSampleLength.toDoubleOrNull()
+            val a = state.data.constHeadSampleArea.toDoubleOrNull()
+            val h = state.data.constHeadHeadDiff.toDoubleOrNull()
+            val t = state.data.constHeadTime.toDoubleOrNull()
             if (listOf(q, l, a, h, t).all { it != null } && a!! > 0 && h!! > 0 && t!! > 0) (q!! * l!!) / (a * h * t) else null
         } else {
-            val fallHeadParams = listOf(state.fallHeadStandpipeArea, state.fallHeadSampleLength, state.fallHeadSampleArea, state.fallHeadTime, state.fallHeadInitialHead, state.fallHeadFinalHead).map { it.toDoubleOrNull() }
-            val standpipeArea = fallHeadParams[0]
-            val sampleLength = fallHeadParams[1]
-            val sampleArea = fallHeadParams[2]
-            val time = fallHeadParams[3]
-            val initialHead = fallHeadParams[4]
-            val finalHead = fallHeadParams[5]
+            val a_sp = state.data.fallHeadStandpipeArea.toDoubleOrNull()
+            val l = state.data.fallHeadSampleLength.toDoubleOrNull()
+            val a_s = state.data.fallHeadSampleArea.toDoubleOrNull()
+            val t = state.data.fallHeadTime.toDoubleOrNull()
+            val h1 = state.data.fallHeadInitialHead.toDoubleOrNull()
+            val h2 = state.data.fallHeadFinalHead.toDoubleOrNull()
 
-            if (listOf(standpipeArea, sampleLength, sampleArea, time, initialHead, finalHead).all { it != null }) {
-                val nonNullStandpipeArea = requireNotNull(standpipeArea)
-                val nonNullSampleLength = requireNotNull(sampleLength)
-                val nonNullSampleArea = requireNotNull(sampleArea)
-                val nonNullTime = requireNotNull(time)
-                val nonNullInitialHead = requireNotNull(initialHead)
-                val nonNullFinalHead = requireNotNull(finalHead)
-
-                if (nonNullSampleArea > 0 && nonNullTime > 0 && nonNullFinalHead > 0 && nonNullInitialHead > nonNullFinalHead) {
-                    2.303 * (nonNullStandpipeArea * nonNullSampleLength) / (nonNullSampleArea * nonNullTime) * log10(nonNullInitialHead / nonNullFinalHead)
-                } else {
-                    null
-                }
+            if (listOf(a_sp, l, a_s, t, h1, h2).all { it != null } && a_s!! > 0 && t!! > 0 && h2!! > 0 && h1!! > h2) {
+                2.303 * (a_sp!! * l!!) / (a_s * t) * log10(h1 / h2)
             } else {
                 null
             }
@@ -185,44 +168,96 @@ class PermeabilityViewModel @Inject constructor(
 
         viewModelScope.launch {
             if (resultK != null) {
-                _uiState.update { it.copy(permeabilityResult = resultK, isCalculated = true) }
+                _uiState.update { it.copy(result = PermeabilityResult(resultK), isCalculated = true) }
             } else {
                 _userMessage.emit(context.getString(R.string.error_invalid_numbers))
-                _uiState.update { it.copy(isCalculated = false, permeabilityResult = null) }
+                _uiState.update { it.copy(result = null, isCalculated = false) }
             }
         }
     }
 
-    fun saveReport() {
-        viewModelScope.launch(Dispatchers.IO) {
+    fun loadExampleData() {
+        viewModelScope.launch {
             val state = _uiState.value
-            if (!state.isCalculated || state.permeabilityResult == null) {
-                _userMessage.emit(context.getString(R.string.error_fill_info_and_compute))
-                return@launch
+            if (state.testType == PermeabilityTestType.CONSTANT_HEAD) {
+                _uiState.update {
+                    it.copy(
+                        data = it.data.copy(
+                            constHeadSampleLength = "15.0",
+                            constHeadSampleArea = "30.0",
+                            constHeadHeadDiff = "20.0",
+                            constHeadTime = "60.0",
+                            constHeadQuantity = "100.0"
+                        ),
+                        testInfo = it.testInfo.copy(
+                            sampleNo = "CH-001",
+                            sampleDescription = "Clean Sand (SP)",
+                            depth = "2.0m"
+                        )
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        data = it.data.copy(
+                            fallHeadSampleLength = "12.0",
+                            fallHeadSampleArea = "25.0",
+                            fallHeadStandpipeArea = "1.5",
+                            fallHeadInitialHead = "100.0",
+                            fallHeadFinalHead = "80.0",
+                            fallHeadTime = "120.0"
+                        ),
+                        testInfo = it.testInfo.copy(
+                            sampleNo = "FH-001",
+                            sampleDescription = "Silty Sand (SM)",
+                            depth = "5.0m"
+                        )
+                    )
+                }
             }
-            if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
-                _userMessage.emit(context.getString(R.string.error_borehole_link_required))
-                // Removed _onRequestBoreholeLink.emit(Unit)
-                return@launch
-            }
-            
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val reportData = PermeabilityData(state.constHeadSampleLength, state.constHeadSampleArea, state.constHeadHeadDiff, state.constHeadTime, state.constHeadQuantity, state.fallHeadSampleLength, state.fallHeadSampleArea, state.fallHeadStandpipeArea, state.fallHeadInitialHead, state.fallHeadFinalHead, state.fallHeadTime)
-                val result = PermeabilityResult(state.permeabilityResult)
-                val report = PermeabilityReport(state.currentReportId ?: UUID.randomUUID().toString(), state.selectedBorehole?.boreholeId?.toString() ?: boreholeId, state.testInfo, state.testType, reportData, result)
-                permeabilityRepository.saveReport(report)
-                
-                val summaryText = "K: ${String.format(Locale.US, "%.2E", state.permeabilityResult)} cm/s"
-                val summary = ReportSummary(report.id, report.boreholeId, AppScreen.PERMEABILITY.name, report.testInfo.sampleNo, report.testInfo.testDate, summaryText)
-                reportDao.insertReportSummary(summary)
+            calculatePermeability()
+        }
+    }
 
-                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
-                _userMessage.emit(context.getString(R.string.success_report_saved))
-            } catch (_: Exception) {
-                _userMessage.emit(context.getString(R.string.error_saving_report))
-                _uiState.update { it.copy(isLoading = false) }
-            }
+    override fun createSummary(test: PermeabilityTest): ReportSummary {
+        val result = _uiState.value.result
+        val summaryText = if (result != null) {
+            "K: ${String.format(Locale.US, "%.2E", result.permeability)} cm/s"
+        } else "No results"
+        
+        return ReportSummary(
+            reportId = test.testId,
+            boreholeId = test.boreholeId,
+            testType = AppScreen.PERMEABILITY.name,
+            sampleNo = test.testInfo.sampleNo,
+            testDate = test.testInfo.testDate,
+            testDateLong = System.currentTimeMillis(),
+            summaryText = summaryText
+        )
+    }
+
+    fun saveReport() {
+        val state = _uiState.value
+        
+        if (state.boreholeId == null) {
+             viewModelScope.launch { _userMessage.emit(context.getString(R.string.error_select_borehole)) }
+             return
+        }
+
+        if (state.result == null) {
+            viewModelScope.launch { _userMessage.emit(context.getString(R.string.error_fill_info_and_compute)) }
+            return
+        }
+
+        val testEntity = state.toEntity(state.testId, state.boreholeId!!)
+
+        viewModelScope.launch {
+            permeabilityRepository.saveTest(testEntity)
+            
+            val summary = createSummary(testEntity)
+            reportDao.insertReportSummary(summary)
+            
+            _userMessage.emit(context.getString(R.string.success_report_saved))
         }
     }
 
@@ -230,44 +265,40 @@ class PermeabilityViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val state = _uiState.value
-                val result = state.permeabilityResult ?: throw IllegalStateException("Result not calculated")
-                
-                val borehole = state.selectedBorehole ?: if(boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-                val project = borehole?.let { projectRepository.getProjectById(it.projectId) } // Changed to it.projectId (UUID)
-                
-                val finalBorehole = borehole ?: Borehole(
-                    boreholeName = state.testInfo.boreholeNo.ifEmpty { "N/A" },
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
-                    depth = 0.0, // Default value for depth
-                    latitude = 0.0, // Default value for latitude
-                    longitude = 0.0, // Default value for longitude
-                    dateCreated = System.currentTimeMillis() // Default value for dateCreated
-                )
-                val finalProject = project ?: Project(
-                    projectId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
-                    projectName = "General Project",
-                    clientName = "Client",
-                    location = null,
-                    dateCreated = System.currentTimeMillis() // Default value for dateCreated
-                )
-
+                val bhId = safeBoreholeId ?: state.boreholeId ?: throw Exception(context.getString(R.string.error_select_borehole))
+                val borehole = projectDao.getBoreholeById(bhId) ?: throw Exception("Borehole not found.")
+                val project = projectDao.getProjectById(borehole.projectId) ?: throw Exception("Project not found.")
                 val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
 
+                val report = PermeabilityReport(
+                    testInfo = state.testInfo,
+                    testType = state.testType,
+                    data = state.data,
+                    result = state.result!!
+                )
+
                 val tempFile = File(context.cacheDir, "Permeability_Report_${System.currentTimeMillis()}.pdf")
-                val reportData = PermeabilityData(state.constHeadSampleLength, state.constHeadSampleArea, state.constHeadHeadDiff, state.constHeadTime, state.constHeadQuantity, state.fallHeadSampleLength, state.fallHeadSampleArea, state.fallHeadStandpipeArea, state.fallHeadInitialHead, state.fallHeadFinalHead, state.fallHeadTime)
+                
+                pdfEngine.generatePermeabilityReport(
+                    project = project,
+                    borehole = borehole,
+                    report = report,
+                    profile = profile,
+                    file = tempFile
+                )
 
-                pdfEngine.generatePermeabilityReport(finalProject, finalBorehole, state.testInfo, state.testType, reportData, result, profile, tempFile)
-
-                saveFileToPublicDownloads(tempFile, "Permeability_Report_${state.testInfo.sampleNo}_${System.currentTimeMillis()}.pdf")?.let {
-                    launch(Dispatchers.Main) { onComplete(it) }
-                } ?: launch(Dispatchers.Main) { onError(context.getString(R.string.error_failed_to_save_to_downloads)) }
-
+                val publicUri = saveFileToPublicDownloads(tempFile, "Permeability_Report_${state.testInfo.sampleNo}.pdf")
+                if (publicUri != null) {
+                    launch(Dispatchers.Main) { onComplete(publicUri) }
+                } else {
+                    launch(Dispatchers.Main) { onError("Failed to save PDF to Downloads.") }
+                }
             } catch (e: Exception) {
-                launch(Dispatchers.Main) { onError(e.localizedMessage ?: context.getString(R.string.export_failed_generic)) }
+                launch(Dispatchers.Main) { onError(e.message ?: "An unknown error occurred.") }
             }
         }
     }
-    
+
     private fun saveFileToPublicDownloads(tempFile: File, fileName: String): Uri? {
         val contentValues = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -276,16 +307,10 @@ class PermeabilityViewModel @Inject constructor(
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SoilLab")
             }
         }
-        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also {
-            context.contentResolver.openOutputStream(it)?.use { output -> FileInputStream(tempFile).use { input -> input.copyTo(output) } }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
+            }
         }
     }
-
-    fun clearData() {
-        _uiState.update { it.copy(constHeadSampleLength = "", constHeadSampleArea = "", constHeadHeadDiff = "", constHeadTime = "", constHeadQuantity = "", fallHeadSampleLength = "", fallHeadSampleArea = "", fallHeadStandpipeArea = "", fallHeadInitialHead = "", fallHeadFinalHead = "", fallHeadTime = "", permeabilityResult = null, isCalculated = false, currentReportId = null) }
-    }
-
-    // Removed requestBoreholeLink()
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } }
-    fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) } }
 }

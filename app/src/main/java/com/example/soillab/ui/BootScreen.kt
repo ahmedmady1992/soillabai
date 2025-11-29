@@ -1,156 +1,159 @@
 package com.example.soillab.ui
 
+import android.net.Uri
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.annotation.OptIn
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.example.soillab.R
 import kotlinx.coroutines.delay
 
+/**
+ * شاشة الإقلاع (Boot Screen) مع خلفية فيديو وأنيماشن للنصوص فقط
+ * @param onTimeout دالة الانتقال بعد انتهاء الوقت
+ */
+@OptIn(UnstableApi::class)
 @Composable
 fun BootScreen(onTimeout: () -> Unit) {
-    // --- حالات الحركة (Animations) ---
+    val context = LocalContext.current
     var startAnimation by remember { mutableStateOf(false) }
 
+    // إعداد مشغل الفيديو (ExoPlayer)
+    val exoPlayer = remember {
+        ExoPlayer.Builder(context).build().apply {
+            val videoUri = Uri.parse("android.resource://${context.packageName}/${R.raw.boot_video}")
+            setMediaItem(MediaItem.fromUri(videoUri))
+            repeatMode = Player.REPEAT_MODE_ALL
+            videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+            prepare()
+            playWhenReady = true
+            volume = 0f
+        }
+    }
+
+    // تنظيف الذاكرة
+    DisposableEffect(Unit) {
+        onDispose {
+            exoPlayer.release()
+        }
+    }
+
+    // أنيماشن الشفافية والحجم للنصوص
     val alphaAnim = animateFloatAsState(
         targetValue = if (startAnimation) 1f else 0f,
-        animationSpec = tween(durationMillis = 1000)
+        animationSpec = tween(1500, easing = FastOutSlowInEasing),
+        label = "AlphaAnim"
     )
 
     val scaleAnim = animateFloatAsState(
-        targetValue = if (startAnimation) 1f else 0.8f,
-        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing)
+        targetValue = if (startAnimation) 1.0f else 0.9f,
+        animationSpec = tween(2000, easing = LinearOutSlowInEasing),
+        label = "ScaleAnim"
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "loading")
-    val progressAnim by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "progress"
-    )
-
-    LaunchedEffect(true) {
+    LaunchedEffect(key1 = true) {
         startAnimation = true
-        delay(2500) // مدة عرض الشاشة
+        delay(4000)
         onTimeout()
     }
 
-    // --- تصميم الخلفية ---
-    val backgroundBrush = Brush.verticalGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.surfaceContainer,
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. خلفية الفيديو
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = exoPlayer
+                    useController = false
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxSize()
         )
-    )
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
+        // 2. طبقة تظليل (Overlay)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(backgroundBrush),
-            contentAlignment = Alignment.Center
-        ) {
-            // --- المحتوى الرئيسي ---
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // الشعار مع تأثيرات الحركة
-                Box(
-                    modifier = Modifier
-                        .size(160.dp)
-                        .scale(scaleAnim.value)
-                        .alpha(alphaAnim.value)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.mipmap.soilapp_foreground),
-                        contentDescription = "App Logo",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.4f),
+                            Color.Black.copy(alpha = 0.7f)
+                        )
                     )
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // اسم التطبيق
-                Text(
-                    text = stringResource(id = R.string.app_name),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .alpha(alphaAnim.value)
-                        .offset(y = if (startAnimation) 0.dp else 20.dp)
                 )
+        )
 
-                // وصف قصير
-                Text(
-                    text = "Advanced Geotechnical Engineering",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .alpha(alphaAnim.value)
+        // 3. المحتوى (نصوص فقط بأسلوب احترافي)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(alphaAnim.value)
+                .scale(scaleAnim.value),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "SOIL MASTER",
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 8.sp,
+                    fontSize = 40.sp
                 )
-            }
+            )
 
-            // --- الجزء السفلي (مؤشر التحميل والإصدار) ---
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 48.dp)
-                    .alpha(alphaAnim.value),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // شريط تحميل أنيق
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .width(120.dp)
-                        .height(4.dp)
-                        .clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.primaryContainer
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "الريادة في فحص التربة",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 2.sp
                 )
+            )
+        }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Version 1.0.0",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            }
+        // 4. مؤشر التحميل في الأسفل
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 60.dp)
+                .alpha(alphaAnim.value)
+        ) {
+            Text(
+                text = "جاري تحضير البيانات...",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

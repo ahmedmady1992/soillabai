@@ -1,6 +1,9 @@
 
 package com.example.soillab.aggregate
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -8,13 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Science
@@ -31,10 +30,11 @@ import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
-import com.example.soillab.reports.UnitWeightReportRenderer
+import com.example.soillab.reports.engine.renderers.UnitWeightReportRenderer
 import com.example.soillab.ui.components.*
+import com.example.soillab.util.RewardedAdManager
 import kotlinx.coroutines.launch
-import java.util.UUID // Import UUID
+import java.util.* // Import UUID
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,6 +55,7 @@ fun UnitWeightScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
+        RewardedAdManager.loadAd(context)
         viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
     }
      LaunchedEffect(Unit) {
@@ -102,6 +103,27 @@ fun UnitWeightScreen(
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1LLV8jaWwJAk5P9KXy4Rlch5X_NTze9qv?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM C29")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
@@ -109,30 +131,33 @@ fun UnitWeightScreen(
                             Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save))
                         }
                         IconButton(onClick = {
-                            val unitWeight = uiState.unitWeight
-                            if (uiState.isCalculated && unitWeight != null) {
-                                val data = UnitWeightData(
-                                    measureMass = uiState.measureMass,
-                                    measurePlusAggMass = uiState.measurePlusAggMass,
-                                    measureVolume = uiState.measureVolume,
-                                    bulkDrySpecificGravity = uiState.bulkDrySpecificGravity
-                                )
-                                val result = UnitWeightResult(
-                                    unitWeight = unitWeight,
-                                    voidsPercent = uiState.voidsPercent
-                                )
-                                val boreholeId = uiState.selectedBorehole?.boreholeId.toString() ?: ""
+                            val activity = context as Activity
+                            RewardedAdManager.showAd(activity) {
+                                val unitWeight = uiState.unitWeight
+                                if (uiState.isCalculated && unitWeight != null) {
+                                    val data = UnitWeightData(
+                                        measureMass = uiState.measureMass,
+                                        measurePlusAggMass = uiState.measurePlusAggMass,
+                                        measureVolume = uiState.measureVolume,
+                                        bulkDrySpecificGravity = uiState.bulkDrySpecificGravity
+                                    )
+                                    val result = UnitWeightResult(
+                                        unitWeight = unitWeight,
+                                        voidsPercent = uiState.voidsPercent
+                                    )
+                                    val boreholeId = uiState.selectedBorehole?.boreholeId?.toString() ?: ""
 
-                                val report = UnitWeightReport(
-                                    id = uiState.currentReportId ?: UUID.randomUUID().toString(),
-                                    boreholeId = boreholeId,
-                                    testInfo = uiState.testInfo,
-                                    data = data,
-                                    result = result
-                                )
-                                UnitWeightReportRenderer.createPdf(context, report, projectViewModel.uiState.value.currentProject)
-                            } else {
-                                Toast.makeText(context, "Please calculate the report first", Toast.LENGTH_SHORT).show()
+                                    val report = UnitWeightReport(
+                                        id = uiState.currentReportId?.toString() ?: UUID.randomUUID().toString(),
+                                        boreholeId = boreholeId,
+                                        testInfo = uiState.testInfo,
+                                        data = data,
+                                        result = result
+                                    )
+                                    UnitWeightReportRenderer.createPdf(context, report, projectViewModel.uiState.value.currentProject)
+                                } else {
+                                    Toast.makeText(context, "Please calculate the report first", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.export_pdf))
@@ -187,7 +212,7 @@ fun UnitWeightScreen(
                     }
                 }
                 item {
-                    ActionButtons(onCompute = { viewModel.calculate() }, onLoadExample = viewModel::loadExampleData)
+                    ActionButtons(onCompute = { viewModel.calculate() }, onLoadExample = viewModel::loadAndSaveSampleData)
                 }
 
                 if (uiState.isCalculated) {
@@ -204,6 +229,7 @@ fun UnitWeightScreen(
         }
     }
 }
+
 
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -1,10 +1,8 @@
 package com.example.soillab.aggregate
 
+import com.example.soillab.data.UnitWeightDataCore
+import com.example.soillab.data.UnitWeightResultCore
 import kotlin.math.absoluteValue
-// 🟢 تأكد من وجود هذه الاستيرادات إذا كانت الملفات في حزم مختلفة
-// import com.example.soillab.aggregate.AggregateSgData
-// import com.example.soillab.aggregate.AggregateSgResult
-// ...
 
 object AggregateSgCalculator {
     fun calculate(data: AggregateSgData, testType: AggregateSgTestType): AggregateSgResult? {
@@ -62,35 +60,52 @@ object AggregateSgCalculator {
 }
 
 object UnitWeightCalculator {
+    /**
+     * Calculator for the new Core model (used by AggregateUnitWeightViewModel)
+     */
+    fun calculate(data: UnitWeightDataCore): UnitWeightResultCore? {
+        val m = data.weightMold.toDoubleOrNull()
+        val s = data.weightMoldAndSample.toDoubleOrNull()
+        val v = data.volumeMold.toDoubleOrNull()
+
+        if (m == null || s == null || v == null || v <= 0 || s <= m) {
+            return null
+        }
+
+        val aggMass = s - m
+        val unitWeightVal = aggMass / v
+
+        return UnitWeightResultCore(
+            unitWeight = unitWeightVal,
+            voidContent = 0.0
+        )
+    }
+
+    /**
+     * Calculator for the Aggregate Property model (used by UnitWeightViewModel)
+     */
     fun calculate(data: UnitWeightData): UnitWeightResult? {
         val m = data.measureMass.toDoubleOrNull()
         val s = data.measurePlusAggMass.toDoubleOrNull()
         val v = data.measureVolume.toDoubleOrNull()
         val gs = data.bulkDrySpecificGravity.toDoubleOrNull()
 
-        // التحقق من صحة المدخلات الأساسية
         if (m == null || s == null || v == null || v <= 0 || s <= m) {
             return null
         }
 
-        // حساب وزن الركام
         val aggMass = s - m
-
-        // حساب الوزن الحجمي (Bulk Density)
         val unitWeightVal = aggMass / v
 
-        // حساب الفراغات (Voids) إذا توفر الوزن النوعي
         var voidsVal: Double? = null
         if (gs != null && gs > 0) {
-            val waterDensity = 997.0 // كثافة الماء عند 23 درجة مئوية تقريباً (أو 1000 حسب المواصفة)
-            // Voids % = [(Gs * Rw) - Uw] / (Gs * Rw) * 100
-            // أو: (1 - (Uw / (Gs * Rw))) * 100
+            val waterDensity = 1000.0 // kg/m3
             voidsVal = (1.0 - (unitWeightVal / (gs * waterDensity))) * 100.0
         }
 
         return UnitWeightResult(
             unitWeight = unitWeightVal,
-            voidsPercent = voidsVal // يقبل null الآن
+            voidsPercent = voidsVal
         )
     }
 }

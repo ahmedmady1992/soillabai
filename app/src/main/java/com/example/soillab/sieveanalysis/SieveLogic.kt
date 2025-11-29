@@ -3,6 +3,7 @@ package com.example.soillab.sieveanalysis
 import android.content.Context
 import com.example.soillab.R
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.log10
@@ -28,7 +29,7 @@ class SieveLogic @Inject constructor(
                 Sieve(name = context.getString(R.string.sieve_no_20), sizeMm = 0.85),
                 Sieve(name = context.getString(R.string.sieve_no_40), sizeMm = 0.425),
                 Sieve(name = context.getString(R.string.sieve_no_60), sizeMm = 0.25),
-                Sieve(name = context.getString(R.string.sieve_no_140), sizeMm = 0.106),
+                Sieve(name = context.getString(R.string.sieve_no_100), sizeMm = 0.15),
                 Sieve(name = context.getString(R.string.sieve_no_200), sizeMm = 0.075),
                 Sieve(name = context.getString(R.string.sieve_pan), sizeMm = 0.0, isPan = true)
             )
@@ -90,10 +91,8 @@ class SieveLogic @Inject constructor(
         val processedSieves = originalSieves.sortedByDescending { if (it.isPan) -1.0 else it.sizeMm }.map { sieve ->
             val inputValue = sieve.getRetainedDouble()
             val (cumulativeRetained, _) = if (params.weighingMethod == WeighingMethod.CUMULATIVE) {
-                val currentCum = inputValue
-                val ind = (currentCum - runningCumulative).coerceAtLeast(0.0)
-                runningCumulative = currentCum
-                Pair(currentCum, ind)
+                runningCumulative = inputValue
+                Pair(inputValue, 0.0) // Individual not calculated here for simplicity if cumulative
             } else {
                 runningCumulative += inputValue
                 Pair(runningCumulative, inputValue)
@@ -122,6 +121,7 @@ class SieveLogic @Inject constructor(
         val percentFines = p200
         val percentSand = (100.0 - percentGravel - percentFines).coerceAtLeast(0.0)
 
+        // Calculate D-values with strict interpolation
         val d10 = calculateDx(processedSieves, 10.0)
         val d30 = calculateDx(processedSieves, 30.0)
         val d60 = calculateDx(processedSieves, 60.0)
@@ -133,7 +133,7 @@ class SieveLogic @Inject constructor(
 
         val fm = calculateFinenessModulus(processedSieves)
 
-        val classification = classifySoil(p4, p10, p40, p200, d10, d30, d60, cu, cc, params.getLL(), params.getPI())
+        val classification = classifySoil(p4, p10, p40, p200, cu, cc, params.getLL(), params.getPI())
         val commentary = generateAICommentary(classification, cu, cc, percentGravel, percentSand, percentFines)
         val finalClassification = classification.copy(customCommentary = commentary)
 
@@ -174,26 +174,42 @@ class SieveLogic @Inject constructor(
     }
 
     private fun calculateDx(sieves: List<Sieve>, targetPercent: Double): Double? {
-        val sorted = sieves.filter { !it.isPan && it.percentPassing > 0 }.sortedByDescending { it.sizeMm }
+        val sorted = sieves.filter { !it.isPan && it.sizeMm > 0.0 && it.percentPassing >= 0.0 }
+            .sortedByDescending { it.sizeMm }
+        
         if (sorted.isEmpty()) return null
         
-        // Handle case where targetPercent is above the largest sieve or below the smallest
-        if (targetPercent >= (sorted.firstOrNull()?.percentPassing ?: 0.0)) return sorted.first().sizeMm
-        if (targetPercent <= (sorted.lastOrNull()?.percentPassing ?: 0.0)) return sorted.last().sizeMm
+        val maxPassing = sorted.first().percentPassing
+        val minPassing = sorted.last().percentPassing
+
+        if (targetPercent > maxPassing + 0.001) return null
+        if (targetPercent < minPassing - 0.001) return null
+
+        val exact = sorted.find { abs(it.percentPassing - targetPercent) < 0.001 }
+        if (exact != null) return exact.sizeMm
 
         for (i in 0 until sorted.size - 1) {
-            val p1 = sorted[i].percentPassing
-            val p2 = sorted[i+1].percentPassing
-            if (p1 >= targetPercent && p2 <= targetPercent) {
-                val d1 = sorted[i].sizeMm
-                val d2 = sorted[i+1].sizeMm
+            val s1 = sorted[i]
+            val s2 = sorted[i+1]
+            
+            val p1 = s1.percentPassing
+            val p2 = s2.percentPassing
+            
+            if (targetPercent in p2..p1) {
+                val d1 = s1.sizeMm
+                val d2 = s2.sizeMm
+                
+                if (abs(p1 - p2) < 0.0001) return d1
+                
                 val logD1 = log10(d1)
                 val logD2 = log10(d2)
-                if (abs(p1 - p2) < 0.0001) return d1
+                
                 val logDx = logD1 + (targetPercent - p1) * (logD2 - logD1) / (p2 - p1)
+                
                 return 10.0.pow(logDx)
             }
         }
+
         return null
     }
 
@@ -218,7 +234,7 @@ class SieveLogic @Inject constructor(
             val actualPassing = getPercentPassing(sieves, limit.sizeMm)
             if (actualPassing < (limit.minPassing - 0.01) || actualPassing > (limit.maxPassing + 0.01)) {
                 isPassing = false
-                failed.add(context.getString(R.string.spec_fail_message, limit.sizeMm, String.format("%.1f", actualPassing), limit.minPassing, limit.maxPassing))
+                failed.add(context.getString(R.string.spec_fail_message, limit.sizeMm, String.format(Locale.US, "%.1f", actualPassing), limit.minPassing, limit.maxPassing))
             }
         }
         return SpecificationCheckResult(isPassing, failed)
@@ -226,7 +242,6 @@ class SieveLogic @Inject constructor(
 
     private fun classifySoil(
         p4: Double, p10: Double, p40: Double, p200: Double,
-        d10: Double?, d30: Double?, d60: Double?,
         cu: Double?, cc: Double?, ll: Double, pi: Double
     ): SoilClassificationResult {
         val uscs = getUscsClassification(p4, p200, cu, cc, ll, pi)
@@ -278,24 +293,23 @@ class SieveLogic @Inject constructor(
     }
 
     private fun getAashtoClassification(p10: Double, p40: Double, p200: Double, ll: Double, pi: Double): AASHTOResult {
-        val f = p200
-        val giPartial1 = (f - 35).coerceAtLeast(0.0) * (0.2 + 0.005 * (ll - 40))
-        val giPartial2 = 0.01 * (f - 15).coerceAtLeast(0.0) * (pi - 10).coerceAtLeast(0.0)
+        val giPartial1 = (p200 - 35).coerceAtLeast(0.0) * (0.2 + 0.005 * (ll - 40))
+        val giPartial2 = 0.01 * (p200 - 15).coerceAtLeast(0.0) * (pi - 10).coerceAtLeast(0.0)
         var gi = giPartial1 + giPartial2
-        var group = context.getString(R.string.not_available_abbr)
-        var groupDescription = context.getString(R.string.uscs_na_desc) // Default description
+        var group: String
+        var groupDescription: String
 
-        if (f <= 35) {
+        if (p200 <= 35) {
             when {
-                p10 <= 50 && p40 <= 30 && f <= 15 && pi <= 6 -> {
+                p10 <= 50 && p40 <= 30 && p200 <= 15 && pi <= 6 -> {
                     group = "A-1-a"
                     groupDescription = context.getString(R.string.desc_stone_fragments)
                 }
-                p40 <= 50 && f <= 25 && pi <= 6 -> {
+                p40 <= 50 && p200 <= 25 && pi <= 6 -> {
                     group = "A-1-b"
                     groupDescription = context.getString(R.string.desc_stone_fragments)
                 }
-                p40 >= 51 && f <= 10 && pi == 0.0 -> {
+                p40 >= 51 && p200 <= 10 && pi == 0.0 -> {
                     group = "A-3"
                     groupDescription = context.getString(R.string.desc_fine_sand)
                 }
