@@ -1,37 +1,31 @@
 package com.example.soillab.strength.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.strength.MaterialStrengthReport
+import com.example.soillab.data.MaterialStrengthDao
+import com.example.soillab.strength.MaterialStrengthTest
+import com.example.soillab.strength.MaterialStrengthTestWithDetails
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface MaterialStrengthRepository {
-    val allReports: Flow<List<MaterialStrengthReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<MaterialStrengthReport>>
-    suspend fun getReportById(id: String): MaterialStrengthReport?
-    suspend fun saveReport(report: MaterialStrengthReport)
-    suspend fun deleteReport(id: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<MaterialStrengthTestWithDetails>>
+    suspend fun getTestById(id: String): MaterialStrengthTestWithDetails?
+    suspend fun saveTest(test: MaterialStrengthTest)
+    suspend fun deleteTest(id: String)
 }
 
 class MaterialStrengthRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val dao: MaterialStrengthDao
 ) : MaterialStrengthRepository {
 
-    override val allReports: Flow<List<MaterialStrengthReport>> =
-        reportDao.getAllMaterialStrengthReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<MaterialStrengthTestWithDetails>> =
+        dao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<MaterialStrengthReport>> =
-        reportDao.getMaterialStrengthReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): MaterialStrengthTestWithDetails? =
+        dao.getMaterialStrengthTestWithDetails(id)
 
-    override suspend fun getReportById(id: String): MaterialStrengthReport? =
-        reportDao.getMaterialStrengthReportById(id)
+    override suspend fun saveTest(test: MaterialStrengthTest) =
+        dao.insertTest(test)
 
-    override suspend fun saveReport(report: MaterialStrengthReport) =
-        reportDao.insertMaterialStrengthReport(report)
-
-    override suspend fun deleteReport(id: String) {
-        reportDao.getMaterialStrengthReportById(id)?.let {
-            reportDao.deleteMaterialStrengthReport(it)
-        }
-    }
+    override suspend fun deleteTest(id: String) =
+        dao.deleteTestById(id)
 }

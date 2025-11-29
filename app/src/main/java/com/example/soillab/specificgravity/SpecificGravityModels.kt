@@ -1,65 +1,62 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.specificgravity
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// 🟢 تعريف نوع الاختبار
-@Serializable
-enum class GsTestType {
-    FINE_SOIL, // ASTM D854 (Pycnometer)
-    COARSE_AGG // ASTM C127
-}
+// NEW import for GsResult
+import com.example.soillab.specificgravity.GsResult
+// NEW import for GsFineSoilData
+import com.example.soillab.specificgravity.GsFineSoilData
+// NEW import for GsCoarseSoilData
+import com.example.soillab.specificgravity.GsCoarseSoilData
+// NEW import for GsTestType
+import com.example.soillab.specificgravity.GsTestType
 
-// 🟢 نموذج بيانات التربة الناعمة (Pycnometer)
-@Serializable
-data class GsFineSoilData(
-    var massPycnometer: String = "",        // M1
-    var massPycnometerWater: String = "",   // M2
-    var massPycnometerSoilWater: String = "", // M3
-    var massDrySoil: String = "",           // Mo
-    var temperature: Double = 20.0          // C
-)
+// --- Enums ---
+// Moved GsTestType to its own file: GsTestType.kt
 
-// 🟢 نموذج بيانات الركام الخشن (اختياري للمستقبل)
-@Serializable
-data class GsCoarseSoilData(
-    var massDry: String = "",
-    var massSSD: String = "",
-    var massSubmerged: String = ""
-)
+// --- NEW Structured Entity ---
 
-// 🟢 نموذج النتائج
-@Serializable
-data class GsResult(
-    val specificGravity: Double = 0.0,
-    val specificGravitySSD: Double? = null,
-    val absorption: Double? = null,
-    val waterTemp: Double = 20.0,
-    val kFactor: Double = 1.0
-)
-
-// 🟢 كيان قاعدة البيانات
 @Entity(
-    tableName = "gs_reports",
+    tableName = "specific_gravity_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
     indices = [Index(value = ["boreholeId"])]
 )
 @Serializable
-data class SpecificGravityReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
+data class SpecificGravityTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
     var testType: GsTestType = GsTestType.FINE_SOIL,
+    @Embedded(prefix = "fine_") var fineData: GsFineSoilData? = GsFineSoilData(),
+    @Embedded(prefix = "coarse_") var coarseData: GsCoarseSoilData? = null,
+    @Embedded var result: GsResult? = null
+)
 
-    // يمكن أن يحتوي التقرير على بيانات ناعمة أو خشنة
-    var fineData: GsFineSoilData? = GsFineSoilData(),
-    var coarseData: GsCoarseSoilData? = null,
+// --- Data classes to be Embedded ---
 
-    var result: GsResult? = null
+// Moved GsFineSoilData to its own file: GsFineSoilData.kt
+
+// Moved GsCoarseSoilData to its own file: GsCoarseSoilData.kt
+
+// Moved GsResult to its own file: GsResult.kt
+
+// --- POJO for grouping (though simple, it maintains consistency) ---
+// In this case, the main entity contains everything, so a detailed POJO isn't strictly necessary
+// but we define it to keep the repository and DAO patterns consistent.
+data class SpecificGravityTestWithDetails(
+    @Embedded
+    val test: SpecificGravityTest
 )

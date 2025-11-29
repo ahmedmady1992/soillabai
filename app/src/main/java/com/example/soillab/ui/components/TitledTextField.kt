@@ -22,7 +22,8 @@ fun TitledTextField(
     onValueChange: (String) -> Unit,
     unit: String? = null,
     modifier: Modifier = Modifier,
-    placeholder: String? = null
+    placeholder: String? = null,
+    trailingIcon: @Composable (() -> Unit)? = null // Add trailingIcon parameter
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -66,7 +67,7 @@ fun TitledTextField(
                     Text(text = placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                 }
             },
-            trailingIcon = {
+            trailingIcon = trailingIcon ?: { // Use provided trailingIcon or default unit display
                 if (unit != null) {
                     Text(
                         text = unit,

@@ -1,4 +1,3 @@
-
 package com.example.soillab.reports
 
 import android.content.Context
@@ -6,7 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import com.example.soillab.R
-import com.example.soillab.aggquality.SandEquivalentReport
+import com.example.soillab.aggquality.SandEquivalentTestWithDetails
 import com.example.soillab.project.Project
 import java.util.*
 
@@ -14,7 +13,7 @@ object SandEquivalentReportRenderer : ReportRenderer() {
 
     fun createPdf(
         context: Context,
-        report: SandEquivalentReport,
+        report: SandEquivalentTestWithDetails,
         project: Project?
     ) {
         val document = PdfDocument()
@@ -37,11 +36,11 @@ object SandEquivalentReportRenderer : ReportRenderer() {
         // 3. Test Info
         drawSectionHeader(canvas, context.getString(R.string.project_identifiers), yPos)
         yPos += 20f
-        drawTextPair(canvas, context.getString(R.string.borehole_name_label), report.testInfo.boreholeNo, 40f, 300f, yPos, textPaint)
+        drawTextPair(canvas, context.getString(R.string.borehole_name_label), report.test.testInfo.boreholeNo, 40f, 300f, yPos, textPaint)
         yPos += 20f
-        drawTextPair(canvas, context.getString(R.string.sample_no), report.testInfo.sampleNo, 40f, 300f, yPos, textPaint)
+        drawTextPair(canvas, context.getString(R.string.sample_no), report.test.testInfo.sampleNo, 40f, 300f, yPos, textPaint)
         yPos += 20f
-        drawTextPair(canvas, context.getString(R.string.test_date), report.testInfo.testDate, 40f, 300f, yPos, textPaint)
+        drawTextPair(canvas, context.getString(R.string.test_date), report.test.testInfo.testDate, 40f, 300f, yPos, textPaint)
 
         // 4. Readings
         yPos += 40f
@@ -56,13 +55,17 @@ object SandEquivalentReportRenderer : ReportRenderer() {
         canvas.drawLine(40f, yPos, PAGE_WIDTH - 40f, yPos, textPaint)
         yPos += 15
 
-        report.data.readings.forEachIndexed { index, reading ->
+        report.readings.forEachIndexed { index, reading ->
             canvas.drawText("Reading ${index + 1}", 40f, yPos, textPaint)
             canvas.drawText(reading.clayReading, 150f, yPos, textPaint)
             canvas.drawText(reading.sandReading, 300f, yPos, textPaint)
-            val seValue = report.result?.individualResults?.getOrNull(index)
-            seValue?.let {
-                canvas.drawText(String.format(Locale.US, "%.0f", it), 450f, yPos, textPaint)
+            
+            // Calculate individual SE value on the fly
+            val sand = reading.sandReading.toDoubleOrNull()
+            val clay = reading.clayReading.toDoubleOrNull()
+            if (sand != null && clay != null && clay != 0.0) {
+                val seValue = (sand / clay) * 100
+                canvas.drawText(String.format(Locale.US, "%.0f", seValue), 450f, yPos, textPaint)
             }
             yPos += 20f
         }
@@ -74,12 +77,13 @@ object SandEquivalentReportRenderer : ReportRenderer() {
         canvas.drawLine(40f, yPos, PAGE_WIDTH - 40f, yPos, textPaint)
         yPos += 20
 
-        report.result?.let {
+        report.test.result?.let {
             drawTextPair(canvas, context.getString(R.string.sand_eq_average_result), "${String.format(Locale.US, "%.0f", it.averageResult)}%", 40f, 400f, yPos, resultPaint)
             yPos += 20f
 
-            val specText = context.getString(R.string.sand_eq_spec_limit) + ": ${report.data.specLimit}%"
-            val specLimit = report.data.specLimit.toDoubleOrNull() ?: 0.0
+            val specLimitStr = report.test.specLimit
+            val specText = context.getString(R.string.sand_eq_spec_limit) + ": $specLimitStr%"
+            val specLimit = specLimitStr.toDoubleOrNull() ?: 0.0
             val isPass = it.averageResult >= specLimit
             val statusText = if(isPass) context.getString(R.string.pass) else context.getString(R.string.fail)
             canvas.drawText("($statusText)", 480f, yPos-20, textPaint.apply { color = if(isPass) Color.rgb(0, 150, 0) else Color.RED; isFakeBoldText = true })
@@ -87,6 +91,6 @@ object SandEquivalentReportRenderer : ReportRenderer() {
         }
 
         document.finishPage(page)
-        saveAndOpenFile(context, document, "SandEquivalent_Report_${report.id.substring(0, 5)}.pdf")
+        saveAndOpenFile(context, document, "SandEquivalent_Report_${report.test.testId.take(5)}.pdf")
     }
 }

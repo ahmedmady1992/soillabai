@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.soillab.R
 import com.example.soillab.ui.components.ModernProjectCardInternal
+import kotlinx.coroutines.launch
 // 🟢 إزالة الاستيراد الخاطئ إذا كان موجوداً، والاعتماد على ProjectItemUiState الموجود في نفس الحزمة (project)
 // import com.example.soillab.ui.components.ProjectItemUiState ❌
 
@@ -28,6 +29,8 @@ fun ProjectListScreen(
     onNavigateToProject: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
@@ -53,8 +56,11 @@ fun ProjectListScreen(
         AddProjectDialog(
             onDismiss = { showAddDialog = false },
             onConfirm = { name, client, loc ->
-                viewModel.saveProject(name, client, loc)
                 showAddDialog = false
+                coroutineScope.launch {
+                    val newProject = viewModel.saveProject(name, client, loc)
+                    onNavigateToProject(newProject.id.toString())
+                }
             }
         )
     }
@@ -115,11 +121,11 @@ fun ProjectListScreen(
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(items = filteredItems, key = { it.project.projectId }) { item ->
+                    items(items = filteredItems, key = { it.project.id }) { item ->
                         // 🟢 استخدام ModernProjectCardInternal التي تقبل ProjectItemUiState الصحيح
                         ModernProjectCardInternal(
                             projectItem = item,
-                            onClick = { onNavigateToProject(item.project.projectId.toString()) }
+                            onClick = { onNavigateToProject(item.project.id.toString()) }
                             // حذف onDelete مؤقتاً إذا لم تكن مدعومة في ModernProjectCardInternal
                         )
                     }

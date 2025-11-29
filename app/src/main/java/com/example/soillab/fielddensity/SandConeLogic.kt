@@ -49,8 +49,7 @@ object SandConeCalculator {
             wetDensity = wetDensity,
             dryDensity = dryDensity,
             proctorMDD = proctorMDD,
-            compactionPercentage = compactionPercentage,
-            requiredCompaction = requiredCompaction
+            compactionPercentage = compactionPercentage
         )
     }
 }

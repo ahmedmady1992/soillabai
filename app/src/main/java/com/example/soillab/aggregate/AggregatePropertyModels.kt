@@ -1,11 +1,9 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.aggregate
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -20,15 +18,37 @@ enum class AggregateSgTestType {
     FINE    // ASTM C128
 }
 
+@Entity(
+    tableName = "aggregate_sg_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["boreholeId"])]
+)
+@Serializable
+data class AggregateSgTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    var testType: AggregateSgTestType = AggregateSgTestType.COARSE,
+    @Embedded var data: AggregateSgData = AggregateSgData(),
+    @Embedded var result: AggregateSgResult? = null
+)
+
 @Serializable
 data class AggregateSgData(
-    var coarseDryMass: String = "",       // A
-    var coarseSsdMass: String = "",       // B
-    var coarseSubmergedMass: String = "", // C
-    var fineDryMass: String = "",           // A
-    var pycnometerWaterMass: String = "",   // B
-    var pycnometerSampleWaterMass: String = "", // C
-    var fineSsdMass: String = ""            // S
+    var coarseDryMass: String = "",
+    var coarseSsdMass: String = "",
+    var coarseSubmergedMass: String = "",
+    var fineDryMass: String = "",
+    var pycnometerWaterMass: String = "",
+    var pycnometerSampleWaterMass: String = "",
+    var fineSsdMass: String = ""
 )
 
 @Serializable
@@ -39,48 +59,57 @@ data class AggregateSgResult(
     val absorption: Double = 0.0
 )
 
-@Entity(
-    tableName = "aggregate_sg_reports",
-    indices = [Index(value = ["boreholeId"])]
-)
-@Serializable
-data class AggregateSgReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    var testType: AggregateSgTestType = AggregateSgTestType.COARSE,
-    var data: AggregateSgData = AggregateSgData(),
-    var result: AggregateSgResult? = null
+data class AggregateSgTestWithDetails(
+    @Embedded val test: AggregateSgTest
 )
 
 // ==========================================
 // 2. Unit Weight & Voids (ASTM C29)
 // ==========================================
 
-@Serializable
-data class UnitWeightData(
-    var measureMass: String = "",          // M
-    var measurePlusAggMass: String = "",   // S
-    var measureVolume: String = "",        // V
-    var bulkDrySpecificGravity: String = "" // Gs
-)
-
-// 🟢 (تصحيح) جعل voidsPercent قابلاً لأن يكون null
-@Serializable
-data class UnitWeightResult(
-    val unitWeight: Double = 0.0,    // kg/m³
-    val voidsPercent: Double? = null // % (قد لا يُحسب)
-)
-
 @Entity(
-    tableName = "unit_weight_reports",
+    tableName = "unit_weight_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
     indices = [Index(value = ["boreholeId"])]
 )
 @Serializable
+data class UnitWeightTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded var data: UnitWeightData = UnitWeightData(),
+    @Embedded var result: UnitWeightResult? = null
+)
+
+@Serializable
+data class UnitWeightData(
+    var measureMass: String = "",
+    var measurePlusAggMass: String = "",
+    var measureVolume: String = "",
+    var bulkDrySpecificGravity: String = ""
+)
+
+@Serializable
+data class UnitWeightResult(
+    val unitWeight: Double = 0.0,
+    val voidsPercent: Double? = null
+)
+
+data class UnitWeightTestWithDetails(
+    @Embedded val test: UnitWeightTest
+)
+
 data class UnitWeightReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    var data: UnitWeightData = UnitWeightData(),
-    var result: UnitWeightResult? = null
+    val id: String,
+    val boreholeId: String,
+    val testInfo: TestInfo,
+    val data: UnitWeightData,
+    val result: UnitWeightResult?
 )
