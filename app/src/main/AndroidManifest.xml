@@ -14,10 +14,27 @@
     <application
         android:name=".SoilLabApplication"
         android:allowBackup="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/Theme.SoilLab"
         android:label="@string/app_name"
-        android:icon="@mipmap/soilapp_foreground"
-        android:roundIcon="@mipmap/soilapp_foreground">
+        android:icon="@drawable/a3"
+        android:roundIcon="@drawable/a3">
+
+        <!-- استخدام معرف الاختبار القياسي أثناء التطوير لتجنب أخطاء التحميل -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713"/>
+
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="androidx.appcompat.app.AppLocalesMetadataHolderService" />
+            </intent-filter>
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

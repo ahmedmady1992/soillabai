@@ -4,12 +4,13 @@ import com.example.soillab.R
 import com.example.soillab.data.*
 import kotlin.math.pow
 import kotlin.random.Random
+import java.util.UUID
 
 object ProctorCalculator {
     // حساب منحنى بروكتور (MDD و OMC)
     fun calculate(
         points: List<ProctorDataPoint>,
-        parameters: ProctorTestParameters // 🟢 (تعديل)
+        test: ProctorTest
     ): ProctorResult? {
         if (points.size < 3) return null // نحتاج 3 نقاط على الأقل
 
@@ -28,7 +29,7 @@ object ProctorCalculator {
         val fittedCurve = floatPoints.sortedBy { it.mc }
 
         // 3. إنشاء منحنى التشبع (ZAV)
-        val gs = parameters.specificGravity.toDoubleOrNull() ?: 2.70 // 🟢 (تعديل)
+        val gs = test.specificGravity.toDoubleOrNull() ?: 2.70 // Using test.specificGravity
         // γ_zav = (Gs * γw) / (1 + (w * Gs))
         val gammaW = 1.0 // (g/cm³ or t/m³) // 🟢 (تعديل)
         val zavCurve = mutableListOf<FloatPair>()
@@ -45,7 +46,6 @@ object ProctorCalculator {
         val predictedCbr = (80.0f / ((omc * 0.5f).pow(0.8f))).toFloat() // تقدير تقريبي لـ CBR من OMC
 
         return ProctorResult(
-            points = validPoints,
             maxDryDensity = mdd,
             optimumMoistureContent = omc,
             fittedCurvePoints = fittedCurve,
@@ -54,7 +54,8 @@ object ProctorCalculator {
             achievableDryDensity = mdd * 0.98f, // 98%
             compactionBand = compactionBand,
             predictedSoakedCBR = predictedCbr.coerceIn(2f, 40f),
-            swellPotential = if (omc > 20) SwellPotential.MEDIUM else SwellPotential.LOW
+            swellPotential = if (omc > 20) SwellPotential.MEDIUM else SwellPotential.LOW,
+            testId = test.testId // Add testId to ProctorResult constructor
         )
     }
 
@@ -122,6 +123,7 @@ object ProctorExampleDataGenerator {
     fun generate(): ExampleProctorData {
         val profile = ProctorProfile.values().random()
         val points = mutableListOf<ProctorDataPoint>()
+        val testId = UUID.randomUUID().toString() // Generate testId here
 
         // إنشاء نقاط حول OMC
         val moisturePoints = listOf(
@@ -155,13 +157,15 @@ object ProctorExampleDataGenerator {
         }
 
         return ExampleProctorData(
-            parameters = ProctorTestParameters(
+            test = ProctorTest(
+                testId = testId, // Use generated testId
+                boreholeId = UUID.randomUUID().toString(), // Placeholder for example
                 testType = profile.type,
-                moldWeight = "4340", // 🟢 (تصحيح) g
-                moldVolume = if (profile.type == ProctorTestType.STANDARD) "944" else "2124", // 🟢 (تصحيح) cm³
+                moldWeight = "4340", // g
+                moldVolume = if (profile.type == ProctorTestType.STANDARD) "944" else "2124", // cm³
                 specificGravity = "2.68"
             ),
-            points = points,
+            points = points.mapIndexed { index, point -> point.toEntity(testId, index + 1) }, // Use mapIndexed and new toEntity
             descriptionResId = profile.descriptionResId
         )
     }

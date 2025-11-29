@@ -1,64 +1,113 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.proctor
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.R
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// --- نماذج اختبار بروكتور ---
-enum class ProctorTestType(val displayNameResId: Int) {
-    STANDARD(R.string.proctor_standard),
-    MODIFIED(R.string.proctor_modified)
-}
+// NEW import for ProctorTestType
+import com.example.soillab.proctor.ProctorTestType
 
-@Entity(tableName = "proctor_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
-@Serializable
-data class ProctorReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var parameters: ProctorTestParameters = ProctorTestParameters(),
-    var result: ProctorResult? = null
+// --- Proctor Test Enums ---
+// Moved ProctorTestType to its own file: ProctorTestType.kt
+
+// --- NEW Structured Entities ---
+
+@Entity(
+    tableName = "proctor_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["boreholeId"])]
 )
-
 @Serializable
-data class ProctorTestParameters(
-    @Embedded var testInfo: TestInfo = TestInfo(),
+data class ProctorTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String, // أصبح non-nullable
     var testType: ProctorTestType = ProctorTestType.STANDARD,
     var moldWeight: String = "",
     var moldVolume: String = "",
-    var specificGravity: String = "2.70"
+    var specificGravity: String = "2.70",
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo()
 )
 
+@Entity(
+    tableName = "proctor_data_points",
+    primaryKeys = ["testId", "pointNumber"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ProctorTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
-data class ProctorDataPoint(
+data class ProctorDataPointEntity(
+    val testId: String,
+    val pointNumber: Int,
     var moistureContent: Double = 0.0,
     var wetDensity: Double = 0.0,
     var dryDensity: Double = 0.0
 )
 
+@Entity(
+    tableName = "proctor_results",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProctorTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class ProctorResult(
-    var points: List<ProctorDataPoint> = emptyList(),
+    @PrimaryKey val testId: String,
     var maxDryDensity: Float = 0f,
     var optimumMoistureContent: Float = 0f,
     var fittedCurvePoints: List<FloatPair> = emptyList(),
     var zavCurvePoints: List<FloatPair> = emptyList(),
     var ninetyFivePercentMDD: Float = 0f,
-    // 🟢 (تصحيح) إضافة قيم افتراضية للمُنشئ
     var achievableDryDensity: Float? = null,
     var compactionBand: MoistureRange? = null,
     var predictedSoakedCBR: Float? = null,
     var swellPotential: SwellPotential? = null
 )
 
+// --- POJO for grouping test data ---
+
+data class ProctorTestWithDetails(
+    @Embedded
+    val test: ProctorTest,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val points: List<ProctorDataPointEntity>,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val result: ProctorResult?
+)
+
+// --- Example Data Class ---
 data class ExampleProctorData(
-    val parameters: ProctorTestParameters,
-    val points: List<ProctorDataPoint>,
+    val test: ProctorTest, // updated
+    val points: List<ProctorDataPointEntity>, // updated
     val descriptionResId: Int
 )

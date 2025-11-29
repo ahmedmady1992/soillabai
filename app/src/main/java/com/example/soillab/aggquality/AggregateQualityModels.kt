@@ -1,19 +1,31 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.aggquality
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.R
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// --- نماذج جودة الركام (Aggregate Quality) ---
-
+// =====================================================================================
 // --- LA Abrasion ---
+// =====================================================================================
+@Entity(
+    tableName = "la_abrasion_tests",
+    foreignKeys = [ForeignKey(entity = Borehole::class, parentColumns = ["boreholeId"], childColumns = ["boreholeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["boreholeId"])]
+)
+@Serializable
+data class LaAbrasionTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded var data: LAAbrasionData = LAAbrasionData(),
+    @Embedded var result: LAAbrasionResult? = null
+)
+
 @Serializable
 data class LAAbrasionData(
     var grading: String = "A",
@@ -25,30 +37,34 @@ data class LAAbrasionData(
 @Serializable
 data class LAAbrasionResult(
     var lossWeight: Double = 0.0,
-    var percentLoss: Double = 0.0
+    var percentLoss: Double = 0.0,
+    var isPassing: Boolean = false
 )
 
-@Entity(tableName = "la_abrasion_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
-@Serializable
-data class LAAbrasionReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    @Embedded var data: LAAbrasionData = LAAbrasionData(),
-    var result: LAAbrasionResult? = null
-)
-
-data class ExampleLAAbrasionData(val data: LAAbrasionData, val descriptionResId: Int)
-
+// =====================================================================================
 // --- Particle Shape ---
+// =====================================================================================
 @Serializable
 enum class ParticleShapeType(val displayResId: Int) {
     FLAT(R.string.particle_type_flat),
     ELONGATED(R.string.particle_type_elongated),
-    FLAT_AND_ELONGATED(R.string.particle_type_flat_elongated),
+    FLAT_AND_ELONGATED(R.string.particle_type_flaky),
     FLAKY(R.string.particle_type_flaky)
-
 }
+
+@Entity(
+    tableName = "particle_shape_tests",
+    foreignKeys = [ForeignKey(entity = Borehole::class, parentColumns = ["boreholeId"], childColumns = ["boreholeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["boreholeId"])]
+)
+@Serializable
+data class ParticleShapeTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded var data: ParticleShapeData = ParticleShapeData(),
+    @Embedded var result: ParticleShapeResult? = null
+)
 
 @Serializable
 data class ParticleShapeData(
@@ -64,18 +80,31 @@ data class ParticleShapeResult(
     var percentExceedingRatio: Double = 0.0
 )
 
-@Entity(tableName = "particle_shape_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
-@Serializable
 data class ParticleShapeReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    @Embedded var data: ParticleShapeData = ParticleShapeData(),
-    var result: ParticleShapeResult? = null
+    val id: String,
+    val boreholeId: String,
+    val testInfo: TestInfo,
+    val data: ParticleShapeData,
+    val result: ParticleShapeResult?
 )
 
-data class ExampleParticleShapeData(val data: ParticleShapeData, val descriptionResId: Int)
 
+// =====================================================================================
+// --- Clay Lumps ---
+// =====================================================================================
+@Entity(
+    tableName = "clay_lumps_tests",
+    foreignKeys = [ForeignKey(entity = Borehole::class, parentColumns = ["boreholeId"], childColumns = ["boreholeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["boreholeId"])]
+)
+@Serializable
+data class ClayLumpsTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded var data: ClayLumpsData = ClayLumpsData(),
+    @Embedded var result: ClayLumpsResult? = null
+)
 
 @Serializable
 data class ClayLumpsData(
@@ -90,96 +119,81 @@ data class ClayLumpsResult(
     var percentLoss: Double = 0.0
 )
 
-@Entity(tableName = "clay_lumps_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
+// =====================================================================================
+// --- Sand Equivalent ---
+// =====================================================================================
+@Entity(
+    tableName = "sand_equivalent_tests",
+    foreignKeys = [ForeignKey(entity = Borehole::class, parentColumns = ["boreholeId"], childColumns = ["boreholeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["boreholeId"])]
+)
 @Serializable
-data class ClayLumpsReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    @Embedded var data: ClayLumpsData = ClayLumpsData(),
-    var result: ClayLumpsResult? = null
+data class SandEquivalentTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    var specLimit: String = "75",
+    @Embedded var result: SandEquivalentResult? = null
 )
 
-data class ClayLumpsExampleData(val data: ClayLumpsData, val descriptionResId: Int)
-
-// --- نماذج المكافئ الرملي (Sand Equivalent) ---
+@Entity(tableName = "sand_equivalent_readings", primaryKeys = ["testId", "readingNumber"], foreignKeys = [ForeignKey(entity = SandEquivalentTest::class, parentColumns = ["testId"], childColumns = ["testId"], onDelete = ForeignKey.CASCADE)])
 @Serializable
-data class SandEquivalentReading(
-    var id: Int = 0,
+data class SandEquivalentReadingEntity(
+    val testId: String,
+    val readingNumber: Int,
     var clayReading: String = "",
     var sandReading: String = ""
 )
 
 @Serializable
-data class SandEquivalentData(
-    var readings: List<SandEquivalentReading> = listOf(SandEquivalentReading(id = 1)),
-    var specLimit: String = "75"
-)
-
-@Serializable
 data class SandEquivalentResult(
-    var individualResults: List<Double> = emptyList(),
     var averageResult: Double = 0.0
 )
 
-@Entity(tableName = "sand_equivalent_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
-@Serializable
-data class SandEquivalentReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    @Embedded var data: SandEquivalentData = SandEquivalentData(),
-    var result: SandEquivalentResult? = null
+data class SandEquivalentTestWithDetails(
+    @Embedded val test: SandEquivalentTest,
+    @Relation(parentColumn = "testId", entityColumn = "testId") val readings: List<SandEquivalentReadingEntity>
 )
 
-data class SandEquivalentExampleData(val data: SandEquivalentData, val descriptionResId: Int)
-
-// --- نماذج الأصالة (Soundness) ---
+// =====================================================================================
+// --- Soundness ---
+// =====================================================================================
 @Serializable
 enum class SoundnessSolutionType(val displayResId: Int) {
     SODIUM_SULFATE(R.string.soundness_sodium_sulfate),
     MAGNESIUM_SULFATE(R.string.soundness_magnesium_sulfate)
 }
 
+@Entity(
+    tableName = "soundness_tests",
+    foreignKeys = [ForeignKey(entity = Borehole::class, parentColumns = ["boreholeId"], childColumns = ["boreholeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["boreholeId"])]
+)
 @Serializable
-data class SoundnessFraction(
-    var sieveSize: String = "",
+data class SoundnessTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded var data: SoundnessData = SoundnessData(),
+    @Embedded var result: SoundnessTestResult? = null
+)
+
+@Entity(tableName = "soundness_fractions", primaryKeys = ["testId", "sieveSize"], foreignKeys = [ForeignKey(entity = SoundnessTest::class, parentColumns = ["testId"], childColumns = ["testId"], onDelete = ForeignKey.CASCADE)])
+@Serializable
+data class SoundnessFractionEntity(
+    val testId: String,
+    var sieveSize: String,
     var initialWeight: String = "",
     var finalWeight: String = ""
 )
 
 @Serializable
-data class SoundnessData(
-    var solutionType: SoundnessSolutionType = SoundnessSolutionType.SODIUM_SULFATE,
-    var fractions: List<SoundnessFraction> = standardFractions(),
-    var specLimit: String = "12"
-) {
-    companion object {
-        fun standardFractions(): List<SoundnessFraction> = listOf(
-            SoundnessFraction("1 1/2\" - 1\""),
-            SoundnessFraction("1\" - 3/4\""),
-            SoundnessFraction("3/4\" - 1/2\""),
-            SoundnessFraction("1/2\" - 3/8\""),
-            SoundnessFraction("3/8\" - No. 4"),
-            SoundnessFraction("No. 4 - No. 8")
-        )
-    }
-}
-
-@Serializable
 data class SoundnessTestResult(
-    var individualLosses: List<Double> = emptyList(),
-    var weightedAverageLoss: Double = 0.0
+    var weightedAverageLoss: Double = 0.0,
+    var individualLosses: List<Double> = emptyList()
 )
 
-@Entity(tableName = "soundness_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
-@Serializable
-data class SoundnessReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    @Embedded var data: SoundnessData = SoundnessData(),
-    var result: SoundnessTestResult? = null
+data class SoundnessTestWithDetails(
+    @Embedded val test: SoundnessTest,
+    @Relation(parentColumn = "testId", entityColumn = "testId") val fractions: List<SoundnessFractionEntity>
 )
-
-data class SoundnessExampleData(val data: SoundnessData, val descriptionResId: Int)
