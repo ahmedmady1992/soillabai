@@ -1,39 +1,44 @@
 package com.example.soillab.cbr.repo
 
-import com.example.soillab.cbr.CBRReport
-import com.example.soillab.data.ReportDao
+import com.example.soillab.cbr.*
+import com.example.soillab.data.CbrDao
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface CbrRepository {
-    val allReports: Flow<List<CBRReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<CBRReport>>
-    // 🟢 (تعديل) تم تغيير id من String? إلى String
-    suspend fun getReportById(id: String): CBRReport?
-    suspend fun saveReport(report: CBRReport)
-    suspend fun deleteReport(reportId: String)
+    // Single Test
+    fun getTestWithDetails(id: String): Flow<CbrTestWithDetails?>
+    suspend fun saveCbrTest(test: CbrTestWithDetails)
+    suspend fun deleteTest(testId: String)
+
+    // Design Test
+    suspend fun saveDesignTest(designTest: DesignCbrTest, specimens: List<CbrSpecimenWithPoints>)
+    suspend fun getDesignTestById(id: String): DesignCbrTestWithDetails?
 }
 
 class CbrRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val cbrDao: CbrDao
 ) : CbrRepository {
 
-    override val allReports: Flow<List<CBRReport>> =
-        reportDao.getAllCbrReports()
+    override fun getTestWithDetails(id: String): Flow<CbrTestWithDetails?> =
+        cbrDao.getCbrTestWithDetailsFlow(id)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<CBRReport>> =
-        reportDao.getCBRReportsForBorehole(boreholeId)
+    override suspend fun saveCbrTest(test: CbrTestWithDetails) {
+        cbrDao.saveCompleteTest(test.test, test.points, test.result)
+    }
 
-    // 🟢 (تعديل) تم تغيير id من String? إلى String ليتوافق مع الـ DAO
-    override suspend fun getReportById(id: String): CBRReport? =
-        reportDao.getCbrReport(id)
+    override suspend fun deleteTest(testId: String) {
+        cbrDao.deleteTestById(testId)
+    }
 
-    override suspend fun saveReport(report: CBRReport) =
-        reportDao.insertCbrReport(report)
+    override suspend fun saveDesignTest(
+        designTest: DesignCbrTest,
+        specimens: List<CbrSpecimenWithPoints>
+    ) {
+        cbrDao.saveCompleteDesignTest(designTest, specimens)
+    }
 
-    override suspend fun deleteReport(reportId: String) {
-        reportDao.getCbrReport(reportId)?.let {
-            reportDao.deleteCbrReport(it)
-        }
+    override suspend fun getDesignTestById(id: String): DesignCbrTestWithDetails? {
+        return cbrDao.getDesignTestWithDetails(id)
     }
 }

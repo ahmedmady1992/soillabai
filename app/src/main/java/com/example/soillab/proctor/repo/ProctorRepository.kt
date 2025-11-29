@@ -1,37 +1,34 @@
 package com.example.soillab.proctor.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.proctor.ProctorReport
+import com.example.soillab.data.ProctorDao
+import com.example.soillab.proctor.ProctorTestWithDetails
+import com.example.soillab.proctor.ProctorTest
+import com.example.soillab.proctor.ProctorDataPointEntity
+import com.example.soillab.proctor.ProctorResult
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface ProctorRepository {
-    val allReports: Flow<List<ProctorReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<ProctorReport>>
-    suspend fun getReportById(id: String): ProctorReport?
-    suspend fun saveReport(report: ProctorReport)
-    suspend fun deleteReport(reportId: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<ProctorTestWithDetails>>
+    suspend fun getTestById(id: String): ProctorTestWithDetails?
+    suspend fun saveTest(test: ProctorTest, points: List<ProctorDataPointEntity>, result: ProctorResult)
+    suspend fun deleteTest(testId: String)
 }
 
 class ProctorRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val proctorDao: ProctorDao
 ) : ProctorRepository {
 
-    override val allReports: Flow<List<ProctorReport>> =
-        reportDao.getAllProctorReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<ProctorTestWithDetails>> =
+        proctorDao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<ProctorReport>> =
-        reportDao.getProctorReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): ProctorTestWithDetails? =
+        proctorDao.getProctorTestWithDetails(id)
 
-    override suspend fun getReportById(id: String): ProctorReport? =
-        reportDao.getProctorReport(id)
+    override suspend fun saveTest(test: ProctorTest, points: List<ProctorDataPointEntity>, result: ProctorResult) =
+        proctorDao.saveCompleteTest(test, points, result)
 
-    override suspend fun saveReport(report: ProctorReport) =
-        reportDao.insertProctorReport(report)
-
-    override suspend fun deleteReport(reportId: String) {
-        reportDao.getProctorReport(reportId)?.let {
-            reportDao.deleteProctorReport(it)
-        }
+    override suspend fun deleteTest(testId: String) {
+        proctorDao.deleteTestById(testId)
     }
 }

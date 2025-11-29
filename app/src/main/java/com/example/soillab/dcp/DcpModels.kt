@@ -1,45 +1,97 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.dcp
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// 🟢 تم تعديل أسماء المتغيرات لتوضيح أنها تراكمية (كما يتوقعها ملف Logic)
-@Serializable
-data class DcpReadingPoint(
-    var cumulativeBlows: String = "",          // عدد الضربات التراكمي
-    var cumulativePenetration: String = "",    // الاختراق التراكمي (مم)
-    var cumulativeDepth: Double = 0.0          // (اختياري) للتخزين الإضافي
+// --- NEW Structured Entities ---
+
+@Entity(
+    tableName = "dcp_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["boreholeId"])]
 )
+@Serializable
+data class DcpTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") val testInfo: TestInfo = TestInfo()
+)
+
+@Entity(
+    tableName = "dcp_readings",
+    primaryKeys = ["testId", "readingNumber"],
+    foreignKeys = [
+        ForeignKey(
+            entity = DcpTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+@Serializable
+data class DcpReadingEntity(
+    val testId: String,
+    val readingNumber: Int,
+    var cumulativeBlows: String = "",
+    var cumulativePenetration: String = ""
+)
+
+@Entity(
+    tableName = "dcp_results",
+    foreignKeys = [
+        ForeignKey(
+            entity = DcpTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+@Serializable
+data class DcpResult(
+    @PrimaryKey val testId: String,
+    val layers: List<DcpLayerResult> = emptyList(), // Stored as JSON
+    val totalDepth: Double = 0.0
+)
+
+// --- POJO for grouping test data ---
+
+data class DcpTestWithDetails(
+    @Embedded
+    val test: DcpTest,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val readings: List<DcpReadingEntity>,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val result: DcpResult?
+)
+
+// --- Embedded & Data Classes ---
 
 @Serializable
 data class DcpLayerResult(
     val depthStart: Double = 0.0,
     val depthEnd: Double = 0.0,
-    val avgDcpIndex: Double = 0.0, // mm/blow
-    val estimatedCbr: Double = 0.0 // نسبة CBR التقديرية
-)
-
-@Serializable
-data class DcpResult(
-    val layers: List<DcpLayerResult> = emptyList(),
-    val totalDepth: Double = 0.0
-)
-
-@Entity(
-    tableName = "dcp_reports",
-    indices = [Index(value = ["boreholeId"])]
-)
-data class DcpReport(
-    @PrimaryKey val id: String = UUID.randomUUID().toString(),
-    val boreholeId: String = "",
-    @Embedded val testInfo: TestInfo = TestInfo(),
-    val readings: List<DcpReadingPoint> = emptyList(),
-    val result: DcpResult? = null
+    val avgDcpIndex: Double = 0.0,
+    val estimatedCbr: Double = 0.0
 )

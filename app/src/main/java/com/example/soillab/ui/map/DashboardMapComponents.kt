@@ -40,7 +40,8 @@ fun MapSearchBar(
             .fillMaxWidth()
             .height(56.dp)
             .shadow(8.dp, RoundedCornerShape(28.dp))
-            .clickable { onSearchClick() },
+            .clickable { onSearchClick() }
+            .systemBarsPadding(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 6.dp
@@ -71,7 +72,7 @@ fun MapOverlayControls(
     onUnloadKml: () -> Unit,
     isKmlLoaded: Boolean
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+    Column(modifier = modifier.safeDrawingPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f), tonalElevation = 8.dp, modifier = Modifier.width(56.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) {
                 MapToolButton(icon = if (uiState.is3dMode) Icons.Default.ViewInAr else Icons.Outlined.ViewInAr, isActive = uiState.is3dMode, onClick = onToggle3D, contentDescription = "3D")
