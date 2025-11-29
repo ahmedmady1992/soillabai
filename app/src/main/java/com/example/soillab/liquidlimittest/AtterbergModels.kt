@@ -1,74 +1,129 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.liquidlimittest
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Ignore
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import java.util.UUID
 
-// --- نماذج بيانات حدود أتربرج ---
-@Entity(tableName = "atterberg_reports", indices = [Index(value = ["boreholeId"])]) // 🟢 إضافة فهرس
-@Serializable
-data class AtterbergReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "", // 🟢 إضافة المفتاح الخارجي
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    var llSamples: List<LiquidLimitSample> = emptyList(),
-    var plSamples: List<PlasticLimitSample> = emptyList(),
-    var calculationResult: CalculationResult? = null
-) {
-    @Ignore
-    @Transient
-    val summary: AtterbergReportSummary = AtterbergReportSummary(
-        id = id,
-        boreholeNo = testInfo.boreholeNo,
-        sampleNo = testInfo.sampleNo,
-        testDate = testInfo.testDate,
-        liquidLimit = calculationResult?.liquidLimit,
-        plasticityIndex = calculationResult?.plasticityIndex,
-        soilClassification = calculationResult?.soilClassification ?: "N/A"
-    )
-}
+// --- الكيانات الجديدة المهيكلة ---
 
+@Entity(
+    tableName = "atterberg_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["boreholeId"])]
+)
 @Serializable
-data class LiquidLimitSample(
-    var id: Int = 0,
+data class AtterbergTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo()
+)
+
+@Entity(
+    tableName = "liquid_limit_samples",
+    primaryKeys = ["testId", "sampleNumber"],
+    foreignKeys = [
+        ForeignKey(
+            entity = AtterbergTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+@Serializable
+data class LiquidLimitSampleEntity(
+    val id: String = UUID.randomUUID().toString(),
+    val testId: String,
+    val sampleNumber: Int,
     var blows: String = "",
     var waterContent: String = ""
 )
 
+@Entity(
+    tableName = "plastic_limit_samples",
+    primaryKeys = ["testId", "sampleNumber"],
+    foreignKeys = [
+        ForeignKey(
+            entity = AtterbergTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
-data class PlasticLimitSample(
-    var id: Int = 0,
+data class PlasticLimitSampleEntity(
+    val id: String = UUID.randomUUID().toString(),
+    val testId: String,
+    val sampleNumber: Int,
     var waterContent: String = ""
 )
 
-@Serializable
-data class DataPoint(
-    var blows: Float = 0f,
-    var waterContent: Float = 0f
-)
 
+@Entity(
+    tableName = "atterberg_results",
+    foreignKeys = [
+        ForeignKey(
+            entity = AtterbergTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
-data class CalculationResult(
+data class AtterbergResult(
+    @PrimaryKey val testId: String,
     var liquidLimit: Float? = null,
     var plasticLimit: Float? = null,
     var plasticityIndex: Float? = null,
-    var points: List<DataPoint> = emptyList(),
-    // 🟢 (التصحيح) استخدام DataPoint بدلاً من Entry
-    var bestFitLine: List<DataPoint> = emptyList(),
+    var points: List<AtterbergDataPoint> = emptyList(),
+    var bestFitLine: List<AtterbergDataPoint> = emptyList(),
     var isNonPlastic: Boolean = false,
-    var soilClassification: String = "N/A",
     var advancedAnalysis: AdvancedClassificationResult? = null,
     var calculationMethod: String = "Standard Flow Curve",
     var correlationCoefficient: Float? = null
 )
+
+// --- POJO لتجميع بيانات الاختبار ---
+
+data class AtterbergTestWithDetails(
+    @Embedded
+    val test: AtterbergTest,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val llSamples: List<LiquidLimitSampleEntity>,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val plSamples: List<PlasticLimitSampleEntity>,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val result: AtterbergResult?
+)
+
+
+// --- كائنات الملخص والبيانات الأخرى ---
 
 @Serializable
 data class AtterbergReportSummary(
@@ -77,12 +132,11 @@ data class AtterbergReportSummary(
     var sampleNo: String = "",
     var testDate: String = "",
     var liquidLimit: Float? = null,
-    var plasticityIndex: Float? = null,
-    var soilClassification: String = ""
+    var plasticityIndex: Float? = null
 )
 
 data class ExampleAtterbergData(
     val descriptionResId: Int,
-    val llSamples: List<LiquidLimitSample>,
-    val plSamples: List<PlasticLimitSample>
+    val llSamples: List<LiquidLimitSampleEntity>,
+    val plSamples: List<PlasticLimitSampleEntity>
 )

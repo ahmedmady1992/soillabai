@@ -1,0 +1,90 @@
+package com.example.soillab.reports
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.soillab.project.ProjectDao
+import com.example.soillab.data.ReportDao
+import com.example.soillab.data.ReportSummary
+import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+
+/**
+ * Base class for all report ViewModels.
+ * Handles common logic for loading, creating, and saving reports.
+ *
+ * @param T The type of the specific report data class (e.g., SieveAnalysisReport).
+ * @param U The type of the UI state data class for the specific report screen.
+ */
+abstract class BaseReportViewModel<T, U>(
+    protected val savedStateHandle: SavedStateHandle,
+    open protected val projectDao: ProjectDao, // Changed to open
+    protected val reportDao: ReportDao   // Changed to protected
+) : ViewModel() {
+
+    protected val reportId: String = checkNotNull(savedStateHandle["reportId"])
+    protected val boreholeId: String = checkNotNull(savedStateHandle["boreholeId"])
+    val isNewReport: Boolean = reportId == "new"
+
+    /**
+     * A safe version of boreholeId that is null if it's "new", empty, or blank.
+     * Use this when creating or updating reports to avoid Foreign Key constraint failures
+     * when a report is not linked to a specific borehole.
+     */
+    protected val safeBoreholeId: String? = if (boreholeId == "new" || boreholeId.isBlank()) null else boreholeId
+
+    private val _borehole = MutableStateFlow<Borehole?>(null)
+    val borehole = _borehole.asStateFlow()
+
+    init {
+        loadBoreholeInfo()
+    }
+
+    private fun loadBoreholeInfo() {
+        if (safeBoreholeId != null) {
+            viewModelScope.launch {
+                _borehole.value = projectDao.getBoreholeById(safeBoreholeId).firstOrNull()
+            }
+        }
+    }
+
+    /**
+     * A function to be implemented by child ViewModels to create a ReportSummary
+     * from their specific report data.
+     */
+    protected abstract fun createSummary(report: T): ReportSummary
+
+    /**
+     * Central save function.
+     * @param report The specific report data to be saved (e.g., an instance of SieveAnalysisReport).
+     * @param saveReportAction A suspend function that takes the report and saves it to its specific DAO.
+     */
+    protected fun executeSave(report: T, saveReportAction: suspend (T) -> Unit) {
+        viewModelScope.launch {
+            // Step 1: Save the actual detailed report using the provided action.
+            saveReportAction(report)
+
+            // Step 2: Create a summary from the report.
+            val summary = createSummary(report)
+
+            // Step 3: Save the summary to the central summary table.
+            reportDao.insertReportSummary(summary)
+        }
+    }
+
+    /**
+     * A helper function to initialize TestInfo for a new report.
+     */
+    protected fun createNewTestInfo(sampleNumber: String = ""): TestInfo {
+        return TestInfo(
+            boreholeId = safeBoreholeId ?: "",
+            boreholeNo = _borehole.value?.boreholeName ?: "",
+            sampleNo = sampleNumber
+            // testDate will be set automatically
+        )
+    }
+}

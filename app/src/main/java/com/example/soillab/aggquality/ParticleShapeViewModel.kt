@@ -1,210 +1,219 @@
 package com.example.soillab.aggquality
 
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
-import com.example.soillab.aggquality.repo.AggQualityRepository
-import com.example.soillab.data.ReportDao
-import com.example.soillab.data.ReportSummary
-import com.example.soillab.data.TestInfo
+import com.example.soillab.aggquality.repo.AggregateQualityRepository
+import com.example.soillab.data.*
 import com.example.soillab.project.Borehole
-import com.example.soillab.repository.ProjectRepository
+import com.example.soillab.project.Project
+import com.example.soillab.project.ProjectDao
+import com.example.soillab.reports.BaseReportViewModel
+import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfileDao
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
 data class ParticleShapeUiState(
+    val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String? = null,
     val testInfo: TestInfo = TestInfo(),
-    val particleShapeData: ParticleShapeData = ParticleShapeData(),
-    val particleShapeResult: ParticleShapeResult? = null,
+    var data: ParticleShapeData = ParticleShapeData(),
+    var result: ParticleShapeResult? = null,
     val isLoading: Boolean = false,
-    val currentParticleShapeReportId: String? = null,
-    val selectedBorehole: Borehole? = null
+    val isCalculated: Boolean = false
 )
 
 @HiltViewModel
 class ParticleShapeViewModel @Inject constructor(
-    private val repository: AggQualityRepository,
-    private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao,
+    private val repository: AggregateQualityRepository,
+    private val pdfEngine: PdfReportEngine,
+    private val profileDao: OrganizationProfileDao,
+    @ApplicationContext private val context: Context,
+    override val projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<ParticleShapeTest, ParticleShapeUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(ParticleShapeUiState())
     val uiState: StateFlow<ParticleShapeUiState> = _uiState.asStateFlow()
 
-    private val _userMessage = MutableSharedFlow<Int?>()
+    private val _userMessage = MutableSharedFlow<String>()
     val userMessage = _userMessage.asSharedFlow()
 
-    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
-    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
-
     init {
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
-        }
+        loadInitialData()
     }
 
-    private fun initNewReport() {
-        viewModelScope.launch {
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update {
-                it.copy(
-                    selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
-                    currentParticleShapeReportId = null
-                )
-            }
-        }
-    }
-
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId == null || reportId == "new") return
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val report = repository.getParticleShapeReport(reportId)
-            if (report != null) {
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
-                    projectRepository.getBoreholeById(report.boreholeId)
-                } else null
-
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
+                val initialBoreholeId = if (boreholeId == "new") null else boreholeId
                 _uiState.update {
                     it.copy(
-                        testInfo = report.testInfo,
-                        particleShapeData = report.data,
-                        particleShapeResult = report.result,
-                        currentParticleShapeReportId = report.id,
-                        selectedBorehole = linkedBorehole,
+                        testId = UUID.randomUUID().toString(),
+                        boreholeId = initialBoreholeId,
+                        testInfo = newInfo,
                         isLoading = false
                     )
                 }
             } else {
-                _userMessage.emit(R.string.error_loading_report)
-                _uiState.update { it.copy(isLoading = false) }
+                repository.getParticleShapeTest(reportId)?.let { test ->
+                    _uiState.update { test.toUiState() }
+                    _uiState.update { it.copy(isCalculated = test.result != null) }
+                } ?: _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    fun onTestInfoChange(newInfo: TestInfo) {
-        val updatedInfo = if (_uiState.value.selectedBorehole != null) {
-            newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.boreholeName ?: newInfo.boreholeNo)
-        } else newInfo
-        _uiState.update { it.copy(testInfo = updatedInfo) }
+    fun onTestInfoChange(newInfo: TestInfo) { _uiState.update { it.copy(testInfo = newInfo) } }
+
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName,
+                    projectName = project.projectName,
+                    clientName = project.clientName ?: "",
+                    location = project.location ?: ""
+                )
+            )
+        }
     }
 
     fun onDataChange(newData: ParticleShapeData) {
-        _uiState.update { it.copy(particleShapeData = newData) }
+        _uiState.update { it.copy(data = newData, result = null, isCalculated = false) }
     }
 
     fun calculate() {
-        val result = AggregateQualityCalculator.calculateParticleShape(_uiState.value.particleShapeData)
+        val state = _uiState.value
+        val result = AggregateQualityCalculator.calculateParticleShape(state.data)
         if (result == null) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
-            _uiState.update { it.copy(particleShapeResult = null) }
+            viewModelScope.launch { _userMessage.emit(context.getString(R.string.error_invalid_numbers)) }
+            _uiState.update { it.copy(result = null, isCalculated = false) }
         } else {
-            _uiState.update { it.copy(particleShapeResult = result) }
+            _uiState.update { it.copy(result = result, isCalculated = true) }
         }
+    }
+
+    fun loadExampleData() {
+        val exampleData = ParticleShapeData(
+            particleType = ParticleShapeType.FLAT_AND_ELONGATED,
+            ratio = context.getString(R.string.example_ratio),
+            initialWeight = context.getString(R.string.example_initial_weight_ps),
+            weightExceedingRatio = context.getString(R.string.example_weight_exceeding_ratio),
+            specLimit = context.getString(R.string.example_spec_limit_ps)
+        )
+        _uiState.update {
+            it.copy(
+                data = exampleData,
+                testInfo = it.testInfo.copy(
+                    sampleNo = context.getString(R.string.example_sample_no),
+                    sampleDescription = context.getString(R.string.example_sample_description),
+                    depth = context.getString(R.string.example_depth)
+                )
+            )
+        }
+        calculate()
+    }
+
+    override fun createSummary(test: ParticleShapeTest): ReportSummary {
+        val result = test.result ?: throw IllegalStateException(context.getString(R.string.error_summary_no_result))
+        val summaryText = context.getString(R.string.particle_shape_summary_text, test.data.particleType.name, String.format(Locale.US, "%.1f", result.percentExceedingRatio))
+        
+        return ReportSummary(
+            reportId = test.testId,
+            boreholeId = test.boreholeId,
+            testType = AppScreen.PARTICLE_SHAPE_TEST.name,
+            sampleNo = test.testInfo.sampleNo,
+            testDate = test.testInfo.testDate,
+            testDateLong = System.currentTimeMillis(),
+            summaryText = summaryText
+        )
     }
 
     fun saveReport() {
         val state = _uiState.value
-        if (state.particleShapeResult == null) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
+        
+        if (state.boreholeId == null) {
+             viewModelScope.launch { _userMessage.emit(context.getString(R.string.error_select_borehole)) }
+             return
+        }
+
+        if (state.result == null) {
+            viewModelScope.launch { _userMessage.emit(context.getString(R.string.error_fill_info_and_compute)) }
             return
         }
 
-        if (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_borehole_link_required)
-                _onRequestBoreholeLink.emit(Unit)
-            }
-            return
-        }
+        val testEntity = state.toEntity(state.testId, state.boreholeId!!)
 
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId.toString() ?: boreholeId
-
-        viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val report = ParticleShapeReport(
-                    id = state.currentParticleShapeReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = linkedBoreholeId,
-                    testInfo = state.testInfo,
-                    data = state.particleShapeData,
-                    result = state.particleShapeResult
-                )
-                repository.saveParticleShapeReport(report)
-
-                val summaryText = "${state.particleShapeData.particleType.name}: ${String.format(Locale.US, "%.1f", state.particleShapeResult.percentExceedingRatio)}%"
-                val summary = ReportSummary(
-                    reportId = report.id,
-                    boreholeId = report.boreholeId,
-                    testType = AppScreen.PARTICLE_SHAPE_TEST.name, // 🟢 تصحيح: استخدام .name
-                    sampleNo = report.testInfo.sampleNo,
-                    testDate = report.testInfo.testDate,
-                    summaryText = summaryText
-                )
-                reportDao.insertReportSummary(summary)
-
-                _uiState.update { it.copy(currentParticleShapeReportId = report.id, isLoading = false) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (e: Exception) {
-                _userMessage.emit(R.string.error_saving_report)
-                _uiState.update { it.copy(isLoading = false) }
-            }
-        }
-    }
-
-    fun getCurrentReport(): ParticleShapeReport? {
-        val state = _uiState.value
-        if (state.currentParticleShapeReportId == null || state.particleShapeResult == null) {
-            return null
-        }
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId.toString() ?: boreholeId
-        return ParticleShapeReport(
-            id = state.currentParticleShapeReportId,
-            boreholeId = linkedBoreholeId,
-            testInfo = state.testInfo,
-            data = state.particleShapeData,
-            result = state.particleShapeResult
-        )
-    }
-
-    fun loadExampleData() {
         viewModelScope.launch {
-            val example = ParticleShapeExampleDataGenerator.generate()
-            _uiState.update {
-                it.copy(
-                    testInfo = it.testInfo.copy(sampleDescription = "Example: ${example.data.particleType.name} (${example.data.ratio})"),
-                    particleShapeData = example.data,
-                    particleShapeResult = null
-                )
-            }
-            _userMessage.emit(R.string.example_data_loaded_no_compute)
+            repository.saveParticleShapeTest(testEntity)
+            
+            val summary = createSummary(testEntity)
+            reportDao.insertReportSummary(summary)
+            
+            _userMessage.emit(context.getString(R.string.report_saved_success))
         }
     }
 
-    fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) {
-        _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) }
+    fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val state = _uiState.value
+                val bhId = safeBoreholeId ?: state.boreholeId ?: throw Exception(context.getString(R.string.error_select_borehole))
+                val borehole = projectDao.getBoreholeById(bhId).firstOrNull() ?: throw Exception(context.getString(R.string.error_borehole_not_found))
+                val project = projectDao.getProjectById(borehole.projectId).firstOrNull() ?: throw Exception(context.getString(R.string.error_project_not_found))
+                val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
+
+                val testEntity = state.toEntity(state.testId, bhId)
+
+                val tempFile = File(context.cacheDir, context.getString(R.string.particle_shape_report_temp_filename, System.currentTimeMillis()))
+                pdfEngine.generateParticleShapeReport(project, borehole, testEntity, profile, tempFile)
+
+                val publicUri = saveFileToPublicDownloads(tempFile, context.getString(R.string.particle_shape_report_public_filename, state.testInfo.sampleNo))
+                if (publicUri != null) {
+                    launch(Dispatchers.Main) { onComplete(publicUri) }
+                } else {
+                    launch(Dispatchers.Main) { onError(context.getString(R.string.error_failed_to_save_pdf)) }
+                }
+            } catch (e: Exception) {
+                launch(Dispatchers.Main) { onError(e.message ?: context.getString(R.string.error_unknown_occurred)) }
+            }
+        }
     }
-    fun onBoreholeUnlink() {
-        _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) }
+
+    private fun saveFileToPublicDownloads(tempFile: File, fileName: String): Uri? {
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, context.getString(R.string.mime_type_pdf))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + context.getString(R.string.soil_lab_directory))
+            }
+        }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
+            }
+        }
     }
 }

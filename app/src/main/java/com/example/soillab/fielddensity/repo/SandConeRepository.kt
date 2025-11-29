@@ -1,37 +1,31 @@
 package com.example.soillab.fielddensity.repo
 
-import com.example.soillab.data.ReportDao
-import com.example.soillab.fielddensity.SandConeReport
+import com.example.soillab.data.SandConeDao
+import com.example.soillab.fielddensity.SandConeTest
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 interface SandConeRepository {
-    val allReports: Flow<List<SandConeReport>>
-    fun getReportsForBorehole(boreholeId: String): Flow<List<SandConeReport>>
-    suspend fun getReportById(id: String?): SandConeReport?
-    suspend fun saveReport(report: SandConeReport)
-    suspend fun deleteReport(reportId: String)
+    fun getTestsForBorehole(boreholeId: String): Flow<List<SandConeTest>>
+    suspend fun getTestById(id: String): SandConeTest?
+    suspend fun saveTest(test: SandConeTest)
+    suspend fun deleteTest(testId: String)
 }
 
 class SandConeRepositoryImpl @Inject constructor(
-    private val reportDao: ReportDao
+    private val sandConeDao: SandConeDao
 ) : SandConeRepository {
 
-    override val allReports: Flow<List<SandConeReport>> =
-        reportDao.getAllSandConeReports()
+    override fun getTestsForBorehole(boreholeId: String): Flow<List<SandConeTest>> =
+        sandConeDao.getTestsForBorehole(boreholeId)
 
-    override fun getReportsForBorehole(boreholeId: String): Flow<List<SandConeReport>> =
-        reportDao.getSandConeReportsForBorehole(boreholeId)
+    override suspend fun getTestById(id: String): SandConeTest? =
+        sandConeDao.getSandConeTest(id)
 
-    override suspend fun getReportById(id: String?): SandConeReport? =
-        reportDao.getSandConeReport(id)
+    override suspend fun saveTest(test: SandConeTest) =
+        sandConeDao.saveTest(test)
 
-    override suspend fun saveReport(report: SandConeReport) =
-        reportDao.insertSandConeReport(report)
-
-    override suspend fun deleteReport(reportId: String) {
-        reportDao.getSandConeReport(reportId)?.let {
-            reportDao.deleteSandConeReport(it)
-        }
+    override suspend fun deleteTest(testId: String) {
+        sandConeDao.deleteTestById(testId)
     }
 }

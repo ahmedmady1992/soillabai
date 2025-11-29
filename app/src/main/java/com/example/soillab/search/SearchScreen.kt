@@ -2,9 +2,8 @@ package com.example.soillab.search
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -14,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.ui.navigation.AppScreen
 
@@ -21,23 +22,23 @@ import com.example.soillab.ui.navigation.AppScreen
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
-    // 🟢 Callback يتوقع (ScreenType, ReportId)
-    onNavigateToTest: (AppScreen, String) -> Unit,
+    onNavigateToReport: (AppScreen, String, String) -> Unit,
     onNavigateBack: () -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val query by viewModel.query.collectAsState()
+    val pagingItems = viewModel.searchResults.collectAsLazyPagingItems()
 
     Scaffold(
         topBar = {
             SearchBar(
-                query = uiState.query,
+                query = query,
                 onQueryChange = viewModel::onQueryChange,
                 onNavigateBack = onNavigateBack
             )
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            if (uiState.isLoading) {
+            if (pagingItems.loadState.refresh is LoadState.Loading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
@@ -46,26 +47,40 @@ fun SearchScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(uiState.results) { report ->
-                    SearchItemCard(
-                        report = report,
-                        onClick = {
-                            // 🟢 تصحيح جذري: تحويل String من قاعدة البيانات إلى AppScreen Enum
-                            try {
-                                // نحاول مطابقة الاسم المخزن مع قيم الـ Enum
-                                val screen = AppScreen.valueOf(report.testType)
-                                onNavigateToTest(screen, report.reportId)
-                            } catch (e: Exception) {
-                                // في حالة وجود اسم قديم أو غير معروف، نتجاهل الخطأ لمنع الانهيار
-                                e.printStackTrace()
-                            }
-                        },
-                        onDelete = { viewModel.deleteReport(report) }
-                    )
+                items(
+                    count = pagingItems.itemCount,
+                    key = { index -> 
+                        val item = pagingItems.peek(index)
+                        item?.reportId ?: "placeholder_$index"
+                    }
+                ) { index ->
+                    val report = pagingItems[index]
+                    report?.let {
+                        SearchItemCard(
+                            report = it,
+                            onClick = {
+                                try {
+                                    val screen = AppScreen.valueOf(it.testType)
+                                    onNavigateToReport(screen, it.boreholeId ?: "unlinked", it.reportId)
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                }
+                            },
+                            onDelete = { viewModel.deleteReport(it) }
+                        )
+                    }
+                }
+
+                if (pagingItems.loadState.append is LoadState.Loading) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        }
+                    }
                 }
             }
 
-            if (uiState.isEmpty && uiState.query.isNotEmpty()) {
+            if (pagingItems.itemCount == 0 && pagingItems.loadState.refresh is LoadState.NotLoading && query.isNotEmpty()) {
                 Text(
                     text = "No results found",
                     modifier = Modifier.align(Alignment.Center),
@@ -96,7 +111,7 @@ fun SearchBar(query: String, onQueryChange: (String) -> Unit, onNavigateBack: ()
             )
         },
         navigationIcon = {
-            IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, "Back") }
+            IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         },
         actions = {
             Icon(Icons.Default.Search, "Search", modifier = Modifier.padding(end = 16.dp))
@@ -113,10 +128,7 @@ fun SearchItemCard(report: ReportSummary, onClick: () -> Unit, onDelete: () -> U
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                // 🟢 تصحيح: report.testType هو String، نستخدمه مباشرة
-                // لا نستخدم .name لأن المتغير ليس Enum هنا
                 val displayType = report.testType.replace("_", " ").replace("TEST", "").trim()
-
                 Text(
                     text = displayType,
                     style = MaterialTheme.typography.labelSmall,

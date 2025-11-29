@@ -3,23 +3,32 @@ package com.example.soillab.ui.map
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.util.Log
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.soillab.project.Borehole // Corrected import
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import com.example.soillab.R
+import com.example.soillab.project.Borehole
 import com.example.soillab.kml.AdvancedKmlParser
 import com.example.soillab.kml.KmlDocument
 import com.example.soillab.kml.KmlGeometry
@@ -33,18 +42,20 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
 import com.google.maps.android.SphericalUtil
-import java.util.Locale
+import com.google.maps.android.compose.clustering.Clustering
+import kotlinx.coroutines.launch
 
+@OptIn(MapsComposeExperimentalApi::class)
 @SuppressLint("MissingPermission")
 @Composable
 fun DashboardMapContent(
-    modifier: Modifier = Modifier, // Moved to first optional parameter
+    modifier: Modifier = Modifier,
     uiState: DashboardUiState,
     onBoreholeClick: (Borehole) -> Unit,
     onMapClick: (LatLng) -> Unit,
     onAreaClick: (NamedArea) -> Unit,
     onMapLongClick: (LatLng) -> Unit,
-    onDownloadClick: () -> Unit,
+    onMyLocationClick: () -> Unit,
     cameraPositionState: CameraPositionState,
     localTileProvider: LocalTileProvider? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -53,6 +64,8 @@ fun DashboardMapContent(
     hasLocationPermission: Boolean = false
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
 
     val mapProperties = remember(uiState.mapStyle, uiState.is3dMode, hasLocationPermission) {
         MapProperties(
@@ -72,12 +85,26 @@ fun DashboardMapContent(
             zoomControlsEnabled = false,
             myLocationButtonEnabled = false,
             compassEnabled = true,
+            mapToolbarEnabled = false,
             rotationGesturesEnabled = true,
-            tiltGesturesEnabled = true
+            tiltGesturesEnabled = true,
+            scrollGesturesEnabled = true,
+            zoomGesturesEnabled = true,
+            scrollGesturesEnabledDuringRotateOrZoom = true
         )
     }
 
     var kmlDocument by remember { mutableStateOf<KmlDocument?>(null) }
+    
+    val boreholeClusterItems = remember(uiState.boreholes) {
+        uiState.boreholes.mapNotNull { borehole ->
+            if (borehole.latitude != null && borehole.longitude != null) {
+                BoreholeClusterItem(borehole)
+            } else {
+                null
+            }
+        }
+    }
 
     LaunchedEffect(kmlUri) {
         if (kmlUri != null) {
@@ -88,15 +115,33 @@ fun DashboardMapContent(
                 if (bounds != null) {
                     try {
                         cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, 100))
-                    } catch (_: Exception) { Log.w("MapContent", "Anim failed") } // Replaced e with _
+                    } catch (e: Exception) {
+                        Log.w("MapContent", "Failed to animate camera to KML bounds", e)
+                    }
                 }
-            } catch (_: Exception) { kmlDocument = null } // Replaced e with _
-        } else { kmlDocument = null }
+            } catch (e: Exception) {
+                Log.e("MapContent", "Error parsing KML URI: $kmlUri", e)
+                kmlDocument = null
+            }
+        } else {
+            kmlDocument = null
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         GoogleMap(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.any { it.pressed }) {
+                                view.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                        }
+                    }
+                },
             cameraPositionState = cameraPositionState,
             properties = mapProperties,
             uiSettings = mapUiSettings,
@@ -105,10 +150,25 @@ fun DashboardMapContent(
             onMapClick = onMapClick
         ) {
             if (localTileProvider != null) {
-                TileOverlay(tileProvider = localTileProvider, zIndex = -1f, transparency = 0f)
+                TileOverlay(tileProvider = localTileProvider, zIndex = -1f)
             }
+            
+            Clustering(
+                items = boreholeClusterItems,
+                onClusterClick = { cluster ->
+                    // Zoom in on the cluster
+                    scope.launch {
+                        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(cluster.position, cameraPositionState.position.zoom + 1))
+                    }
+                    true // event handled
+                },
+                onClusterItemClick = { item ->
+                    onBoreholeClick(item.borehole)
+                    false // Do not consume the event, allowing default behavior (like info window)
+                },
+                // You can customize the cluster and item appearance here
+            )
 
-            // KML Items
             kmlDocument?.placemarks?.forEach { placemark ->
                 when (val geometry = placemark.geometry) {
                     is KmlGeometry.Point -> Marker(state = rememberMarkerState(position = geometry.coordinate), title = placemark.name, icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_VIOLET))
@@ -119,7 +179,6 @@ fun DashboardMapContent(
                 }
             }
 
-            // 🟢 المناطق المحفوظة (مع الاسم والمساحة)
             uiState.savedAreas.forEach { area ->
                 if (area.points.isNotEmpty()) {
                     Polygon(
@@ -128,91 +187,92 @@ fun DashboardMapContent(
                         strokeColor = Color(0xFF2196F3),
                         strokeWidth = 2f,
                         clickable = true,
-                        tag = area,
                         onClick = { onAreaClick(area) }
                     )
-
-                    // عرض اسم المنطقة والمساحة في منتصفها
-                    if (area.center != null) {
-                        Marker(
-                            state = rememberMarkerState(position = area.center),
-                            title = area.name,
-                            snippet = String.format(Locale.US, "%.2f km²", area.areaKm2),
-                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
-                        )
-                    }
                 }
             }
 
-            // 🟢 الرسم الحالي (Active Drawing)
-            val drawingState = uiState.drawingState
             val currentPoints = uiState.currentDrawingPoints
-
             if (currentPoints.isNotEmpty()) {
-                val mode = drawingState.drawingMode
-
-                // 1. رسم الدائرة (جديد)
-                if (mode == DrawingMode.CIRCLE && currentPoints.isNotEmpty()) { // Replaced currentPoints.size >= 1 with isNotEmpty()
+                val mode = uiState.drawingState.drawingMode
+                 if (mode == DrawingMode.CIRCLE && currentPoints.isNotEmpty()) {
                     val center = currentPoints[0]
                     val radius = if (currentPoints.size > 1) {
                         SphericalUtil.computeDistanceBetween(center, currentPoints[1])
                     } else 0.0
 
                     if (radius > 0) {
-                        Circle(
-                            center = center,
-                            radius = radius,
-                            fillColor = Color(0x33FF5722),
-                            strokeColor = Color(0xFFFF5722),
-                            strokeWidth = 3f
-                        )
+                        Circle(center = center, radius = radius, fillColor = Color(0x33FF5722), strokeColor = Color(0xFFFF5722), strokeWidth = 3f)
                     }
                 }
-                // 2. رسم المضلع
                 else if (mode == DrawingMode.POLYGON || mode == DrawingMode.AREA_FILTER) {
-                    Polygon(
-                        points = currentPoints,
-                        fillColor = Color(0x33FF5722),
-                        strokeColor = Color(0xFFFF5722),
-                        strokeWidth = 3f
-                    )
-                    // دائرة البداية (Snapping)
-                    Circle(center = currentPoints.first(), radius = 20.0, fillColor = Color(0x44FF5722), strokeColor = Color(0xFFFF5722), strokeWidth = 2f)
+                     Polygon(points = currentPoints, fillColor = Color(0x33FF5722), strokeColor = Color(0xFFFF5722), strokeWidth = 3f)
                 }
-                // 3. رسم الخط (Polyline)
                 else if (mode == DrawingMode.POLYLINE) {
                     Polyline(points = currentPoints, color = Color(0xFFFF5722), width = 5f)
                 }
-
-                // 🟢 دبابيس عند كل نقطة يتم رسمها (لتعريف المستخدم أين ضغط)
-                currentPoints.forEachIndexed { index, point ->
-                    Marker(
-                        state = rememberMarkerState(position = point),
-                        icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE), // لون برتقالي لتمييزه
-                        title = "Point ${index + 1}",
-                        snippet = "${point.latitude}, ${point.longitude}",
-                        anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f) // تثبيت الدبوس من الأسفل
-                    )
-                }
             }
-
-            // الجسات
-            uiState.boreholes.forEach { borehole ->
-                val lat = borehole.latitude; val lng = borehole.longitude
-                if (lat != null && lng != null) {
-                    Marker(state = MarkerState(position = LatLng(lat, lng)), title = borehole.boreholeName, snippet = "Depth: ${borehole.depth?.toString() ?: "N/A"}m", onClick = { onBoreholeClick(borehole); false }) // Corrected .name, .depth
-                }
-            }
-
             if (tempBoreholeLocation != null) {
                 Marker(state = MarkerState(position = tempBoreholeLocation), title = "New Location", icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE))
             }
         }
 
-        Column(modifier = Modifier.align(Alignment.TopEnd).padding(top = contentPadding.calculateTopPadding() + 80.dp, end = 16.dp)) {
-            SmallFloatingActionButton(onClick = onDownloadClick, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-                Icon(Icons.Default.Download, contentDescription = "Download Offline Map")
+        MapControls(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp),
+            onZoomIn = {
+                scope.launch { cameraPositionState.animate(CameraUpdateFactory.zoomIn()) }
+            },
+            onZoomOut = {
+                 scope.launch { cameraPositionState.animate(CameraUpdateFactory.zoomOut()) }
+            },
+            onMyLocationClick = onMyLocationClick
+        )
+    }
+}
+
+@Composable
+private fun MapControls(
+    modifier: Modifier = Modifier,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onMyLocationClick: () -> Unit
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Zoom Controls
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            FloatingActionButton(
+                onClick = onZoomIn,
+                modifier = Modifier.padding(0.dp),
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                elevation = FloatingActionButtonDefaults.elevation(4.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.zoom_in))
             }
+             FloatingActionButton(
+                onClick = onZoomOut,
+                 modifier = Modifier.padding(0.dp),
+                shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
+                elevation = FloatingActionButtonDefaults.elevation(4.dp)
+            ) {
+                Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.zoom_out))
+            }
+        }
+
+        // My Location Button
+        FloatingActionButton(
+            onClick = onMyLocationClick,
+            elevation = FloatingActionButtonDefaults.elevation(4.dp)
+        ) {
+            Icon(Icons.Default.MyLocation, contentDescription = stringResource(R.string.my_location))
         }
     }
 }

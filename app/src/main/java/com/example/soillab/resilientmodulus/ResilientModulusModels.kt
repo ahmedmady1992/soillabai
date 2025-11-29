@@ -1,58 +1,101 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.resilientmodulus
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.*
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// --- نماذج معامل المرونة (Resilient Modulus) ---
+// --- Enums ---
 @Serializable
 enum class ModulusTestType { SUBGRADE, BASE_AGGREGATE }
 
-@Serializable
-data class ModulusTestPoint(
-    val sequenceNo: Int, // رقم التسلسل (1-15)
-    val confiningStress: Double, // (kPa) الإجهاد الحاصر
-    val cyclicStress: Double, // (kPa) الإجهاد الدوري
-    var resilientDeformation_mm: String = "" // (mm) التشوه المرن (مدخل من المستخدم)
-)
+// --- NEW Structured Entities ---
 
-@Serializable
-data class CalculatedMrPoint(
-    val bulkStress_kPa: Double, // الإجهاد الكلي (Theta = 3*σ_c + σ_d)
-    val mr_MPa: Double // معامل المرونة المحسوب (Mr)
+@Entity(
+    tableName = "resilient_modulus_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["boreholeId"])]
 )
-
 @Serializable
-data class ResilientModulusResult(
-    val calculatedPoints: List<CalculatedMrPoint>, // النقاط المحسوبة (لرسم Log-Log)
-    val k1: Double, // معامل K1 (من الانحدار)
-    val k2: Double, // معامل K2 (من الانحدار)
-    val rSquared: Double // معامل التحديد R²
+data class ResilientModulusTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    var testType: ModulusTestType = ModulusTestType.SUBGRADE
 )
 
 @Entity(
-    tableName = "resilient_modulus_reports",
-    indices = [Index(value = ["boreholeId"])] // فهرس للبحث السريع باستخدام معرف الجسّة
+    tableName = "resilient_modulus_points",
+    primaryKeys = ["testId", "sequenceNo"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ResilientModulusTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
-data class ResilientModulusReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
+data class ModulusTestPointEntity(
+    val testId: String,
+    val sequenceNo: Int,
+    val confiningStress: Double,
+    val cyclicStress: Double,
+    var resilientDeformation_mm: String = ""
+)
 
-    // 🟢 (تصحيح هام) يجب إعادة هذا الحقل لأن TestInfo لا يحتوي على معرف الجسّة (UUID)، بل يحتوي فقط على الاسم.
-    var boreholeId: String = "",
+@Entity(
+    tableName = "resilient_modulus_results",
+    foreignKeys = [
+        ForeignKey(
+            entity = ResilientModulusTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+@Serializable
+data class ResilientModulusResult(
+    @PrimaryKey val testId: String,
+    val calculatedPoints: List<CalculatedMrPoint> = emptyList(), // Stored as JSON
+    val k1: Double,
+    val k2: Double,
+    val rSquared: Double
+)
 
-    @Embedded var testInfo: TestInfo = TestInfo(),
+// --- POJO for grouping ---
+data class ResilientModulusTestWithDetails(
+    @Embedded
+    val test: ResilientModulusTest,
 
-    var testType: ModulusTestType = ModulusTestType.SUBGRADE,
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val points: List<ModulusTestPointEntity>,
 
-    // 🟢 (ملاحظة) تأكد من أن RoomConverters يدعم تحويل هذه القائمة
-    var data: List<ModulusTestPoint> = emptyList(),
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val result: ResilientModulusResult?
+)
 
-    var result: ResilientModulusResult? = null
+// --- Embedded Data Classes ---
+@Serializable
+data class CalculatedMrPoint(
+    val bulkStress_kPa: Double,
+    val mr_MPa: Double
 )

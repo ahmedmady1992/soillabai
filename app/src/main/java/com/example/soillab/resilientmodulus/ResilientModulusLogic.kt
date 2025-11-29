@@ -10,37 +10,32 @@ import kotlin.random.Random
 
 object ResilientModulusCalculator {
 
-    // معادلة AASHTO T307
+    // AASHTO T307 Equation
     // Mr = (k1 * Theta^k2)
-    // نحتاج إلى تحويلها إلى log-log: log(Mr) = log(k1) + k2 * log(Theta)
-    // هذا انحدار خطي: Y = b + mX
+    // We need to transform it to log-log: log(Mr) = log(k1) + k2 * log(Theta)
+    // This is a linear regression: Y = b + mX
     // Y = log(Mr), X = log(Theta), b = log(k1), m = k2
     fun calculate(
+        testId: String,
         sequences: List<ModulusTestPoint>,
-        sampleHeightMm: Double, // 🟢 (تعديل)
-        sampleDiameterMm: Double // 🟢 (تعديل)
+        sampleHeightMm: Double,
+        sampleDiameterMm: Double
     ): ResilientModulusResult? {
-        if (sampleHeightMm <= 0 || sampleDiameterMm <= 0) return null // 🟢 (تعديل)
-        val area = (PI * sampleDiameterMm.pow(2)) / 4.0 // mm² // 🟢 (تعديل)
+        if (sampleHeightMm <= 0 || sampleDiameterMm <= 0) return null
+        val area = (PI * sampleDiameterMm.pow(2)) / 4.0 // mm²
 
         val points = mutableListOf<CalculatedMrPoint>()
 
-        // حساب Mr و Theta لكل نقطة
+        // Calculate Mr and Theta for each point
         sequences.forEach {
             val deformation_mm = it.resilientDeformation_mm.toDoubleOrNull()
             if (deformation_mm != null && deformation_mm > 0) {
-                // 🟢 (تصحيح) تحويل الإجهاد الدوري (kPa) إلى قوة (N) ثم إلى إجهاد (MPa)
-                // P_N = (Stress_kPa * 1000 * Area_m2) = (Stress_kPa * Area_mm2 / 1000)
-                val deviatorLoad_N = (it.cyclicStress * 1000.0) * (area / 1_000_000.0) // 🟢 هذا ليس صحيحاً
-                // الإجهاد (MPa = N/mm²) = (القوة N) / (المساحة mm²)
-                // الإجهاد (kPa) = الإجهاد (Pa) / 1000 = (القوة N / المساحة m²) / 1000
-                // (Stress_kPa * 1000) = N / (Area_mm² / 1_000_000)
-                // (Stress_kPa / 1000) = N / Area_mm² = MPa
-                val deviatorStress_MPa = it.cyclicStress / 1000.0 // 🟢 (تصحيح) kPa -> MPa
+                // Convert cyclic stress (kPa) to deviator stress (MPa)
+                val deviatorStress_MPa = it.cyclicStress / 1000.0 // kPa -> MPa
 
-                val resilientStrain = deformation_mm / sampleHeightMm // (mm/mm) // 🟢 (تعديل)
+                val resilientStrain = deformation_mm / sampleHeightMm // (mm/mm)
 
-                if (resilientStrain == 0.0) return@forEach // تجنب القسمة على صفر
+                if (resilientStrain == 0.0) return@forEach // Avoid division by zero
 
                 val mr = deviatorStress_MPa / resilientStrain // (MPa)
 
@@ -53,20 +48,20 @@ object ResilientModulusCalculator {
             }
         }
 
-        if (points.size < 2) return null // نحتاج نقطتين على الأقل للانحدار
+        if (points.size < 2) return null // Need at least two points for regression
 
-        // تحويل إلى log-log
+        // Transform to log-log
         val logPoints = points.map {
             FloatPair(log10(it.bulkStress_kPa.toFloat()), log10(it.mr_MPa.toFloat()))
         }
 
-        // إجراء الانحدار الخطي
+        // Perform linear regression
         val regression = simpleLinearRegression(logPoints)
 
         val k2 = regression.slope // m = k2
         val k1 = 10.0.pow(regression.intercept.toDouble()) // b = log(k1) => k1 = 10^b
 
-        // حساب R^2
+        // Calculate R^2
         val yMean = logPoints.map { it.dd }.average().toFloat()
         var ssr = 0.0 // Sum of squares of residuals
         var sst = 0.0 // Total sum of squares
@@ -78,6 +73,7 @@ object ResilientModulusCalculator {
         val rSquared = if (sst <= 0.0) 1.0 else (1.0 - (ssr / sst))
 
         return ResilientModulusResult(
+            testId = testId,
             calculatedPoints = points,
             k1 = k1,
             k2 = k2.toDouble(),
@@ -86,13 +82,13 @@ object ResilientModulusCalculator {
     }
 }
 
-// --- (إضافة) مولد بيانات مثال لمعامل المرونة ---
+// --- Example Data Generator for Resilient Modulus ---
 object ResilientModulusExampleDataGenerator {
 
-    // 🟢 التصحيح: إضافة الدالة المساعدة المفقودة
+    // Helper function to get standard sequences
     fun getStandardSequences(type: ModulusTestType): List<ModulusTestPoint> {
         return if (type == ModulusTestType.SUBGRADE) {
-            // AASHTO T307 - تسلسل التربة الناعمة
+            // AASHTO T307 - Fine-grained soil sequences
             listOf(
                 ModulusTestPoint(1, 41.4, 20.7),
                 ModulusTestPoint(2, 41.4, 41.4),
@@ -105,7 +101,7 @@ object ResilientModulusExampleDataGenerator {
                 ModulusTestPoint(9, 13.8, 62.1)
             )
         } else {
-            // AASHTO T307 - تسلسل مواد الأساس
+            // AASHTO T307 - Base material sequences
             listOf(
                 ModulusTestPoint(1, 103.4, 31.0),
                 ModulusTestPoint(2, 103.4, 62.1),
@@ -122,7 +118,7 @@ object ResilientModulusExampleDataGenerator {
 
     fun generate(type: ModulusTestType): List<ModulusTestPoint> {
         val sequences = getStandardSequences(type)
-        // K1 و K2 افتراضية لتربة جيدة
+        // Default K1 and K2 for a decent soil
         val k1 = Random.nextDouble(20.0, 40.0) // (MPa)
         val k2 = Random.nextDouble(0.5, 0.7)
         val height_mm = 140.0
@@ -130,13 +126,12 @@ object ResilientModulusExampleDataGenerator {
         return sequences.map {
             val theta = 3 * it.confiningStress + it.cyclicStress
             val mr_mpa = k1 * theta.pow(k2)
-            val strain = it.cyclicStress / mr_mpa // (kPa / MPa -> خطأ، يجب توحيد الوحدات)
-
+            
             val deviatorStress_mpa = it.cyclicStress / 1000.0 // kPa -> MPa
             val resilientStrain = deviatorStress_mpa / mr_mpa // (MPa / MPa)
             val deformation_mm = resilientStrain * height_mm
 
-            // إضافة تشويش
+            // Add some noise
             val noisyDeformation = deformation_mm * (1.0 + Random.nextDouble(-0.03, 0.03))
 
             it.copy(

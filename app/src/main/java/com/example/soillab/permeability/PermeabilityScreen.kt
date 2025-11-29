@@ -1,15 +1,19 @@
 package com.example.soillab.permeability
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,20 +23,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
+import com.example.soillab.ui.components.ActionButtons
 import com.example.soillab.ui.components.BoreholeLinker
+import com.example.soillab.ui.components.TestInfoSection
 import com.example.soillab.ui.components.TitledTextField
+import com.example.soillab.ui.navigation.AppScreen
+import com.example.soillab.util.RewardedAdManager
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
-import android.content.Intent // Re-added for PDF viewing
-import androidx.compose.ui.graphics.vector.ImageVector // Re-added if still needed
-import androidx.compose.ui.draw.clip // Re-added if still needed
-import androidx.compose.foundation.shape.RoundedCornerShape // Re-added if still needed
-import androidx.compose.foundation.clickable // Re-added if still needed
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,18 +50,15 @@ fun PermeabilityScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExporting by remember { mutableStateOf(false) }
 
-    // --- User Messages ---
     LaunchedEffect(Unit) {
+        RewardedAdManager.loadAd(context)
         viewModel.userMessage.collect { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
-    // --- Borehole Linking Logic ---
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    // Removed LaunchedEffect for viewModel.onRequestBoreholeLink
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
@@ -77,7 +76,6 @@ fun PermeabilityScreen(
         )
     }
 
-    // --- UI Structure ---
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -91,13 +89,39 @@ fun PermeabilityScreen(
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(stringResource(id = R.string.permeability_test), fontWeight = FontWeight.Bold) },
+                    title = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(id = R.string.permeability_test), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(AppScreen.PERMEABILITY.standard, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = onNavigateUp) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     },
                     actions = {
+                        val url = "https://drive.google.com/drive/folders/1K8-FYg_BspPFtXjTHZU0Jdi9K7j_rvPN?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D2434 / D5084")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
+                            }
+                        }
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
                         }
@@ -106,27 +130,26 @@ fun PermeabilityScreen(
                         }
                         IconButton(
                             onClick = {
-                                isExporting = true
-                                viewModel.exportToPdf(
-                                    onComplete = { uri ->
-                                        isExporting = false
-                                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(uri, "application/pdf")
-                                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                val activity = context as Activity
+                                RewardedAdManager.showAd(activity) {
+                                    isExporting = true
+                                    viewModel.exportToPdf(
+                                        onComplete = { uri ->
+                                            isExporting = false
+                                            val pdfIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(uri, "application/pdf")
+                                                flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                            }
+                                            context.startActivity(pdfIntent)
+                                        },
+                                        onError = { msg ->
+                                            isExporting = false
+                                            scope.launch { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
                                         }
-                                        try {
-                                            context.startActivity(Intent.createChooser(intent, context.getString(R.string.open_report)))
-                                        } catch (e: Exception) {
-                                            Toast.makeText(context, context.getString(R.string.no_pdf_viewer_found), Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    onError = { error ->
-                                        isExporting = false
-                                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                                    }
-                                )
+                                    )
+                                }
                             },
-                            enabled = !isExporting
+                            enabled = !isExporting && uiState.result != null
                         ) {
                             if (isExporting) CircularProgressIndicator(modifier = Modifier.size(24.dp))
                             else Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.export_pdf))
@@ -145,14 +168,16 @@ fun PermeabilityScreen(
                  item {
                     BoreholeLinker(
                         selectedBorehole = uiState.selectedBorehole,
-                        onLinkClick = { showBoreholeSelector = true }, // Direct control
+                        onLinkClick = { showBoreholeSelector = true },
                         onUnlinkClick = { viewModel.onBoreholeUnlink() }
                     )
                 }
 
                 item {
                     SegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
                         onTestTypeChange = viewModel::onTestTypeChange,
                         selectedType = uiState.testType
                     )
@@ -165,19 +190,15 @@ fun PermeabilityScreen(
                 }
 
                 item {
-                    Button(
-                        onClick = { viewModel.calculatePermeability() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp)
-                    ) {
-                        Text(stringResource(R.string.calculate_k))
-                    }
+                    ActionButtons(
+                        onCompute = { viewModel.calculatePermeability() },
+                        onLoadExample = { viewModel.loadExampleData() }
+                    )
                 }
 
-                if (uiState.isCalculated && uiState.permeabilityResult != null) {
+                if (uiState.isCalculated && uiState.result != null) {
                     item {
-                        PermeabilityResultCard(result = uiState.permeabilityResult!!)
+                        PermeabilityResultCard(result = uiState.result!!.permeability)
                     }
                 }
             }
@@ -216,42 +237,7 @@ fun PermeabilityDrawerContent(
             }
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = testInfo.sampleNo,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleNo = it)) },
-                label = { Text(stringResource(R.string.sample_no)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.depth,
-                onValueChange = { onTestInfoChange(testInfo.copy(depth = it)) },
-                label = { Text(stringResource(R.string.borehole_depth_m_label)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.sampleDescription,
-                onValueChange = { onTestInfoChange(testInfo.copy(sampleDescription = it)) },
-                label = { Text(stringResource(R.string.sample_description)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testDate,
-                onValueChange = { onTestInfoChange(testInfo.copy(testDate = it)) },
-                label = { Text(stringResource(R.string.test_date)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.testedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(testedBy = it)) },
-                label = { Text(stringResource(R.string.tested_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = testInfo.checkedBy,
-                onValueChange = { onTestInfoChange(testInfo.copy(checkedBy = it)) },
-                label = { Text(stringResource(R.string.checked_by)) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            TestInfoSection(info = testInfo, onInfoChange = onTestInfoChange, isEnabled = true)
         }
     }
 }
@@ -287,6 +273,7 @@ fun ConstantHeadInputForm(
     uiState: PermeabilityUiState,
     viewModel: PermeabilityViewModel
 ) {
+    val data = uiState.data
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.constant_head_inputs_astm_d2434),
@@ -297,38 +284,38 @@ fun ConstantHeadInputForm(
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.sample_length_l),
-                value = uiState.constHeadSampleLength,
-                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(l = newValue, a = uiState.constHeadSampleArea, h = uiState.constHeadHeadDiff, t = uiState.constHeadTime, q = uiState.constHeadQuantity) },
+                value = data.constHeadSampleLength,
+                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(l = newValue) },
                 unit = "cm"
             )
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.sample_area_a),
-                value = uiState.constHeadSampleArea,
-                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(l = uiState.constHeadSampleLength, a = newValue, h = uiState.constHeadHeadDiff, t = uiState.constHeadTime, q = uiState.constHeadQuantity) },
+                value = data.constHeadSampleArea,
+                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(a = newValue) },
                 unit = "cm²"
             )
         }
         TitledTextField(
             modifier = Modifier.fillMaxWidth(),
             title = stringResource(R.string.constant_head_diff_h),
-            value = uiState.constHeadHeadDiff,
-            onValueChange = { newValue -> viewModel.onConstHeadInputChanged(l = uiState.constHeadSampleLength, a = uiState.constHeadSampleArea, h = newValue, t = uiState.constHeadTime, q = uiState.constHeadQuantity) },
+            value = data.constHeadHeadDiff,
+            onValueChange = { newValue -> viewModel.onConstHeadInputChanged(h = newValue) },
             unit = "cm"
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.time_t),
-                value = uiState.constHeadTime,
-                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(l = uiState.constHeadSampleLength, a = uiState.constHeadSampleArea, h = uiState.constHeadHeadDiff, t = newValue, q = uiState.constHeadQuantity) },
+                value = data.constHeadTime,
+                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(t = newValue) },
                 unit = "sec"
             )
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.quantity_q),
-                value = uiState.constHeadQuantity,
-                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(l = uiState.constHeadSampleLength, a = uiState.constHeadSampleArea, h = uiState.constHeadHeadDiff, t = uiState.constHeadTime, q = newValue) },
+                value = data.constHeadQuantity,
+                onValueChange = { newValue -> viewModel.onConstHeadInputChanged(q = newValue) },
                 unit = "cm³"
             )
         }
@@ -340,6 +327,7 @@ fun FallingHeadInputForm(
     uiState: PermeabilityUiState,
     viewModel: PermeabilityViewModel
 ) {
+    val data = uiState.data
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.falling_head_inputs_astm_d5084),
@@ -350,46 +338,46 @@ fun FallingHeadInputForm(
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.sample_length_l),
-                value = uiState.fallHeadSampleLength,
-                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleLength = newValue, sampleArea = uiState.fallHeadSampleArea, standpipeArea = uiState.fallHeadStandpipeArea, initialHead = uiState.fallHeadInitialHead, finalHead = uiState.fallHeadFinalHead, time = uiState.fallHeadTime) },
+                value = data.fallHeadSampleLength,
+                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleLength = newValue) },
                 unit = "cm"
             )
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.sample_area_a),
-                value = uiState.fallHeadSampleArea,
-                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleLength = uiState.fallHeadSampleLength, sampleArea = newValue, standpipeArea = uiState.fallHeadStandpipeArea, initialHead = uiState.fallHeadInitialHead, finalHead = uiState.fallHeadFinalHead, time = uiState.fallHeadTime) },
+                value = data.fallHeadSampleArea,
+                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleArea = newValue) },
                 unit = "cm²"
             )
         }
         TitledTextField(
             modifier = Modifier.fillMaxWidth(),
             title = stringResource(R.string.standpipe_area_a),
-            value = uiState.fallHeadStandpipeArea,
-            onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleLength = uiState.fallHeadSampleLength, sampleArea = uiState.fallHeadSampleArea, standpipeArea = newValue, initialHead = uiState.fallHeadInitialHead, finalHead = uiState.fallHeadFinalHead, time = uiState.fallHeadTime) },
+            value = data.fallHeadStandpipeArea,
+            onValueChange = { newValue -> viewModel.onFallHeadInputChanged(standpipeArea = newValue) },
             unit = "cm²"
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.initial_head_h1),
-                value = uiState.fallHeadInitialHead,
-                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleLength = uiState.fallHeadSampleLength, sampleArea = uiState.fallHeadSampleArea, standpipeArea = uiState.fallHeadStandpipeArea, initialHead = newValue, finalHead = uiState.fallHeadFinalHead, time = uiState.fallHeadTime) },
+                value = data.fallHeadInitialHead,
+                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(initialHead = newValue) },
                 unit = "cm"
             )
             TitledTextField(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.final_head_h2),
-                value = uiState.fallHeadFinalHead,
-                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleLength = uiState.fallHeadSampleLength, sampleArea = uiState.fallHeadSampleArea, standpipeArea = uiState.fallHeadStandpipeArea, initialHead = uiState.fallHeadInitialHead, finalHead = newValue, time = uiState.fallHeadTime) },
+                value = data.fallHeadFinalHead,
+                onValueChange = { newValue -> viewModel.onFallHeadInputChanged(finalHead = newValue) },
                 unit = "cm"
             )
         }
         TitledTextField(
             modifier = Modifier.fillMaxWidth(),
             title = stringResource(R.string.time_t),
-            value = uiState.fallHeadTime,
-            onValueChange = { newValue -> viewModel.onFallHeadInputChanged(sampleLength = uiState.fallHeadSampleLength, sampleArea = uiState.fallHeadSampleArea, standpipeArea = uiState.fallHeadStandpipeArea, initialHead = uiState.fallHeadInitialHead, finalHead = uiState.fallHeadFinalHead, time = newValue) },
+            value = data.fallHeadTime,
+            onValueChange = { newValue -> viewModel.onFallHeadInputChanged(time = newValue) },
             unit = "sec"
         )
     }
@@ -397,7 +385,7 @@ fun FallingHeadInputForm(
 
 @Composable
 fun PermeabilityResultCard(result: Double) {
-    val df = DecimalFormat("0.00E0") // Scientific notation
+    val df = DecimalFormat("0.00E0")
     val formattedResult = df.format(result)
 
     Card(
