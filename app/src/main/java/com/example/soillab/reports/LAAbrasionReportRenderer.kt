@@ -6,7 +6,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import com.example.soillab.R
-import com.example.soillab.aggquality.LAAbrasionReport
+import com.example.soillab.aggquality.LAAbrasionData
+import com.example.soillab.aggquality.LAAbrasionResult
+import com.example.soillab.aggquality.LaAbrasionTest
 import com.example.soillab.project.Project
 import java.util.*
 
@@ -14,7 +16,7 @@ object LAAbrasionReportRenderer : ReportRenderer() {
 
     fun createPdf(
         context: Context,
-        report: LAAbrasionReport,
+        report: LaAbrasionTest,
         project: Project?
     ) {
         val document = PdfDocument()
@@ -78,6 +80,6 @@ object LAAbrasionReportRenderer : ReportRenderer() {
         }
 
         document.finishPage(page)
-        saveAndOpenFile(context, document, "LA_Abrasion_Report_${report.id.substring(0, 5)}.pdf")
+        saveAndOpenFile(context, document, "LA_Abrasion_Report_${report.testId.substring(0, 5)}.pdf")
     }
 }

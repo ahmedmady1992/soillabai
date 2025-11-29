@@ -1,53 +1,93 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.fwd
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.TestInfo
+import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-@Serializable
-data class FwdData(
-    var plateRadius: String = "300", // القيمة الافتراضية
-    var appliedLoad: String = "40"   // القيمة الافتراضية (kN)
-)
+// --- NEW Structured Entity ---
 
-@Serializable
-data class FwdSensorReading(
-    var offsetMm: String = "",
-    var deflectionMicrons: String = ""
+@Entity(
+    tableName = "fwd_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["boreholeId"])]
 )
-
 @Serializable
-data class FwdResult(
-    val elasticModulus: Double = 0.0, // MPa
-    val subgradeModulus: Double = 0.0 // MPa (اختياري)
+data class FwdTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded var data: FwdData = FwdData()
 )
 
 @Entity(
-    tableName = "fwd_reports",
-    // الفهرس يعمل لأن العمود projectId سيتم إنشاؤه من داخل testInfo
-    indices = [Index(value = ["projectId"])]
+    tableName = "fwd_readings",
+    primaryKeys = ["testId", "offsetMm"],
+    foreignKeys = [
+        ForeignKey(
+            entity = FwdTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
 )
 @Serializable
-data class FwdReport(
-    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+data class FwdSensorReadingEntity(
+    val testId: String,
+    var offsetMm: String,
+    var deflectionMicrons: String = ""
+)
 
-    // 🟢 (تصحيح) تم حذف projectId لأنه موجود بالفعل داخل testInfo
-    // val projectId: String = "", <--- تم الحذف
+@Entity(
+    tableName = "fwd_results",
+    foreignKeys = [
+        ForeignKey(
+            entity = FwdTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+@Serializable
+data class FwdResult(
+    @PrimaryKey val testId: String,
+    val elasticModulus: Double = 0.0,
+    val subgradeModulus: Double = 0.0
+)
 
-    // نبقي على boreholeId لأنه المفتاح الخارجي للربط، و TestInfo يحتوي على boreholeNo (نصي) وليس المعرف
-    val boreholeId: String = "",
+// --- POJO for grouping ---
+data class FwdTestWithDetails(
+    @Embedded
+    val test: FwdTest,
 
-    @Embedded val testInfo: TestInfo = TestInfo(),
-    val data: FwdData = FwdData(),
-    val readings: List<FwdSensorReading> = emptyList(),
-    val result: FwdResult? = null
-) {
-    // خاصية مساعدة للوصول السريع لـ projectId من داخل testInfo
-    val projectId: String get() = testInfo.projectId
-}
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val readings: List<FwdSensorReadingEntity>,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val result: FwdResult?
+)
+
+// --- Embedded Data Classes ---
+@Serializable
+data class FwdData(
+    var plateRadius: String = "300",
+    var appliedLoad: String = "40"
+)

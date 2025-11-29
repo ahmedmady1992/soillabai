@@ -11,6 +11,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,7 +33,8 @@ data class TestItem(
     val title: String,
     val icon: ImageVector,
     val route: String,
-    val color: Color? = null
+    val color: Color? = null,
+    val standard: String = ""
 )
 
 /**
@@ -77,15 +79,15 @@ fun TestGridItem(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.SpaceEvenly
         ) {
             // دائرة الأيقونة
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
                         item.color?.copy(alpha = 0.15f)
                             ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -96,23 +98,39 @@ fun TestGridItem(
                     imageVector = item.icon,
                     contentDescription = null,
                     tint = item.color ?: MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             // النص
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.labelMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 14.sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                
+                if (item.standard.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Surface(
+                        color = (item.color ?: MaterialTheme.colorScheme.secondary).copy(alpha = 0.1f),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = item.standard,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            color = item.color ?: MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -1,85 +1,90 @@
 @file:OptIn(InternalSerializationApi::class)
 package com.example.soillab.consolidation
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
+import androidx.room.*
 import com.example.soillab.data.*
 import com.example.soillab.project.Borehole
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-// --- (إضافة جديدة) نماذج اختبار الانضغاط (ASTM D2435) ---
+// --- NEW Structured Entities ---
+
 @Entity(
-    tableName = "consolidation_reports",
+    tableName = "consolidation_tests",
+    foreignKeys = [
+        ForeignKey(
+            entity = Borehole::class,
+            parentColumns = ["boreholeId"],
+            childColumns = ["boreholeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
     indices = [Index(value = ["boreholeId"])]
 )
 @Serializable
-data class ConsolidationTestReport(
-    @PrimaryKey var id: String = UUID.randomUUID().toString(),
-    var boreholeId: String = "",
-    @Embedded var testInfo: TestInfo = TestInfo(),
-    var data: ConsolidationData = ConsolidationData(),
-    var result: ConsolidationResult? = null,
-    @Embedded(prefix = "selected_borehole_") var selectedBorehole: Borehole? = null
+data class ConsolidationTest(
+    @PrimaryKey val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String,
+    @Embedded(prefix = "info_") var testInfo: TestInfo = TestInfo(),
+    @Embedded(prefix = "data_") var data: ConsolidationData = ConsolidationData()
 )
 
+@Entity(
+    tableName = "consolidation_readings",
+    primaryKeys = ["testId", "pressure"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ConsolidationTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
-data class ConsolidationData(
-    var sampleHeight: String = "25.4", // mm
-    var sampleDiameter: String = "63.5", // mm
-    var specificGravity: String = "2.70",
-    var initialMoisture: String = "", // %
-    var finalMoisture: String = "", // %
-    var readings: List<ConsolidationReading> = listOf(
-        ConsolidationReading(pressure = "25"),
-        ConsolidationReading(pressure = "50"),
-        ConsolidationReading(pressure = "100"),
-        ConsolidationReading(pressure = "200"),
-        ConsolidationReading(pressure = "400"),
-        ConsolidationReading(pressure = "800")
-    )
-) {
-    companion object {
-        fun getExampleData(): ConsolidationData {
-            return ConsolidationData(
-                sampleHeight = "25.4",
-                sampleDiameter = "63.5",
-                specificGravity = "2.70",
-                initialMoisture = "25.0",
-                finalMoisture = "20.0",
-                readings = listOf(
-                    ConsolidationReading(pressure = "10", finalDialReading = "10.00"),
-                    ConsolidationReading(pressure = "20", finalDialReading = "9.80"),
-                    ConsolidationReading(pressure = "40", finalDialReading = "9.50"),
-                    ConsolidationReading(pressure = "80", finalDialReading = "9.00"),
-                    ConsolidationReading(pressure = "160", finalDialReading = "8.20"),
-                    ConsolidationReading(pressure = "320", finalDialReading = "7.00"),
-                    ConsolidationReading(pressure = "640", finalDialReading = "5.50"),
-                    ConsolidationReading(pressure = "1280", finalDialReading = "4.00"),
-                    ConsolidationReading(pressure = "640", finalDialReading = "4.20"), // Unloading
-                    ConsolidationReading(pressure = "320", finalDialReading = "4.50"),
-                    ConsolidationReading(pressure = "160", finalDialReading = "4.90")
-                )
-            )
-        }
-    }
-}
-
-@Serializable
-data class ConsolidationReading(
-    var pressure: String = "", // kPa
-    var finalDialReading: String = "" // mm
+data class ConsolidationReadingEntity(
+    val testId: String,
+    var pressure: String,
+    var finalDialReading: String = ""
 )
 
+@Entity(
+    tableName = "consolidation_results",
+    foreignKeys = [
+        ForeignKey(
+            entity = ConsolidationTest::class,
+            parentColumns = ["testId"],
+            childColumns = ["testId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
 @Serializable
 data class ConsolidationResult(
+    @PrimaryKey val testId: String,
     var initialVoidRatio: Double = 0.0,
-    var compressionIndex: Double = 0.0, // Cc
-    var recompressionIndex: Double = 0.0, // Cr
-    var preconsolidationPressure: Double = 0.0, // Pc
-    var logPressureVoidRatioPoints: List<FloatPair> = emptyList() // (x=log(P), y=e)
+    var compressionIndex: Double = 0.0,
+    var recompressionIndex: Double = 0.0,
+    var preconsolidationPressure: Double = 0.0,
+    var logPressureVoidRatioPoints: List<FloatPair> = emptyList() // Stored as JSON
 )
-// --- (نهاية الإضافة) ---
+
+// --- POJO for grouping test data ---
+
+data class ConsolidationTestWithDetails(
+    @Embedded
+    val test: ConsolidationTest,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val readings: List<ConsolidationReadingEntity>,
+
+    @Relation(
+        parentColumn = "testId",
+        entityColumn = "testId"
+    )
+    val result: ConsolidationResult?
+)

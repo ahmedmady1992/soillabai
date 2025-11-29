@@ -14,17 +14,18 @@ interface ReportSummaryDao {
     @Query("DELETE FROM report_summaries WHERE reportId = :reportId")
     suspend fun deleteReportSummary(reportId: String)
 
-    @Query("SELECT * FROM report_summaries WHERE boreholeId = :boreholeId ORDER BY testDate DESC")
+    @Query("SELECT * FROM report_summaries WHERE boreholeId = :boreholeId ORDER BY testDateLong DESC")
     fun getReportSummariesForBorehole(boreholeId: String): Flow<List<ReportSummary>>
 
-    @Query("SELECT * FROM report_summaries ORDER BY testDate DESC LIMIT 100")
+    @Query("SELECT * FROM report_summaries ORDER BY testDateLong DESC LIMIT 100")
     fun getAllRecentSummaries(): Flow<List<ReportSummary>>
 
     @Query("""
         SELECT * FROM report_summaries 
         WHERE sampleNo LIKE '%' || :query || '%' 
         OR summaryText LIKE '%' || :query || '%' 
-        OR testDate LIKE '%' || :query || '%'
+        OR testType LIKE '%' || :query || '%'
+        ORDER BY testDateLong DESC
     """)
     fun searchReports(query: String): Flow<List<ReportSummary>>
 }

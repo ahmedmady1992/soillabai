@@ -2,6 +2,7 @@ package com.example.soillab.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.*
 import com.example.soillab.data.ReportDao
 import com.example.soillab.data.ReportSummary
 import com.example.soillab.ui.navigation.AppScreen
@@ -11,81 +12,131 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class SearchUiState(
-    val query: String = "",
-    val results: List<ReportSummary> = emptyList(),
-    val isLoading: Boolean = false,
-    val isEmpty: Boolean = false
-)
+// Import all specific DAOs
+import com.example.soillab.data.AtterbergDao
+import com.example.soillab.data.SieveDao
+import com.example.soillab.data.ProctorDao
+import com.example.soillab.data.CbrDao
+import com.example.soillab.data.SandConeDao
+import com.example.soillab.data.SpecificGravityDao
+import com.example.soillab.data.AggregateReportDao
+import com.example.soillab.data.HydrometerDao
+import com.example.soillab.data.UnconfinedTestDao
+import com.example.soillab.data.DirectShearDao
+import com.example.soillab.data.TriaxialTestDao
+import com.example.soillab.data.ConsolidationTestDao
+import com.example.soillab.data.PermeabilityDao
+import com.example.soillab.data.MaterialStrengthDao
+import com.example.soillab.data.ResilientModulusDao
+import com.example.soillab.data.FwdDao
+import com.example.soillab.data.OversizeCorrectionDao
+import com.example.soillab.data.LaAbrasionDao
+import com.example.soillab.data.ParticleShapeDao
+import com.example.soillab.data.SoundnessDao
+import com.example.soillab.data.ClayLumpsDao
+import com.example.soillab.data.SandEquivalentDao
+import com.example.soillab.data.DcpDao
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val reportDao: ReportDao
+    private val reportDao: ReportDao,
+    private val atterbergDao: AtterbergDao,
+    private val sieveDao: SieveDao,
+    private val proctorDao: ProctorDao,
+    private val cbrDao: CbrDao,
+    private val sandConeDao: SandConeDao,
+    private val specificGravityDao: SpecificGravityDao,
+    private val aggregateReportDao: AggregateReportDao,
+    private val hydrometerDao: HydrometerDao,
+    private val unconfinedTestDao: UnconfinedTestDao,
+    private val directShearDao: DirectShearDao,
+    private val triaxialTestDao: TriaxialTestDao,
+    private val consolidationTestDao: ConsolidationTestDao,
+    private val permeabilityDao: PermeabilityDao,
+    private val materialStrengthDao: MaterialStrengthDao,
+    private val resilientModulusDao: ResilientModulusDao,
+    private val fwdDao: FwdDao,
+    private val oversizeCorrectionDao: OversizeCorrectionDao,
+    private val laAbrasionDao: LaAbrasionDao,
+    private val particleShapeDao: ParticleShapeDao,
+    private val soundnessDao: SoundnessDao,
+    private val clayLumpsDao: ClayLumpsDao,
+    private val sandEquivalentDao: SandEquivalentDao,
+    private val dcpDao: DcpDao
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
 
-    @OptIn(FlowPreview::class)
-    val uiState: StateFlow<SearchUiState> = _query
-        .debounce(300) // انتظار 300ms بعد الكتابة لتقليل الاستعلامات
+    private val hiddenTestTypes = setOf(AppScreen.FWD.name, AppScreen.MATERIAL_STRENGTH.name)
+
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val searchResults: Flow<PagingData<ReportSummary>> = _query
+        .debounce(300)
         .flatMapLatest { query ->
-            if (query.isBlank()) {
-                flowOf(SearchUiState())
-            } else {
-                reportDao.searchReports(query)
-                    .map { results ->
-                        SearchUiState(
-                            query = query,
-                            results = results,
-                            isEmpty = results.isEmpty(),
-                            isLoading = false
-                        )
+            Pager(
+                config = PagingConfig(
+                    pageSize = 20,
+                    enablePlaceholders = false,
+                    initialLoadSize = 20
+                ),
+                pagingSourceFactory = {
+                    if (query.isBlank()) {
+                        // نعيد قائمة فارغة إذا كان البحث فارغاً (أو يمكن إعادة كل النتائج)
+                        reportDao.searchReportsPaging("____NO_MATCH____") 
+                    } else {
+                        reportDao.searchReportsPaging(query)
                     }
-                    .onStart { emit(SearchUiState(query = query, isLoading = true)) }
-            }
+                }
+            ).flow
         }
-        .stateIn(
-            viewModelScope,
-            kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000),
-            SearchUiState()
-        )
+        .map { pagingData ->
+            pagingData.filter { it.testType !in hiddenTestTypes }
+        }
+        .cachedIn(viewModelScope)
 
     fun onQueryChange(newQuery: String) {
         _query.value = newQuery
     }
 
-    // دالة الحذف (يمكن استخدامها في نتائج البحث أيضاً)
     fun deleteReport(summary: ReportSummary) {
         viewModelScope.launch {
             reportDao.deleteReportSummary(summary.reportId)
+            val screenType = try {
+                AppScreen.valueOf(summary.testType)
+            } catch (_: Exception) {
+                null
+            }
 
-            // حذف التفاصيل (نفس الـ Switch Case المستخدم سابقاً)
-            when (summary.testType) {
-                AppScreen.ATTERBERG_LIMITS_TEST.name -> reportDao.deleteAtterbergReportById(summary.reportId)
-                AppScreen.SIEVE_ANALYSIS.name -> reportDao.deleteSieveReportById(summary.reportId)
-                AppScreen.PROCTOR_TEST.name -> reportDao.deleteProctorReportById(summary.reportId)
-                AppScreen.CBR_TEST.name -> reportDao.deleteCbrReportById(summary.reportId)
-                AppScreen.FIELD_DENSITY.name -> reportDao.deleteSandConeReportById(summary.reportId)
-                AppScreen.SPECIFIC_GRAVITY.name -> reportDao.deleteSpecificGravityReportById(summary.reportId)
-                AppScreen.AGGREGATE_SG.name -> reportDao.deleteAggregateSgReportById(summary.reportId)
-                AppScreen.AGGREGATE_UNIT_WEIGHT.name -> reportDao.deleteUnitWeightReportById(summary.reportId)
-                AppScreen.HYDROMETER.name -> reportDao.deleteHydrometerReportById(summary.reportId)
-                AppScreen.UNCONFINED_TEST.name -> reportDao.deleteUnconfinedReportById(summary.reportId)
-                AppScreen.DIRECT_SHEAR.name -> reportDao.deleteDirectShearReportById(summary.reportId)
-                AppScreen.TRIAXIAL_TEST.name -> reportDao.deleteTriaxialReportById(summary.reportId)
-                AppScreen.CONSOLIDATION_TEST.name -> reportDao.deleteConsolidationReportById(summary.reportId)
-                AppScreen.MATERIAL_STRENGTH.name -> reportDao.deleteMaterialStrengthReportById(summary.reportId)
-                AppScreen.PERMEABILITY.name -> reportDao.deletePermeabilityReportById(summary.reportId)
-                AppScreen.CLAY_LUMPS_TEST.name -> reportDao.deleteClayLumpsReportById(summary.reportId)
-                AppScreen.LA_ABRASION_TEST.name -> reportDao.deleteLAAbrasionReportById(summary.reportId)
-                AppScreen.PARTICLE_SHAPE_TEST.name -> reportDao.deleteParticleShapeReportById(summary.reportId)
-                AppScreen.SAND_EQUIVALENT_TEST.name -> reportDao.deleteSandEquivalentReportById(summary.reportId)
-                AppScreen.SOUNDNESS_TEST.name -> reportDao.deleteSoundnessReportById(summary.reportId)
-                AppScreen.DCP.name -> reportDao.deleteDCPReportById(summary.reportId)
-                AppScreen.FWD.name -> reportDao.deleteFWDReportById(summary.reportId)
-                AppScreen.OVERSIZE_CORRECTION.name -> reportDao.deleteOversizeCorrectionReportById(summary.reportId)
-                AppScreen.RESILIENT_MODULUS.name -> reportDao.deleteResilientModulusReportById(summary.reportId)
-                else -> {}
+            if (screenType != null) {
+                when (screenType) {
+                    AppScreen.ATTERBERG_LIMITS_TEST -> atterbergDao.deleteTestById(summary.reportId)
+                    AppScreen.SIEVE_ANALYSIS -> sieveDao.deleteTestById(summary.reportId)
+                    AppScreen.PROCTOR_TEST -> proctorDao.deleteTestById(summary.reportId)
+                    AppScreen.CBR_TEST -> cbrDao.deleteTestById(summary.reportId)
+                    AppScreen.FIELD_DENSITY -> sandConeDao.deleteTestById(summary.reportId)
+                    AppScreen.SPECIFIC_GRAVITY -> specificGravityDao.deleteTestById(summary.reportId)
+                    AppScreen.AGGREGATE_SG -> aggregateReportDao.deleteAggregateSgTestById(summary.reportId)
+                    AppScreen.AGGREGATE_UNIT_WEIGHT -> aggregateReportDao.deleteUnitWeightTestById(summary.reportId)
+                    AppScreen.HYDROMETER -> hydrometerDao.deleteTestById(summary.reportId)
+                    AppScreen.UNCONFINED_TEST -> unconfinedTestDao.deleteTestById(summary.reportId)
+                    AppScreen.DIRECT_SHEAR -> directShearDao.deleteTestById(summary.reportId)
+                    AppScreen.TRIAXIAL_TEST -> triaxialTestDao.deleteTestById(summary.reportId)
+                    AppScreen.CONSOLIDATION_TEST -> consolidationTestDao.deleteTestById(summary.reportId)
+                    AppScreen.MATERIAL_STRENGTH -> materialStrengthDao.deleteTestById(summary.reportId)
+                    AppScreen.PERMEABILITY -> permeabilityDao.deleteTestById(summary.reportId)
+                    AppScreen.CLAY_LUMPS_TEST -> clayLumpsDao.deleteTestById(summary.reportId)
+                    AppScreen.LA_ABRASION_TEST -> laAbrasionDao.deleteTestById(summary.reportId)
+                    AppScreen.PARTICLE_SHAPE_TEST -> particleShapeDao.deleteTestById(summary.reportId)
+                    AppScreen.SAND_EQUIVALENT_TEST -> sandEquivalentDao.deleteTestById(summary.reportId)
+                    AppScreen.SOUNDNESS_TEST -> soundnessDao.deleteTestById(summary.reportId)
+                    AppScreen.DCP -> dcpDao.deleteTestById(summary.reportId)
+                    AppScreen.FWD -> fwdDao.deleteTestById(summary.reportId)
+                    AppScreen.OVERSIZE_CORRECTION -> oversizeCorrectionDao.deleteTestById(summary.reportId)
+                    AppScreen.RESILIENT_MODULUS -> resilientModulusDao.deleteTestById(summary.reportId)
+                    else -> {}
+                }
             }
         }
     }

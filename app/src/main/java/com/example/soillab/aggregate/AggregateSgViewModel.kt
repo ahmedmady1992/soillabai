@@ -1,60 +1,71 @@
 package com.example.soillab.aggregate
 
+import android.app.Application
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
-import com.example.soillab.aggregate.repo.AggregatePropertiesRepository
-import com.example.soillab.data.ReportDao
-import com.example.soillab.data.ReportSummary
-import com.example.soillab.data.TestInfo
+import com.example.soillab.aggregate.repo.AggregateUnitWeightRepository
+import com.example.soillab.data.*
 import com.example.soillab.project.Borehole
-import com.example.soillab.repository.ProjectRepository
+import com.example.soillab.project.ProjectDao
+import com.example.soillab.project.Project
+import com.example.soillab.reports.BaseReportViewModel
+import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfile
+import com.example.soillab.reports.settings.OrganizationProfileDao
 import com.example.soillab.ui.navigation.AppScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
+// --- Updated UI State ---
 data class AggregateSgUiState(
+    // Identifiers
+    val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String? = null,
+
+    // Data
     val testInfo: TestInfo = TestInfo(),
-    val testType: AggregateSgTestType = AggregateSgTestType.COARSE,
-    val coarseDryMass: String = "",
-    val coarseSsdMass: String = "",
-    val coarseSubmergedMass: String = "",
-    val fineDryMass: String = "",
-    val pycnometerWaterMass: String = "",
-    val pycnometerSampleWaterMass: String = "",
-    val fineSsdMass: String = "",
-    val bulkDryGs: Double? = null,
-    val bulkSsdGs: Double? = null,
-    val apparentGs: Double? = null,
-    val absorption: Double? = null,
-    val isCalculated: Boolean = false,
-    val error: String? = null,
-    val isLoading: Boolean = false,
-    val currentReportId: String? = null,
-    val selectedBorehole: Borehole? = null
+    var testType: AggregateSgTestType = AggregateSgTestType.COARSE,
+    var data: AggregateSgData = AggregateSgData(),
+    var result: AggregateSgResult? = null,
+
+    // Interaction
+    val isLoading: Boolean = false
 )
+
+// Data class for PDF report
+data class AggregateSgReport(
+    val testInfo: TestInfo,
+    val testType: AggregateSgTestType,
+    val data: AggregateSgData,
+    val result: AggregateSgResult
+)
+
 
 @HiltViewModel
 class AggregateSgViewModel @Inject constructor(
-    private val repository: AggregatePropertiesRepository,
-    private val projectRepository: ProjectRepository,
-    private val reportDao: ReportDao,
+    private val repository: AggregateUnitWeightRepository,
+    private val profileDao: OrganizationProfileDao,
+    private val pdfEngine: PdfReportEngine,
+    @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<AggregateSgTest, AggregateSgUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(AggregateSgUiState())
     val uiState: StateFlow<AggregateSgUiState> = _uiState.asStateFlow()
@@ -62,263 +73,199 @@ class AggregateSgViewModel @Inject constructor(
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
 
-    private val _onRequestBoreholeLink = MutableSharedFlow<Unit>()
-    val onRequestBoreholeLink = _onRequestBoreholeLink.asSharedFlow()
-
     init {
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
-        }
+        loadInitialData()
     }
 
-    private fun initNewReport() {
-        viewModelScope.launch {
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update {
-                it.copy(
-                    selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(boreholeNo = borehole?.boreholeName ?: ""),
-                    currentReportId = null
-                )
-            }
-        }
-    }
-
-    fun loadReportForEditing(reportId: String?) {
-        if (reportId == null || reportId == "new") return
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val report = repository.getSgReportById(reportId)
-            if (report != null) {
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
-                    projectRepository.getBoreholeById(report.boreholeId)
-                } else null
-
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
+                val initialBoreholeId = if (boreholeId == "new") null else boreholeId
                 _uiState.update {
                     it.copy(
-                        testInfo = report.testInfo,
-                        testType = report.testType,
-                        coarseDryMass = report.data.coarseDryMass,
-                        coarseSsdMass = report.data.coarseSsdMass,
-                        coarseSubmergedMass = report.data.coarseSubmergedMass,
-                        fineDryMass = report.data.fineDryMass,
-                        pycnometerWaterMass = report.data.pycnometerWaterMass,
-                        pycnometerSampleWaterMass = report.data.pycnometerSampleWaterMass,
-                        fineSsdMass = report.data.fineSsdMass,
-                        bulkDryGs = report.result?.bulkDryGs,
-                        bulkSsdGs = report.result?.bulkSsdGs,
-                        apparentGs = report.result?.apparentGs,
-                        absorption = report.result?.absorption,
-                        isCalculated = report.result != null,
-                        currentReportId = report.id,
-                        selectedBorehole = linkedBorehole,
+                        testId = UUID.randomUUID().toString(),
+                        boreholeId = initialBoreholeId,
+                        testInfo = newInfo,
                         isLoading = false
                     )
                 }
             } else {
-                _userMessage.emit(R.string.error_loading_report)
-                _uiState.update { it.copy(isLoading = false) }
+                repository.getAggregateSgTest(reportId)?.let { test ->
+                    _uiState.update { test.toUiState() }
+                } ?: _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // --- (مهم) دوال التحديث بأسماء متوافقة مع الشاشة ---
+    //region UI Event Handlers
+    fun onTestInfoChange(newInfo: TestInfo) { _uiState.update { it.copy(testInfo = newInfo) } }
+
     fun onTestTypeChange(type: AggregateSgTestType) {
-        _uiState.update { it.copy(testType = type) }
+        _uiState.update { it.copy(testType = type, result = null) }
+        calculateSg()
     }
 
     fun onCoarseInputChanged(dry: String, ssd: String, sub: String) {
-        _uiState.update { it.copy(coarseDryMass = dry, coarseSsdMass = ssd, coarseSubmergedMass = sub) }
+        _uiState.update { state ->
+            state.copy(data = state.data.copy(coarseDryMass = dry, coarseSsdMass = ssd, coarseSubmergedMass = sub), result = null)
+        }
+        calculateSg()
     }
 
     fun onFineInputChanged(dry: String, pycWater: String, pycSoilWater: String, ssd: String) {
-        _uiState.update { it.copy(fineDryMass = dry, pycnometerWaterMass = pycWater, pycnometerSampleWaterMass = pycSoilWater, fineSsdMass = ssd) }
-    }
-
-    fun calculateSg() { // تم تغيير الاسم من calculate إلى calculateSg للتوافق
-        val state = _uiState.value
-        val data = AggregateSgData(
-            coarseDryMass = state.coarseDryMass,
-            coarseSsdMass = state.coarseSsdMass,
-            coarseSubmergedMass = state.coarseSubmergedMass,
-            fineDryMass = state.fineDryMass,
-            pycnometerWaterMass = state.pycnometerWaterMass,
-            pycnometerSampleWaterMass = state.pycnometerSampleWaterMass,
-            fineSsdMass = state.fineSsdMass
-        )
-
-        val result = AggregateSgCalculator.calculate(data, state.testType)
-
-        if (result != null) {
-            _uiState.update {
-                it.copy(
-                    bulkDryGs = result.bulkDryGs,
-                    bulkSsdGs = result.bulkSsdGs,
-                    apparentGs = result.apparentGs,
-                    absorption = result.absorption,
-                    isCalculated = true,
-                    error = null
-                )
-            }
-        } else {
-            viewModelScope.launch { _userMessage.emit(R.string.error_invalid_numbers) }
-            _uiState.update { it.copy(isCalculated = false) }
+        _uiState.update { state ->
+            state.copy(data = state.data.copy(fineDryMass = dry, pycnometerWaterMass = pycWater, pycnometerSampleWaterMass = pycSoilWater, fineSsdMass = ssd), result = null)
         }
+        calculateSg()
     }
 
-    fun saveReport() {
-        val state = _uiState.value
-        if (!state.isCalculated) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
-            return
-        }
-
-        val selectedBorehole = state.selectedBorehole
-        if (state.testInfo.boreholeNo.isBlank() && selectedBorehole == null) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_borehole_link_required)
-                _onRequestBoreholeLink.emit(Unit)
-            }
-            return
-        }
-
-        val linkedBoreholeId = selectedBorehole?.boreholeId.toString() ?: boreholeId
-
-        viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val data = AggregateSgData(
-                    coarseDryMass = state.coarseDryMass,
-                    coarseSsdMass = state.coarseSsdMass,
-                    coarseSubmergedMass = state.coarseSubmergedMass,
-                    fineDryMass = state.fineDryMass,
-                    pycnometerWaterMass = state.pycnometerWaterMass,
-                    pycnometerSampleWaterMass = state.pycnometerSampleWaterMass,
-                    fineSsdMass = state.fineSsdMass
-                )
-                val result = AggregateSgResult(
-                    bulkDryGs = state.bulkDryGs ?: 0.0,
-                    bulkSsdGs = state.bulkSsdGs ?: 0.0,
-                    apparentGs = state.apparentGs ?: 0.0,
-                    absorption = state.absorption ?: 0.0
-                )
-
-                val report = AggregateSgReport(
-                    id = state.currentReportId ?: UUID.randomUUID().toString(),
-                    boreholeId = linkedBoreholeId,
-                    testInfo = state.testInfo,
-                    testType = state.testType,
-                    data = data,
-                    result = result
-                )
-                repository.saveSgReport(report)
-
-                val summaryText = "Bulk SG: ${String.format(Locale.US, "%.3f", result.bulkDryGs)}"
-                val summary = ReportSummary(
-                    reportId = report.id,
-                    boreholeId = report.boreholeId,
-                    testType = AppScreen.AGGREGATE_SG.name, // 🟢 تصحيح
-                    sampleNo = report.testInfo.sampleNo,
-                    testDate = report.testInfo.testDate,
-                    summaryText = summaryText
-                )
-                reportDao.insertReportSummary(summary)
-
-                _uiState.update { it.copy(currentReportId = report.id, isLoading = false) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (e: Exception) {
-                _userMessage.emit(R.string.error_saving_report)
-                _uiState.update { it.copy(isLoading = false) }
-            }
-        }
-    }
-
-    fun getCurrentReport(): AggregateSgReport? {
-        val state = _uiState.value
-        if (!state.isCalculated || state.bulkDryGs == null || state.bulkSsdGs == null ||
-            state.apparentGs == null || state.absorption == null) {
-            return null
-        }
-
-        val data = AggregateSgData(
-            coarseDryMass = state.coarseDryMass,
-            coarseSsdMass = state.coarseSsdMass,
-            coarseSubmergedMass = state.coarseSubmergedMass,
-            fineDryMass = state.fineDryMass,
-            pycnometerWaterMass = state.pycnometerWaterMass,
-            pycnometerSampleWaterMass = state.pycnometerSampleWaterMass,
-            fineSsdMass = state.fineSsdMass
-        )
-        val result = AggregateSgResult(
-            bulkDryGs = state.bulkDryGs,
-            bulkSsdGs = state.bulkSsdGs,
-            apparentGs = state.apparentGs,
-            absorption = state.absorption
-        )
-
-        return AggregateSgReport(
-            id = state.currentReportId ?: UUID.randomUUID().toString(),
-            boreholeId = state.selectedBorehole?.boreholeId.toString() ?: "",
-            testInfo = state.testInfo,
-            testType = state.testType,
-            data = data,
-            result = result
-        )
-    }
-
-    // دوال الربط وتحديث البيانات الأخرى
-    fun onTestInfoChange(newInfo: TestInfo) {
-        val updatedInfo = if (_uiState.value.selectedBorehole != null) {
-            newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.boreholeName ?: newInfo.boreholeNo)
-        } else newInfo
-        _uiState.update { it.copy(testInfo = updatedInfo) }
-    }
-
-    // (اختياري) إذا كنت تستخدم setTestType في مكان آخر، اتركها أو وحدها مع onTestTypeChange
-    fun setTestType(type: AggregateSgTestType) { _uiState.update { it.copy(testType = type) } }
-
-    // (اختياري) إذا كنت تستخدم updateCoarseInputs في مكان آخر
-    fun updateCoarseInputs(dry: String, ssd: String, sub: String) {
-        _uiState.update { it.copy(coarseDryMass = dry, coarseSsdMass = ssd, coarseSubmergedMass = sub) }
-    }
-    // (اختياري)
-    fun updateFineInputs(dry: String, pycWater: String, pycSoilWater: String, ssd: String) {
-        _uiState.update { it.copy(fineDryMass = dry, pycnometerWaterMass = pycWater, pycnometerSampleWaterMass = pycSoilWater, fineSsdMass = ssd) }
-    }
-
-    fun clearData() {
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
         _uiState.update {
             it.copy(
-                coarseDryMass = "", coarseSsdMass = "", coarseSubmergedMass = "",
-                fineDryMass = "", pycnometerWaterMass = "", pycnometerSampleWaterMass = "", fineSsdMass = "",
-                bulkDryGs = null, bulkSsdGs = null, apparentGs = null, absorption = null,
-                isCalculated = false, currentReportId = null
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName,
+                    projectName = project.projectName,
+                    clientName = project.clientName ?: "",
+                    location = project.location ?: ""
+                )
             )
         }
     }
 
-    fun loadExampleData() {
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    testType = AggregateSgTestType.COARSE,
-                    coarseDryMass = "2000.0",
-                    coarseSsdMass = "2020.0",
-                    coarseSubmergedMass = "1270.0",
-                    isCalculated = false,
-                    bulkDryGs = null,
-                    bulkSsdGs = null,
-                    apparentGs = null,
-                    absorption = null
+    fun onBoreholeCreated(borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName
                 )
+            )
+        }
+    }
+    //endregion
+
+    fun calculateSg() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val result = AggregateSgCalculator.calculate(state.data, state.testType)
+            if (result == null) {
+                _userMessage.emit(R.string.error_invalid_numbers)
+                _uiState.update { it.copy(result = null) }
+            } else {
+                _uiState.update { it.copy(result = result) }
             }
-            _userMessage.emit(R.string.example_data_loaded_no_compute)
         }
     }
 
-    fun requestBoreholeLink() { viewModelScope.launch { _onRequestBoreholeLink.emit(Unit) } }
-    fun onBoreholeSelected(borehole: Borehole) { _uiState.update { it.copy(selectedBorehole = borehole, testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)) } }
-    fun onBoreholeUnlink() { _uiState.update { it.copy(selectedBorehole = null, testInfo = it.testInfo.copy(boreholeNo = "")) } }
+    override fun createSummary(test: AggregateSgTest): ReportSummary {
+        val result = test.result
+        val summaryText = if (result != null) "Bulk SG: ${String.format(Locale.US, "%.3f", result.bulkDryGs)}" else "No results"
+
+        return ReportSummary(
+            reportId = test.testId,
+            boreholeId = test.boreholeId,
+            testType = AppScreen.AGGREGATE_SG.name,
+            sampleNo = test.testInfo.sampleNo,
+            testDate = test.testInfo.testDate,
+            testDateLong = System.currentTimeMillis(),
+            summaryText = summaryText
+        )
+    }
+
+    fun saveReport() {
+        val state = _uiState.value
+        val currentBoreholeId = state.boreholeId
+        val currentResult = state.result
+        
+        if (currentBoreholeId == null) {
+             viewModelScope.launch { _userMessage.emit(R.string.error_select_borehole) }
+             return
+        }
+        
+        if (currentResult == null) {
+             viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
+             return
+        }
+
+        val testEntity = state.toEntity(state.testId, currentBoreholeId)
+
+        viewModelScope.launch {
+            repository.saveAggregateSgTest(testEntity)
+
+            val summary = createSummary(testEntity)
+            reportDao.insertReportSummary(summary)
+
+            _userMessage.emit(R.string.success_report_saved)
+        }
+    }
+
+    fun loadExampleData() {
+        val exampleData = if (_uiState.value.testType == AggregateSgTestType.COARSE) {
+            AggregateSgData(coarseDryMass = "5000.0", coarseSsdMass = "5050.0", coarseSubmergedMass = "3150.0")
+        } else {
+            AggregateSgData(fineDryMass = "500.0", pycnometerWaterMass = "650.0", pycnometerSampleWaterMass = "965.0", fineSsdMass = "505.0")
+        }
+        _uiState.update { it.copy(data = exampleData) }
+        calculateSg()
+    }
+
+    fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val state = _uiState.value
+                val bhId = safeBoreholeId ?: state.boreholeId ?: throw Exception(context.getString(R.string.error_select_borehole))
+                val borehole = projectDao.getBoreholeById(bhId) ?: throw Exception(context.getString(R.string.error_borehole_not_found))
+                val project = projectDao.getProjectById(borehole.projectId) ?: throw Exception(context.getString(R.string.error_project_not_found))
+                val profile = profileDao.getProfile() ?: OrganizationProfile()
+
+                val report = AggregateSgReport(
+                    testInfo = state.testInfo,
+                    testType = state.testType,
+                    data = state.data,
+                    result = state.result!!
+                )
+
+                val tempFile = File(context.cacheDir, "Aggregate_SG_Report_${System.currentTimeMillis()}.pdf")
+
+                // Assuming pdfEngine has a method for Aggregate SG report
+                // This method will need to be implemented in PdfReportEngine.
+                pdfEngine.generateAggregateSgReport(
+                    project = project,
+                    borehole = borehole,
+                    report = report,
+                    profile = profile,
+                    file = tempFile
+                )
+
+                val publicUri = saveFileToPublicDownloads(tempFile, context.getString(R.string.file_agg_sg_report, state.testInfo.sampleNo))
+                if (publicUri != null) {
+                    launch(Dispatchers.Main) { onComplete(publicUri) }
+                } else {
+                    launch(Dispatchers.Main) { onError(context.getString(R.string.error_failed_to_save_to_downloads)) }
+                }
+            } catch (e: Exception) {
+                launch(Dispatchers.Main) { onError(e.message ?: context.getString(R.string.error_unknown_occurred)) }
+            }
+        }
+    }
+
+    private fun saveFileToPublicDownloads(tempFile: File, fileName: String): Uri? {
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + context.getString(R.string.soil_lab_directory))
+            }
+        }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
+            }
+        }
+    }
 }

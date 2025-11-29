@@ -1,56 +1,66 @@
 package com.example.soillab.fielddensity
 
-import android.util.Log
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.soillab.R
 import com.example.soillab.data.*
-import com.example.soillab.repository.ProjectRepository
 import com.example.soillab.fielddensity.repo.SandConeRepository
-import com.example.soillab.proctor.ProctorReport
+import com.example.soillab.proctor.ProctorTestWithDetails
 import com.example.soillab.proctor.repo.ProctorRepository
+import com.example.soillab.project.Borehole
+import com.example.soillab.project.Project
+import com.example.soillab.project.ProjectDao
+import com.example.soillab.reports.BaseReportViewModel
+import com.example.soillab.reports.engine.PdfReportEngine
+import com.example.soillab.reports.settings.OrganizationProfileDao
 import com.example.soillab.ui.navigation.AppScreen
-import com.example.soillab.project.Borehole // Corrected import
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
 import java.util.*
 import javax.inject.Inject
 
-// حالة واجهة المخروط الرملي
+// --- Updated UI State ---
 data class SandConeUiState(
+    // Identifiers
+    val testId: String = UUID.randomUUID().toString(),
+    val boreholeId: String? = null,
+
+    // Data
     val testInfo: TestInfo = TestInfo(),
-    val calibrationData: SandConeCalibrationData = SandConeCalibrationData(),
-    val fieldTestData: SandConeFieldData = SandConeFieldData(),
-    val availableProctorReports: List<ProctorReport> = emptyList(),
-    val selectedProctorReport: ProctorReport? = null,
-    val manualMdd: String = "",
-    val result: SandConeResult? = null,
+    var calibrationData: SandConeCalibrationData = SandConeCalibrationData(),
+    var fieldTestData: SandConeFieldData = SandConeFieldData(),
+    var selectedProctorId: String? = null,
+    var result: SandConeResult? = null,
+
+    // Interaction
     val isLoading: Boolean = false,
-    val currentReportId: String? = null,
-    val selectedBorehole: Borehole? = null
+    val availableProctorTests: List<ProctorTestWithDetails> = emptyList(),
+    val selectedProctorTest: ProctorTestWithDetails? = null,
+    val manualMdd: String = ""
 )
 
 @HiltViewModel
 class SandConeViewModel @Inject constructor(
     private val sandConeRepository: SandConeRepository,
-    private val proctorRepository: ProctorRepository, // لحقن تقارير بروكتور
-    private val projectRepository: ProjectRepository, // لحقن معلومات الجسّة
-    private val reportDao: ReportDao, // [New]
+    private val proctorRepository: ProctorRepository,
+    private val profileDao: OrganizationProfileDao,
+    private val pdfEngine: PdfReportEngine,
+    @ApplicationContext private val context: Context,
+    projectDao: ProjectDao,
+    reportDao: ReportDao,
     savedStateHandle: SavedStateHandle
-) : ViewModel() {
-
-    // استقبال المعاملات
-    private val boreholeId: String = savedStateHandle["boreholeId"] ?: ""
-    private val reportIdArg: String? = savedStateHandle["reportId"]
+) : BaseReportViewModel<SandConeTest, SandConeUiState>(savedStateHandle, projectDao, reportDao) {
 
     private val _uiState = MutableStateFlow(SandConeUiState())
     val uiState: StateFlow<SandConeUiState> = _uiState.asStateFlow()
@@ -58,237 +68,229 @@ class SandConeViewModel @Inject constructor(
     private val _userMessage = MutableSharedFlow<Int?>()
     val userMessage = _userMessage.asSharedFlow()
 
-    // Removed _onRequestBoreholeLink and onRequestBoreholeLink
+    private val _messageString = MutableSharedFlow<String>()
+    val messageString = _messageString.asSharedFlow()
 
     init {
-        // تحميل تقارير بروكتور المتاحة أولاً (يمكن تحسينه ليكون حسب المشروع)
-        loadProctorReports()
-
-        if (!reportIdArg.isNullOrEmpty() && reportIdArg != "new") {
-            loadReportForEditing(reportIdArg)
-        } else {
-            initNewReport()
-        }
+        loadProctorTests()
+        loadInitialData()
     }
 
-    private fun loadProctorReports() {
+    private fun loadProctorTests() {
+        // Find a suitable boreholeId to filter proctor tests, or get all and filter in UI/Repository
+        // For simplicity, assuming we want proctor tests from the same borehole if it exists
         viewModelScope.launch {
-            // ملاحظة: هذا يجلب جميع تقارير بروكتور. في تطبيق كبير، يفضل الفلترة حسب المشروع.
-            proctorRepository.allReports.collect { reports ->
-                _uiState.update { it.copy(availableProctorReports = reports) }
-            }
+             // In a real app, you\'d filter by boreholeId if possible
+             // For now, let\'s observe all proctor tests (implementation depends on ProctorRepository capabilities)
+             // ... assuming we can get a flow of tests for the current borehole
+             if (boreholeId != "new") {
+                 proctorRepository.getTestsForBorehole(boreholeId).collect { tests ->
+                     _uiState.update { it.copy(availableProctorTests = tests) }
+                 }
+             }
         }
     }
 
-    private fun initNewReport() {
-        viewModelScope.launch {
-            val borehole = if (boreholeId.isNotEmpty()) projectRepository.getBoreholeById(boreholeId) else null
-            _uiState.update {
-                it.copy(
-                    selectedBorehole = borehole,
-                    testInfo = it.testInfo.copy(
-                        boreholeNo = borehole?.boreholeName ?: ""
-                    ),
-                    currentReportId = null
-                )
-            }
-        }
-    }
-
-    fun loadReportForEditing(reportId: String?) {
+    private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            val report = sandConeRepository.getReportById(reportId)
-            if (report != null) {
-                // جلب تقرير بروكتور المرتبط
-                val proctorReport = report.selectedProctorId?.let { pId ->
-                    proctorRepository.getReportById(pId)
-                }
-
-                // جلب الجسّة المرتبطة
-                val linkedBorehole = if (report.boreholeId.isNotBlank()) {
-                    projectRepository.getBoreholeById(report.boreholeId)
-                } else null
-
-                // تحديد ما إذا كان MDD يدوياً أم من تقرير
-                val manualMdd = if (proctorReport == null) {
-                    report.result?.proctorMDD?.let { String.format(Locale.US, "%.3f", it) } ?: ""
-                } else {
-                    ""
-                }
-
+            if (isNewReport) {
+                val newInfo = createNewTestInfo()
+                val initialBoreholeId = if (boreholeId == "new") null else boreholeId
                 _uiState.update {
                     it.copy(
-                        testInfo = report.testInfo,
-                        calibrationData = report.calibrationData,
-                        fieldTestData = report.fieldTestData,
-                        result = report.result,
-                        selectedProctorReport = proctorReport,
-                        manualMdd = manualMdd,
-                        currentReportId = report.id,
-                        selectedBorehole = linkedBorehole,
+                        testId = UUID.randomUUID().toString(),
+                        boreholeId = initialBoreholeId,
+                        testInfo = newInfo,
                         isLoading = false
                     )
                 }
             } else {
-                _userMessage.emit(R.string.error_loading_report)
-                _uiState.update { it.copy(isLoading = false) }
+                sandConeRepository.getTestById(reportId)?.let { test ->
+                    _uiState.update { test.toUiState() }
+                    
+                    // Fetch selected proctor details if ID exists
+                    val selectedId = _uiState.value.selectedProctorId
+                    if (selectedId != null) {
+                        val proctor = proctorRepository.getTestById(selectedId)
+                         _uiState.update { it.copy(selectedProctorTest = proctor) }
+                    }
+                    
+                    val manualMdd = if (_uiState.value.selectedProctorTest == null) 
+                        test.result?.proctorMDD?.let { String.format(Locale.US, "%.3f", it) } ?: "" else ""
+                    _uiState.update { it.copy(manualMdd = manualMdd) }
+
+                } ?: _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
-    // --- تحديث البيانات ---
-
-    fun onTestInfoChange(newInfo: TestInfo) {
-        if (_uiState.value.selectedBorehole != null) {
-            _uiState.update { it.copy(testInfo = newInfo.copy(boreholeNo = _uiState.value.selectedBorehole?.boreholeName ?: newInfo.boreholeNo)) }
-        } else {
-            _uiState.update { it.copy(testInfo = newInfo) }
+    //region UI Event Handlers
+    fun onTestInfoChange(newInfo: TestInfo) { _uiState.update { it.copy(testInfo = newInfo) } }
+    fun onCalibrationDataChange(newData: SandConeCalibrationData) { _uiState.update { it.copy(calibrationData = newData) }; calculate() }
+    fun onFieldDataChange(newData: SandConeFieldData) { _uiState.update { it.copy(fieldTestData = newData) }; calculate() }
+    fun onManualMddChange(mdd: String) { _uiState.update { it.copy(manualMdd = mdd, selectedProctorId = null, selectedProctorTest = null) }; calculate() }
+    
+    fun onProctorTestSelected(proctor: ProctorTestWithDetails?) { 
+        _uiState.update { it.copy(selectedProctorTest = proctor, selectedProctorId = proctor?.test?.testId, manualMdd = "") }
+        calculate() 
+    }
+    
+    fun onBoreholeSelected(project: Project, borehole: Borehole) {
+        _uiState.update {
+            it.copy(
+                boreholeId = borehole.boreholeId.toString(),
+                testInfo = it.testInfo.copy(
+                    boreholeId = borehole.boreholeId.toString(),
+                    boreholeNo = borehole.boreholeName,
+                    projectName = project.projectName,
+                    clientName = project.clientName ?: "",
+                    location = project.location ?: ""
+                )
+            )
         }
+        // Refresh proctor tests for the newly selected borehole
+        loadProctorTests()
     }
+    //endregion
 
-    fun onCalibrationDataChange(newData: SandConeCalibrationData) {
-        _uiState.update { it.copy(calibrationData = newData) }
-        calculate() // إعادة الحساب التلقائي
-    }
-
-    fun onFieldDataChange(newData: SandConeFieldData) {
-        _uiState.update { it.copy(fieldTestData = newData) }
-        calculate()
-    }
-
-    fun onManualMddChange(mdd: String) {
-        _uiState.update { it.copy(manualMdd = mdd) }
-        calculate()
-    }
-
-    fun onProctorReportSelected(report: ProctorReport?) {
-        _uiState.update { it.copy(selectedProctorReport = report, manualMdd = "") }
-        calculate()
-    }
-
-    // --- الحساب ---
     fun calculate() {
         val state = _uiState.value
-
-        // تحديد MDD المستخدم: إما من التقرير المحدد، أو المدخل يدويًا
-        val mddToUse = state.selectedProctorReport?.result?.maxDryDensity?.toDouble()
-            ?: state.manualMdd.toDoubleOrNull()
-
-        val result = SandConeCalculator.calculate(
-            state.calibrationData,
-            state.fieldTestData,
-            mddToUse
-        )
+        val mddToUse = state.selectedProctorTest?.result?.maxDryDensity?.toDouble() ?: state.manualMdd.toDoubleOrNull()
+        
+        // Use old logic calculator
+        val result = SandConeCalculator.calculate(state.calibrationData, state.fieldTestData, mddToUse)
+        
+        // Map Result (Entity contains the result now)
         _uiState.update { it.copy(result = result) }
     }
 
-    // --- الحفظ والتحميل ---
+    override fun createSummary(test: SandConeTest): ReportSummary {
+        val result = _uiState.value.result ?: throw IllegalStateException("Cannot create summary without a result")
+        val compaction = result.compactionPercentage?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
+        val summaryText = "Compaction: $compaction% (Dry Density: ${String.format(Locale.US, "%.3f", result.dryDensity)})"
+        
+        return ReportSummary(
+            reportId = test.testId,
+            boreholeId = test.boreholeId,
+            testType = AppScreen.FIELD_DENSITY.name,
+            sampleNo = test.testInfo.sampleNo,
+            testDate = test.testInfo.testDate,
+            testDateLong = System.currentTimeMillis(),
+            summaryText = summaryText
+        )
+    }
 
     fun saveReport() {
         val state = _uiState.value
+        
+        if (state.boreholeId == null) {
+             viewModelScope.launch { _userMessage.emit(R.string.error_select_borehole) }
+             return
+        }
 
-        // التحقق من النتائج والربط
-        if (state.result == null || (state.testInfo.boreholeNo.isBlank() && state.selectedBorehole == null)) {
-            viewModelScope.launch {
-                _userMessage.emit(R.string.error_fill_info_and_compute)
-                // Removed _onRequestBoreholeLink.emit(Unit)
-            }
+        if (state.result == null) {
+            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_and_compute) }
             return
         }
 
-        // التحقق من MDD
-        if (state.result.compactionPercentage == null && state.selectedProctorReport == null && state.manualMdd.isBlank()) {
-            viewModelScope.launch { _userMessage.emit(R.string.error_fill_info_compute_mdd) }
-            return
-        }
-
-        val linkedBoreholeId = state.selectedBorehole?.boreholeId?.toString() ?: boreholeId
+        val testEntity = state.toEntity(state.testId, state.boreholeId!!)
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val reportId = withContext(Dispatchers.IO) {
-                    // حفظ MDD المستخدم في النتيجة
-                    val resultToSave = state.result.copy(
-                        proctorMDD = state.selectedProctorReport?.result?.maxDryDensity?.toDouble()
-                            ?: state.manualMdd.toDoubleOrNull()
-                            ?: state.result.proctorMDD
-                    )
-
-                    // 1. حفظ التقرير التفصيلي
-                    val report = SandConeReport(
-                        id = state.currentReportId ?: UUID.randomUUID().toString(),
-                        boreholeId = linkedBoreholeId,
-                        testInfo = state.testInfo,
-                        calibrationData = state.calibrationData,
-                        fieldTestData = state.fieldTestData,
-                        selectedProctorId = state.selectedProctorReport?.id,
-                        result = resultToSave
-                    )
-                    sandConeRepository.saveReport(report)
-
-                    // 2. حفظ الملخص [New]
-                    val compaction = resultToSave.compactionPercentage?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
-                    val summaryText = "Compaction: $compaction% (Dry Density: ${String.format(Locale.US, "%.3f", resultToSave.dryDensity)})"
-                    val summary = ReportSummary(
-                        reportId = report.id,
-                        boreholeId = report.boreholeId,
-                        testType = AppScreen.FIELD_DENSITY.name,
-                        sampleNo = report.testInfo.sampleNo,
-                        testDate = report.testInfo.testDate,
-                        summaryText = summaryText
-                    )
-                    reportDao.insertReportSummary(summary)
-
-                    report.id
-                }
-                _uiState.update { it.copy(currentReportId = reportId, isLoading = false) }
-                _userMessage.emit(R.string.success_report_saved)
-            } catch (e: Exception) {
-                Log.e("SandConeVM", "Error saving report", e)
-                _userMessage.emit(R.string.error_saving_report)
-                _uiState.update { it.copy(isLoading = false) }
-            }
+            sandConeRepository.saveTest(testEntity)
+            
+            val summary = createSummary(testEntity)
+            reportDao.insertReportSummary(summary)
+            
+            _userMessage.emit(R.string.success_report_saved)
         }
     }
 
     fun loadExampleData() {
         viewModelScope.launch {
-            val example = SandConeExampleDataGenerator.generate()
-            val description = "Example: Field Density (Good Compaction)"
+            _uiState.update { it.copy(isLoading = true) }
+            val sampleCalibrationData = SandConeCalibrationData(
+                sandDensity = "1.45",
+                coneWeight = "1650.0"
+            )
+            val sampleFieldData = SandConeFieldData(
+                initialWeight = "8000.0",
+                finalWeight = "4200.0",
+                wetSoilWeight = "3500.0",
+                moistureContent = "8.5",
+                requiredCompaction = "95.0"
+            )
+            val sampleMdd = "2.150"
 
             _uiState.update {
                 it.copy(
-                    calibrationData = example.calibrationData,
-                    fieldTestData = example.fieldTestData,
-                    testInfo = it.testInfo.copy(sampleDescription = description),
-                    result = null,
-                    selectedProctorReport = null,
-                    manualMdd = ""
+                    calibrationData = sampleCalibrationData,
+                    fieldTestData = sampleFieldData,
+                    manualMdd = sampleMdd,
+                    selectedProctorTest = null,
+                    selectedProctorId = null,
+                    testInfo = it.testInfo.copy(
+                        sampleNo = "FDT-001",
+                        sampleDescription = "Compacted Subbase Material",
+                        depth = "0.0m - 0.3m"
+                    ),
+                    isLoading = false
                 )
             }
             calculate()
-            _userMessage.emit(R.string.example_data_loaded)
         }
     }
 
-    // --- إدارة الربط ---
-    fun onBoreholeSelected(borehole: Borehole) {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = borehole,
-                testInfo = it.testInfo.copy(boreholeNo = borehole.boreholeName)
-            )
+    fun exportToPdf(onComplete: (Uri) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val state = _uiState.value
+                val bhId = safeBoreholeId ?: state.boreholeId ?: throw Exception(context.getString(R.string.error_select_borehole))
+                val borehole = projectDao.getBoreholeById(bhId) ?: throw Exception("Borehole not found.")
+                val project = projectDao.getProjectById(borehole.projectId) ?: throw Exception("Project not found.")
+                val profile = profileDao.getProfile() ?: com.example.soillab.reports.settings.OrganizationProfile()
+
+                val report = SandConeReport(
+                    testInfo = state.testInfo,
+                    calibrationData = state.calibrationData,
+                    fieldTestData = state.fieldTestData,
+                    result = state.result
+                )
+
+                val tempFile = File(context.cacheDir, "SandCone_Report_${System.currentTimeMillis()}.pdf")
+                
+                pdfEngine.generateSandConeReport(
+                    project = project,
+                    borehole = borehole,
+                    report = report,
+                    profile = profile,
+                    file = tempFile
+                )
+
+                val publicUri = saveFileToPublicDownloads(tempFile, "SandCone_Report_${state.testInfo.sampleNo}.pdf")
+                if (publicUri != null) {
+                    launch(Dispatchers.Main) { onComplete(publicUri) }
+                } else {
+                    launch(Dispatchers.Main) { onError("Failed to save PDF to Downloads.") }
+                }
+            } catch (e: Exception) {
+                launch(Dispatchers.Main) { onError(e.message ?: "An unknown error occurred.") }
+            }
         }
     }
 
-    fun onBoreholeUnlink() {
-        _uiState.update {
-            it.copy(
-                selectedBorehole = null,
-                testInfo = it.testInfo.copy(boreholeNo = "")
-            )
+    private fun saveFileToPublicDownloads(tempFile: File, fileName: String): Uri? {
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SoilLab")
+            }
+        }
+        return context.contentResolver.insert(MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
+            }
         }
     }
 }

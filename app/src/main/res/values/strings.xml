@@ -1,7 +1,6 @@
 <resources>
     <!-- General -->
     <string name="app_name">Soil Lab</string>
-    <string name="back">Back</string>
     <string name="home">Home</string>
     <string name="projects">Projects</string>
     <string name="settings">Settings</string>
@@ -40,7 +39,7 @@
     <string name="add_new_project">Add New Project</string>
     <string name="edit_name">Edit Name</string>
     <string name="project_name">Project Name</string>
-    <string name="client_name">Client Name</string>
+    <string name="client_name">Company Name</string>
     <string name="client_label">Client</string>
     <string name="location">Location</string>
     <string name="location_label">Location</string>
@@ -59,8 +58,8 @@
     <string name="borehole_depth_m_label">Depth (m)</string>
     <string name="total_boreholes">Total Boreholes</string>
     <string name="no_boreholes_found">No boreholes found. Click the button to add a new one.</string>
-    <string name="search_projects_boreholes">Search projects &amp; boreholes...</string>
-    <string name="search_borehole_hint">Search boreholes...</string>
+    <string name="search_projects_boreholes">Search projects &amp; boreholes&#8230;</string>
+    <string name="search_borehole_hint">Search boreholes&#8230;</string>
     <string name="search_hint">Search by Borehole or Sample No.</string>
 
     <!-- Context Selector & Linking -->
@@ -69,7 +68,7 @@
     <string name="no_projects_found_context">No projects found. Please navigate to the "Create New" tab to start.</string>
     <string name="no_boreholes_in_project">This project has no boreholes.</string>
     <string name="context_create_project_and_borehole">Create a New Project and Borehole</string>
-    <string name="context_select_project_prompt">Select a project to add the borehole to...</string>
+    <string name="context_select_project_prompt">Select a project to add the borehole to&#8230;</string>
     <string name="context_select_existing_project">Select an Existing Project</string>
     <string name="borehole_linked">Borehole Linked</string>
     <string name="borehole_not_linked">No Borehole Linked</string>
@@ -79,6 +78,10 @@
 
     <!-- General / Shared Messages -->
     <string name="error_loading_report">Error loading report data.</string>
+    <string name="error_failed_to_save_pdf">Error failed to save pdf.</string>
+
+    <string name="error_report_not_found">Error: Report not found.</string>
+    <string name="error_invalid_borehole_id">Error: Invalid borehole ID.</string>
     <string name="error_invalid_numbers">Please enter valid numeric values.</string>
     <string name="error_fill_info_and_compute">Please fill all required fields and calculate.</string>
     <string name="error_borehole_link_required">Please link a borehole to this test.</string>
@@ -89,9 +92,11 @@
     <string name="analysis_results">Analysis Results</string>
     <string name="confirm_deletion">Are you sure you want to delete this item?</string>
     <string name="reports_hub">Reports Hub</string>
+    <string name="error_unknown">An unexpected error occurred.</string>
+    <string name="error_select_borehole">Please select a borehole to proceed.</string>
 
     <!-- Sieve Analysis & Classification (USCS) -->
-    <string name="pass_pct_col">%% Passing</string>
+    <string name="pass_pct_col">% Passing</string>
     <string name="uscs_gw">Well-graded gravel</string>
     <string name="uscs_gp">Poorly graded gravel</string>
     <string name="uscs_gc">Clayey gravel</string>
@@ -113,16 +118,19 @@
     <string name="agg_bulk_dry_sg">Bulk Specific Gravity (Dry)</string>
     <string name="agg_bulk_ssd_sg">Bulk Specific Gravity (SSD)</string>
     <string name="agg_apparent_sg">Apparent Specific Gravity</string>
-    <string name="agg_absorption">Absorption (%%)</string>
+    <string name="agg_absorption">Absorption (%)</string>
     <string name="agg_sg_abs_title">Specific Gravity &amp; Absorption</string>
 
     <!-- Clay Lumps & Friable Particles -->
     <string name="clay_lumps_data_title">Test Data</string>
     <string name="clay_lumps_initial_weight">Initial Weight (g)</string>
     <string name="clay_lumps_final_weight">Weight After Washing (g)</string>
-    <string name="clay_lumps_spec_limit">Max Limit (%%)</string>
-    <string name="clay_lumps_percent_loss">Percentage of Clay Lumps (%%)</string>
+    <string name="clay_lumps_spec_limit">Max Limit (%)</string>
+    <string name="clay_lumps_percent_loss">Percentage of Clay Lumps (%)</string>
     <string name="clay_lumps_weight_loss">Total Weight Loss (g)</string>
+    <string name="clay_lumps_spec_astm">ASTM C142</string>
+    <string name="open_specification">Open Specification</string>
+    <string name="open_pdf">Open PDF</string>
 
     <!-- Sand Equivalent -->
     <string name="sand_eq_setup_title">Test Setup</string>
@@ -148,6 +156,8 @@
     <string name="cbr_rec_good">Good (Base/Subbase)</string>
     <string name="cbr_rec_excellent">Excellent (Base)</string>
     <string name="data_point_display">Penetration: %1$s mm | Load: %2$s kN</string>
+    <string name="error_invalid_proctor_values">Please enter valid Proctor MDD and Target Compaction values.</string>
+    <string name="error_all_specimens_need_calculation">Calculation failed. Ensure at least two specimens have valid data and calculated results.</string>
 
     <!-- Atterberg Limits -->
     <string name="example_desc_cl">Example: Lean Clay (CL)</string>
@@ -157,6 +167,13 @@
     <string name="plasticity_chart_analysis">Plasticity Chart</string>
     <string name="correlation_r2">R² Correlation: %s</string>
     <string name="graphical_analysis">Graphical Analysis</string>
+    <string name="error_add_pl_samples">At least one Plastic Limit sample is required.</string>
+    <string name="error_add_ll_sample">At least one Liquid Limit sample is required.</string>
+    <string name="error_positive_slope">Flow curve slope is positive, which is physically incorrect. Please check water content and blow count values.</string>
+    <string name="warning_one_point_method">Note: One-point method provides an estimated LL.</string>
+    <string name="warning_insufficient_points">ASTM D4318 recommends using at least 3 points for better accuracy.</string>
+    <string name="warning_points_should_bracket">For best results, data points should bracket 25 blows.</string>
+    <string name="warning_non_plastic">Warning: Liquid Limit is less than Plastic Limit. Soil is considered Non-Plastic.</string>
 
     <!-- Dashboard -->
     <string name="dashboard_quick_services_title">Quick Services</string>
@@ -201,7 +218,7 @@
     <string name="unconfined_title">Unconfined Compression</string>
     <string name="triaxial_title">Triaxial</string>
     <string name="consolidation_title">Consolidation</string>
-    <string name="hydrometer_title">Hydrometer</string>
+    <string name="hydrometer_title">Hydrometer Analysis</string>
     <string name="permeability_title">Permeability</string>
     <string name="dcp_title">DCP Test</string>
     <string name="strength_title">Material Strength</string>
@@ -235,19 +252,19 @@
     <string name="sieve_data_header">Sieve Data</string>
     <string name="sieve_header_name">Sieve</string>
     <string name="sieve_header_retained">Cum. Retained (g)</string>
-    <string name="sieve_header_cum_retained">%% Cum. Retained</string>
-    <string name="sieve_header_passing">%% Passing</string>
+    <string name="sieve_header_cum_retained">% Cum. Retained</string>
+    <string name="sieve_header_passing">% Passing</string>
     <string name="sieve_retained_weights">Cumulative Retained Weights</string>
     <string name="sieve_retained_weight_g">Retained (g)</string>
     <string name="add_sieve_btn">Add Sieve</string>
     <string name="results_analysis_title">Results Analysis</string>
     <string name="sieve_summary_properties">Summary Properties</string>
-    <string name="sieve_percent_gravel">Gravel (%%)</string>
-    <string name="sieve_percent_sand">Sand (%%)</string>
-    <string name="sieve_percent_fines">Fines (%%)</string>
-    <string name="gravel_pct">Gravel %%</string>
-    <string name="sand_pct">Sand %%</string>
-    <string name="fines_pct">Fines %%</string>
+    <string name="sieve_percent_gravel">Gravel (%)</string>
+    <string name="sieve_percent_sand">Sand (%)</string>
+    <string name="sieve_percent_fines">Fines (%)</string>
+    <string name="gravel_pct">Gravel %</string>
+    <string name="sand_pct">Sand %</string>
+    <string name="fines_pct">Fines %</string>
     <string name="sieve_cu">Uniformity Coefficient (Cu)</string>
     <string name="sieve_cc">Gradation Coefficient (Cc)</string>
     <string name="sieve_fineness_modulus">Fineness Modulus (FM)</string>
@@ -260,17 +277,18 @@
     <string name="spec_compare_title">Specification Comparison:</string>
     <string name="spec_select">Select Specification</string>
     <string name="spec_none">None</string>
-    <string name="spec_custom">Define New Custom Specification...</string>
+    <string name="spec_custom">Define New Custom Specification&#8230;</string>
     <string name="custom_spec_panel_title">Custom Specification Editor</string>
     <string name="spec_name_label">Specification Name</string>
-    <string name="min_passing">Min %% Passing</string>
-    <string name="max_passing">Max %% Passing</string>
+    <string name="min_passing">Min % Passing</string>
+    <string name="max_passing">Max % Passing</string>
     <string name="save_spec">Save Specification</string>
     <string name="spec_saudi_base_a">Saudi MOT - Base Course (A)</string>
     <string name="spec_saudi_subbase">Saudi MOT - Subbase</string>
     <string name="spec_astm_c33_fine">ASTM C33 - Fine Aggregate</string>
     <string name="spec_astm_c33_57">ASTM C33 - Coarse Aggregate #57</string>
     <string name="spec_astm_c33_67">ASTM C33 - Coarse Aggregate #67</string>
+    <string name="spec_astm_d1241_type1_base">ASTM D1241 Type I (Base)</string>
     <string name="spec_superpave_19">Superpave (19.0mm NMAS)</string>
 
     <!-- Atterberg Limits -->
@@ -282,7 +300,7 @@
     <string name="add_ll_sample">Add LL Sample</string>
     <string name="add_pl_sample">Add PL Sample</string>
     <string name="blows">Blows</string>
-    <string name="water_content_percent">Water Content %%</string>
+    <string name="water_content_percent">Water Content %</string>
     <string name="liquid_limit">Liquid Limit (LL)</string>
     <string name="plastic_limit">Plastic Limit (PL)</string>
     <string name="plasticity_index">Plasticity Index (PI)</string>
@@ -299,13 +317,13 @@
     <string name="proctor_specific_gravity">Specific Gravity (Gs)</string>
     <string name="proctor_data_entry_title">Test Point Entry</string>
     <string name="proctor_wet_soil_mold_g">Wet Soil + Mold (g)</string>
-    <string name="proctor_moisture_content_percent">Moisture Content (%%)</string>
+    <string name="proctor_moisture_content_percent">Moisture Content (%)</string>
     <string name="proctor_results_title">Test Results</string>
     <string name="proctor_mdd">Maximum Dry Density (MDD)</string>
     <string name="proctor_omc">Optimum Moisture Content (OMC)</string>
     <string name="proctor_field_sim_title">Field Compaction Simulator</string>
-    <string name="proctor_field_mc_percent">Field Moisture Content (%%)</string>
-    <string name="proctor_required_compaction">Required Compaction (%%)</string>
+    <string name="proctor_field_mc_percent">Field Moisture Content (%)</string>
+    <string name="proctor_required_compaction">Required Compaction (%)</string>
     <string name="proctor_achievable_density">Achievable Dry Density</string>
     <string name="proctor_acceptable_mc_range">Acceptable Moisture Range</string>
     <string name="proctor_predicted_cbr">Predicted CBR (Soaked)</string>
@@ -318,11 +336,11 @@
     <string name="purpose_subbase">Sub-base</string>
     <string name="purpose_base_course">Base Course</string>
     <string name="proving_ring_factor">Proving Ring Factor (kN/div)</string>
-    <string name="moisture_percent">Moisture (%%)</string>
+    <string name="moisture_percent">Moisture (%)</string>
     <string name="dry_density">Dry Density (t/m³)</string>
     <string name="surcharge_kg">Surcharge (kg)</string>
     <string name="soaking_days">Soaking (days)</string>
-    <string name="required_cbr">Required CBR (%%)</string>
+    <string name="required_cbr">Required CBR (%)</string>
     <string name="data_points">Data Points</string>
     <string name="penetration_mm">Penetration (mm)</string>
     <string name="dial_reading">Dial Reading (mm)</string>
@@ -378,8 +396,8 @@
     <string name="sandcone_wet_density_g_cm3">Wet Density (g/cm³)</string>
     <string name="sandcone_dry_density_g_cm3">Dry Density (g/cm³)</string>
     <string name="sandcone_mdd_g_cm3">Max Dry Density (MDD) (g/cm³)</string>
-    <string name="sandcone_compaction_percent">Compaction (%%)</string>
-    <string name="required_compaction_display">Required: %1$s%%</string>
+    <string name="sandcone_compaction_percent">Compaction (%)</string>
+    <string name="required_compaction_display">Required: %1$s%</string>
 
     <!-- Aggregate Quality Tests -->
     <string name="agg_setup_tab">Setup</string>
@@ -392,7 +410,7 @@
     <string name="agg_la_grading_label">Grading (A, B, C, D)</string>
     <string name="agg_initial_weight_g">Initial Weight (g)</string>
     <string name="agg_final_weight_g">Final Weight (g)</string>
-    <string name="agg_la_spec_limit_percent">LA Spec Limit (%%)</string>
+    <string name="agg_la_spec_limit_percent">LA Spec Limit (%)</string>
     <string name="agg_la_abrasion_loss">LA Abrasion Loss</string>
     <string name="agg_loss_weight_g">Weight Loss (g)</string>
 
@@ -407,10 +425,10 @@
     <string name="ratio_label">Ratio</string>
     <string name="agg_total_weight_test_fraction">Total Weight (g)</string>
     <string name="particle_shape_weight_exceeding_g">Weight Exceeding Ratio (g)</string>
-    <string name="particle_shape_spec_limit_percent">Spec Limit (%%)</string>
-    <string name="max_limit_percent">Max Limit (%%)</string>
-    <string name="particle_shape_percent_exceeding_ratio">%% %1$s (&gt; %2$s)</string>
-    <string name="particle_shape_percent_exceeding_ratio_short">%% Exceeding (%1$s)</string>
+    <string name="particle_shape_spec_limit_percent">Spec Limit (%)</string>
+    <string name="max_limit_percent">Max Limit (%)</string>
+    <string name="particle_shape_percent_exceeding_ratio">% %1$s (&gt; %2$s)</string>
+    <string name="particle_shape_percent_exceeding_ratio_short">% Exceeding (%1$s)</string>
 
     <!-- Soundness Test -->
     <string name="soundness_sodium_sulfate">Sodium Sulfate</string>
@@ -437,11 +455,12 @@
     <string name="residual_cohesion_cr_kpa">Residual Cohesion (cr) (kPa)</string>
     <string name="residual_friction_angle_phir_degrees">Residual Friction Angle (φr) (degrees)</string>
     <!-- Unconfined Compression -->
+    <string name="unconfined_test">Unconfined Test</string>
     <string name="unconfined_compression_test">Unconfined Compression</string>
     <string name="unconfined_compression_test_astm_d2166">Unconfined Compression Test (ASTM D2166)</string>
     <string name="test_readings">Test Readings</string>
     <string name="peak_load_n">Peak Load (N)</string>
-    <string name="strain_at_failure_percent">Strain at Failure (%%)</string>
+    <string name="strain_at_failure_percent">Strain at Failure (%)</string>
     <string name="initial_area_m2">Initial Area (m²)</string>
     <string name="corrected_area_m2">Corrected Area (m²)</string>
     <string name="strength_parameters">Strength Parameters</string>
@@ -459,8 +478,8 @@
     <string name="consolidation_test">Consolidation Test</string>
     <string name="consolidation_test_astm_d2435">Consolidation Test (ASTM D2435)</string>
     <string name="specific_gravity_gs">Specific Gravity (Gs)</string>
-    <string name="initial_moisture_percent">Initial Moisture (%%)</string>
-    <string name="final_moisture_percent">Final Moisture (%%)</string>
+    <string name="initial_moisture_percent">Initial Moisture (%)</string>
+    <string name="final_moisture_percent">Final Moisture (%)</string>
     <string name="consolidation_readings">Consolidation Readings</string>
     <string name="pressure_kpa">Pressure (kPa)</string>
     <string name="final_dial_reading_mm">Final Dial Reading (mm)</string>
@@ -497,21 +516,22 @@
     <string name="fwd_test">FWD Test (Falling Weight Deflectometer)</string>
     <string name="agg_sg_test">Aggregate Specific Gravity</string>
     <string name="hydrometer_analysis">Hydrometer Analysis</string>
-    <string name="hydrometer_readings">Hydrometer Readings</string>
+    <string name="hydrometer_readings_title">Hydrometer Readings</string>
+    <string name="hydrometer_setup_title">Hydrometer Setup</string>
 
     <!-- Oversize Correction -->
     <string name="oversize_fine_fraction">Fine Fraction Data (Proctor)</string>
-    <string name="oversize_percent_fine">Percent of Fines (Pf) %%</string>
-    <string name="oversize_fine_water_content">Water Content of Fines (wf) %%</string>
+    <string name="oversize_percent_fine">Percent of Fines (Pf) %</string>
+    <string name="oversize_fine_water_content">Water Content of Fines (wf) %</string>
     <string name="oversize_fine_dry_density">Dry Density of Fines (γd,f)</string>
     <string name="oversize_coarse_fraction">Coarse Fraction Data (Oversize)</string>
-    <string name="oversize_percent_coarse">Percent of Coarse (Pc) %%</string>
-    <string name="oversize_coarse_water_content">Water Content of Coarse (wc) %%</string>
+    <string name="oversize_percent_coarse">Percent of Coarse (Pc) %</string>
+    <string name="oversize_coarse_water_content">Water Content of Coarse (wc) %</string>
     <string name="oversize_coarse_spec_gravity">Specific Gravity of Coarse (Gs,c)</string>
     <string name="oversize_unit_weight_water">Unit Weight of Water (γw)</string>
     <string name="oversize_results">Corrected Results (Total)</string>
     <string name="oversize_corrected_density">Corrected Dry Density (γd,T)</string>
-    <string name="oversize_corrected_water_content">Corrected Water Content (wT) %%</string>
+    <string name="oversize_corrected_water_content">Corrected Water Content (wT) %</string>
 
     <!-- Reports Hub -->
     <string name="reports_hub_title">Reports Data Hub</string>
@@ -556,8 +576,8 @@
     <string name="global_map_title">Global Sites Map</string>
     <string name="borehole_location">Borehole Location</string>
     <string name="get_gps_location">Get Accurate GPS Location</string>
-    <string name="gps_fetching_location">Fetching accurate location...</string>
-    <string name="gps_fetching_progress">Fetching location (%1$d/10)... Accuracy: ±%2$.1f m</string>
+    <string name="gps_fetching_location">Fetching accurate location&#8230;</string>
+    <string name="gps_fetching_progress">Fetching location (%1$d/10)&#8230; Accuracy: ±%2$.1f m</string>
     <string name="gps_fetch_complete">Location fixed. Accuracy: ±%1$.1f m</string>
     <string name="gps_permission_denied">Permission denied. Last known location is used.</string>
     <string name="project_location_desc">Project location or coordinates (e.g., 26.42, 50.08)</string>
@@ -688,7 +708,6 @@
     <string name="cbr_rating_fair">Fair (CBR 7–20)</string>
     <string name="cbr_rating_good">Good (CBR 20–50)</string>
     <string name="cbr_rating_excellent">Excellent (CBR &gt; 50)</string>
-    <string name="cbr_rating_very_good">Very Good</string>
 
     <!-- AI Recommendations -->
     <string name="rec_cat_foundation">Foundation Support</string>
@@ -716,13 +735,13 @@
     <string name="improve_add_points">Data quality is POOR. At least 3 points are required by ASTM D4318 for a valid Liquid Limit curve.</string>
     <string name="improve_check_correlation">Data quality is FAIR. The correlation coefficient (R²) is below 0.95, indicating data points are not well-aligned. Re-check calculations or re-run test points.</string>
     <string name="improve_pl_gt_ll">Data quality is UNACCEPTABLE. The Plastic Limit (PL) cannot be higher than the Liquid Limit (LL). Please check your test results.</string>
-    <string name="ai_comment_gravel_warning">AI: USCS classified as Gravel (G), but gravel percentage is low (&lt;15%%). Classification may be borderline.</string>
-    <string name="ai_comment_sand_warning">AI: USCS classified as Sand (S), but sand percentage is low (&lt;15%%). Classification may be borderline.</string>
+    <string name="ai_comment_gravel_warning">AI: USCS classified as Gravel (G), but gravel percentage is low (&lt;15%). Classification may be borderline.</string>
+    <string name="ai_comment_sand_warning">AI: USCS classified as Sand (S), but sand percentage is low (&lt;15%). Classification may be borderline.</string>
     <string name="ai_comment_grading_missing">AI: Soil is Well-Graded (W), but grading coefficients (Cu, Cc) could not be calculated. Check D10, D30, D60 values.</string>
     <string name="ai_comment_grading_mismatch">AI: Soil is Poorly-Graded (P), but grading coefficients (Cu, Cc) meet requirements for Well-Graded. Please verify calculations.</string>
     <string name="ai_comment_ch_low_pi">AI: Soil classified as A-7-6 or CH, but Plasticity Index seems low (&lt;30) for this class. Verify Atterberg Limits.</string>
     <string name="ai_comment_a4_high_pi">AI: Soil classified as A-4 (silty), but Plasticity Index (&gt;10) is in the range of A-6 (clayey). Verify Atterberg Limits.</string>
-    <string name="ai_comment_fines_no_atterberg">AI: Fines content is high (&gt;35%%), but Atterberg Limits were not provided. Classification is incomplete and likely incorrect.</string>
+    <string name="ai_comment_fines_no_atterberg">AI: Fines content is high (&gt;35%), but Atterberg Limits were not provided. Classification is incomplete and likely incorrect.</string>
     <string name="ai_comment_default">AI: Classification results appear consistent with input data.</string>
 
     <!-- Example Data Descriptions -->
@@ -755,28 +774,29 @@
     <string name="rep_tested_by">Tested By</string>
     <string name="rep_sampled_by">Sampled By</string>
     <string name="rep_sieve_size_mm">Size (mm)</string>
-    <string name="rep_percent_ret">%% Ret</string>
-    <string name="rep_percent_pass">%% Pass</string>
+    <string name="rep_percent_ret">% Ret</string>
+    <string name="rep_percent_pass">% Pass</string>
     <string name="rep_axis_x">Sieve Size / Grain Diameter (mm)</string>
-    <string name="rep_axis_y">Percent Passing (%%)</string>
+    <string name="rep_axis_y">Percent Passing (%)</string>
     <string name="rep_classification_title">Classification</string>
     <string name="rep_remarks_title">Remarks</string>
     <string name="aashto_label">AASHTO Classification</string>
     <string name="material_type_label">Type of Material</string>
     <string name="subgrade_rating_label">Subgrade Rating</string>
-    <string name="mat_granular">Granular Materials (35%% or less passing No.200)</string>
-    <string name="mat_silt_clay">Silt-Clay Materials (&gt;35%% passing No.200)</string>
+    <string name="mat_granular">Granular Materials (35% or less passing No.200)</string>
+    <string name="mat_silt_clay">Silt-Clay Materials (&gt;35% passing No.200)</string>
     <string name="rate_excellent_good">Excellent to Good</string>
     <string name="rate_fair_poor">Fair to Poor</string>
     <string name="desc_stone_fragments">Stone Fragments, Gravel and Sand</string>
     <string name="desc_fine_sand">Fine Sand</string>
     <string name="desc_silty_clayey_gravel">Silty or Clayey Gravel and Sand</string>
     <string name="desc_silty_soils">Silty Soils</string>
-    <string name="desc_clayey_soils">Clayey Soils</string>
+    <string name="desc_clayey_soils">Terrestrial Clay Soils</string>
     <string name="desc_clayey_high_plasticity">Clayey Soils (High Plasticity)</string>
 
     <!-- General Error & Info Messages -->
     <string name="error_at_least_two_points">At least two data points are required.</string>
+    <string name="error_invalid_proving_ring">Invalid proving ring factor. Please enter a positive number.</string>
     <string name="error_at_least_one_point">At least one data point is required.</string>
     <string name="error_at_least_three_points_proctor">At least 3 points are required to calculate the Proctor curve.</string>
     <string name="error_regression_failed">Calculation failed. Cannot fit a valid curve to the data points.</string>
@@ -794,7 +814,7 @@
     <string name="error_fill_all_deformations">Please enter resilient deformation values for all 15 sequences.</string>
     <string name="error_project_id_missing">Error: Project ID is missing. Returning to dashboard.</string>
     <string name="error_borehole_id_missing">Error: Borehole ID is missing. Cannot save report.</string>
-    <string name="warning_high_material_loss">Warning: Material loss exceeds 2%%!</string>
+    <string name="warning_high_material_loss">Warning: Material loss exceeds 2%!</string>
     <string name="error_calculation_failed">Error: Calculation failed. Check input.</string>
     <string name="report_saved_success">Report saved successfully!</string>
     <string name="cbr_calc_success">Calculation successful.</string>
@@ -850,11 +870,11 @@
     <string name="download">Download</string>
     <string name="map_not_ready_yet">Map not ready yet, please try again</string>
     <string name="no_data_to_export">No data to export</string>
-    <string name="speak_to_search">Speak to search...</string>
+    <string name="speak_to_search">Speak to search&#8230;</string>
     <string name="menu">Menu</string>
     <string name="voice_search">Voice Search</string>
     <string name="toggle_map_view">Toggle Map View</string>
-    <string name="result_prefix">Result: %s %%</string>
+    <string name="result_prefix">Result: %s %</string>
     <string name="validation_status">Validation Status</string>
     <string name="collapse">Collapse</string>
     <string name="expand">Expand</string>
@@ -863,8 +883,8 @@
     <string name="sieve_limits_title">Sieve Limits</string>
     <string name="add_limit_btn">Add Limit</string>
     <string name="size_mm_label">Size (mm)</string>
-    <string name="min_passing_short">Min %%</string>
-    <string name="max_passing_short">Max %%</string>
+    <string name="min_passing_short">Min %</string>
+    <string name="max_passing_short">Max %</string>
     <string name="delete">Delete</string>
 
     <!-- Strings from SieveAnalysisScreenImproved.kt -->
@@ -904,7 +924,7 @@
 
     <!-- Strings from SieveLogic.kt -->
     <string name="sieve_1_inch">1"</string>
-    <string name="sieve_3_4_inch">3/4"</string>
+    <string name="sieve_3_4_inch">¾"</string>
     <string name="sieve_3_8_inch">3/8"</string>
     <string name="sieve_no_4">#4</string>
     <string name="sieve_no_10">#10</string>
@@ -915,14 +935,13 @@
     <string name="sieve_no_200">#200</string>
     <string name="sieve_pan">Pan</string>
     <string name="sieve_2_inch">2"</string>
-    <string name="sieve_1_1_2_inch">1 1/2"</string>
-    <string name="sieve_1_2_inch">1/2"</string>
+    <string name="sieve_1_1_2_inch">1 ½"</string>
+    <string name="sieve_1_2_inch">½"</string>
     <string name="sieve_no_8">#8</string>
     <string name="sieve_no_16">#16</string>
     <string name="sieve_no_30">#30</string>
     <string name="sieve_no_50">#50</string>
     <string name="sieve_no_100">#100</string>
-    <string name="spec_astm_d1241_type1_base">ASTM D1241 Type I (Base)</string>
     <string name="commentary_well_graded">Gradation is WELL-GRADED. </string>
     <string name="commentary_poorly_graded">Gradation is POORLY-GRADED. </string>
     <string name="commentary_high_fines_moisture_sensitivity">High fines content suggests moisture sensitivity. </string>
@@ -931,7 +950,7 @@
     <string name="commentary_dominant_gravel_stability">Dominant gravel fraction suggests high stability when compacted. </string>
     <string name="spec_fail_message">Size %1$.2fmm: %2$s (Req: %3$.1f-%4$.1f)</string>
 
-    <!-- New strings for DashboardSheetContent -->
+    <!-- New strings from DashboardSheetContent -->
     <string name="laboratory_tests_title">Laboratory Tests</string>
     <string name="recent_projects_title">Recent Projects</string>
     <string name="view_all">View All</string>
@@ -946,7 +965,7 @@
     <string name="time">Time</string>
     <string name="r_corr">R(corr)</string>
     <string name="d_mm">D (mm)</string>
-    <string name="percent_finer">%% Finer</string>
+    <string name="percent_finer">% Finer</string>
     <string name="test_setup">Test Setup</string>
     <string name="soil_weight_ws">Weight of Dry Soil (Ws)</string>
     <string name="hydrometer_type">Hydrometer Type (151H/152H)</string>
@@ -955,6 +974,7 @@
     <string name="zero_cz">Zero Correction (Cz)</string>
     <string name="dispersing_cd">Dispersing Agent Correction (Cd)</string>
     <string name="calib_temp_c">Calibration Temp (°C)</string>
+    <string name="grain_size_distribution">Grain Size Distribution</string>
 
     <!-- Permeability Test -->
     <string name="calculate_k">Calculate Permeability (k)</string>
@@ -971,4 +991,192 @@
     <string name="initial_head_h1">Initial Head (h1) cm</string>
     <string name="final_head_h2">Final Head (h2) cm</string>
     <string name="permeability_k">Permeability (k)</string>
+    <string name="cbr_rating_very_good">Very good</string>
+
+
+    <!-- Strings for SaveAreaNameDialog -->
+    <string name="save_area_title">Save Area</string>
+    <string name="area_name_hint">Area Name</string>
+
+    <string name="back_to_list">Back to List</string>
+    <string name="toggle_map_icon_label">ToggleMapIcon</string>
+    <string name="ai_assistant">AI Assistant</string>
+    <string name="quick_test_with_en">Quick Test</string>
+    <string name="engineering_library">Engineering Library</string>
+    <string name="reports_archive">Reports Archive</string>
+    <string name="map_tools">Map Tools</string>
+    <string name="developer_info">Developer Info</string>
+    <string name="language_english">English</string>
+    <string name="language_arabic">Arabic</string>
+
+    <!-- New Strings for Fixes -->
+    <string name="pdf_export_success">PDF Export Successful</string>
+    <string name="pdf_export_unavailable">PDF export is currently unavailable.</string>
+    <string name="open">Open</string>
+    <string name="export_to_pdf">Export to PDF</string>
+    <string name="error_invalid_values">Please enter valid, non-zero values.</string>
+    <string name="specification">Specification</string>
+
+    <!-- Errors -->
+    <string name="error_borehole_not_found">Borehole not found.</string>
+    <string name="error_project_not_found">Project not found.</string>
+    <string name="error_failed_save_pdf">Failed to save PDF to Downloads.</string>
+
+    <!-- Report Summary -->
+    <string name="summary_loss_format">Loss: %1$.1f%</string>
+    <string name="summary_no_results">No results</string>
+
+    <!-- Example Data -->
+    <string name="example_sample_no">CL-Ex-001</string>
+    <string name="example_sample_description">Gravely Soil</string>
+    <string name="example_depth">1.0m</string>
+
+    <!-- File Names -->
+    <string name="file_clay_lumps_temp">ClayLumps_%1$d.pdf</string>
+    <string name="file_clay_lumps_report">ClayLumps_Report_%1$s.pdf</string>
+
+    <!-- Folder -->
+    <string name="folder_soillab">SoilLab</string>
+
+    <!-- New strings for LAAbrasionScreen -->
+    <string name="la_abrasion_astm_standard">ASTM C131</string>
+    <string name="back_button_description">Back</string>
+    <string name="edit_header_button_description">Edit Header</string>
+    <string name="save_button_description">Save</string>
+    <string name="open_report_chooser_title">Open Report</string>
+    <string name="export_failed_message">Export failed: %s</string>
+    <string name="export_pdf_button_description">Export PDF</string>
+    <string name="close_button_description">Close</string>
+    <string name="test_data_section_title">Test Data</string>
+    <string name="grading_label">Grading (A, B, C, D)</string>
+    <string name="initial_weight_label">Initial Weight (g)</string>
+    <string name="final_weight_label">Final Weight (g)</string>
+    <string name="spec_limit_label">Spec. Limit (%)</string>
+    <string name="results_section_title">Results</string>
+    <string name="percentage_loss_label">Percentage Loss</string>
+    <string name="status_pass">PASS</string>
+    <string name="status_fail">FAIL</string>
+    <string name="status_text">Status: %s</string>
+    <string name="percentage_value_format">%</string>
+
+
+    <!-- New strings for LAAbrasionViewModel -->
+    <string name="error_unknown_occurred">An unknown error occurred.</string>
+    <string name="la_abrasion_report_temp_filename">LAAbrasion_Report_%1$d.pdf</string>
+    <string name="la_abrasion_report_public_filename">LAAbrasion_Report_%1$s.pdf</string>
+    <string name="mime_type_pdf">application/pdf</string>
+    <string name="soil_lab_directory">/SoilLab</string>
+    <string name="error_summary_no_result">Cannot create summary without a result</string>
+    <string name="la_abrasion_summary_loss">Loss: %1$s%% (%2$s)</string>
+    <string name="example_grading_b">B</string>
+    <string name="example_initial_weight">5000</string>
+    <string name="example_final_weight">3500</string>
+    <string name="example_spec_limit">40</string>
+
+    <!-- New strings for ParticleShapeScreen -->
+    <string name="astm_d4791_url">https://drive.google.com/drive/folders/1KqKfN6a82hw_gRoGJnTdrwm5W-RnO6WU?usp=drive_link</string>
+    <string name="astm_d4791_tooltip">ASTM D4791</string>
+    <string name="open_specification_description">Open Specification</string>
+    <string name="open_pdf_chooser_title">Open PDF</string>
+    <string name="initial_weight_label_g">Initial Weight (g)</string>
+    <string name="final_weight_label_g">Final Weight (g)</string>
+
+    <string name="weight_exceeding_ratio_label">Weight Exceeding Ratio (g)</string>
+    <string name="spec_limit_label_percent">Specification Limit (%)</string>
+    <string name="particle_shape_report_temp_filename">ParticleShape_%1$d.pdf</string>
+    <string name="particle_shape_report_public_filename">PS_Report_%1$s.pdf</string>
+
+    <!-- New strings for ParticleShapeViewModel -->
+    <string name="example_ratio">3:1</string>
+    <string name="example_initial_weight_ps">2500.0</string>
+    <string name="example_weight_exceeding_ratio">185.0</string>
+    <string name="example_spec_limit_ps">15</string>
+    <string name="particle_shape_summary_text">%1$s: %2$s%%</string>
+
+    <!-- Top Bar -->
+    <string name="technical_library_title_ar">Engineering Library</string>
+    <string name="technical_library_title_en">Technical Library</string>
+    <string name="back">Back</string>
+
+    <!-- Search -->
+    <string name="search_library_hint">Search for a book, specification, or test...</string>
+
+    <!-- Categories -->
+    <string name="category_all">All</string>
+    <string name="category_soil">Soil</string>
+    <string name="category_concrete">Concrete</string>
+    <string name="category_asphalt">Asphalt</string>
+    <string name="category_codes">Codes</string>
+
+    <!-- Empty State -->
+    <string name="no_results">No matching results found</string>
+
+    <!-- Resource Types -->
+    <string name="type_pdf">PDF</string>
+    <string name="type_website">Website</string>
+    <string name="type_video">Video</string>
+    <string name="type_native_guide">Guide</string>
+
+    <!-- Mock Data -->
+    <string name="mock_soil_guide_title">Comprehensive Soil Testing Guide</string>
+    <string name="mock_soil_guide_author">Soil Master Team</string>
+    <string name="mock_soil_guide_desc">Detailed explanation of all soil tests.</string>
+
+    <string name="mock_proctor_title">ASTM D1557 - Proctor</string>
+    <string name="mock_proctor_author">ASTM International</string>
+    <string name="mock_proctor_desc">Standard specification for modified Proctor test.</string>
+
+    <string name="mock_aci_title">Concrete Mix Design</string>
+    <string name="mock_aci_author">ACI Committee</string>
+    <string name="mock_aci_desc">ACI method for mix design.</string>
+
+    <string name="mock_asphalt_title">Asphalt Defects and Treatment</string>
+    <string name="mock_asphalt_author">Ministry of Transport</string>
+    <string name="mock_asphalt_desc">Illustrated guide for pavement defects.</string>
+
+    <string name="mock_atterberg_title">Atterberg Limits</string>
+    <string name="mock_atterberg_author">Practical Guide</string>
+    <string name="mock_atterberg_desc">How to determine liquid and plastic limits.</string>
+
+    <string name="mock_ecp_title">Egyptian Concrete Code</string>
+    <string name="mock_ecp_author">Housing and Building Research Center</string>
+    <string name="mock_ecp_desc">Egyptian code for design and execution of concrete structures.</string>
+
+    <string name="mock_site_title">Site Acceptance Requirements</string>
+    <string name="mock_site_author">Quality Control</string>
+    <string name="mock_site_desc">Pre-pour checklist.</string>
+
+    <!-- SandEquivalentScreen -->
+    <string name="astm_d2419">ASTM D2419</string>
+    <string name="specification_limit_percentage_label">حد المواصفة (٪)</string>
+    <string name="reading_number">القراءة رقم %1$d</string>
+    <string name="remove_button_description">إزالة</string>
+    <string name="clay_reading_label">قراءة الطين</string>
+    <string name="sand_reading_label">قراءة الرمل</string>
+    <string name="sand_eq_average_result_value">%.1f%% (المسجل: %d%%)</string>
+
+    <!-- AggregateSgScreen -->
+    <string name="agg_sg_astm_standard">ASTM C127 / C128</string>
+    <string name="file_agg_sg_report">Aggregate_SG_Report_%1$s.pdf</string>
+
+    <!-- SoundnessScreen -->
+    <string name="solution_type_label">Solution Type</string>
+    <string name="fractions_data_title">Fractions Data</string>
+    <string name="pdf_export_maintenance">PDF Export is currently under maintenance.</string>
+
+    <!-- SandEquivalentViewModel -->
+    <string name="file_sand_eq_report">SE_Report_%1$s.pdf</string>
+    <string name="geotechnical_assistant">Your Geotechnical Assistant</string>
+    <string name="quick_ai_analysis">Quick AI Analysis</string>
+
+    <string name="close_map">Close Map</string>
+    <string name="map_banner_title">خريطة مواقع المشاريع</string>
+    <string name="map_banner_subtitle">انقر لعرض جميع الجسّات بشكل تفاعلي</string>
+    <string name="open_map">Open Map</string>
+    <string name="open_drawer">Open drawer</string>
+    <string name="cbr_standard_astm">ASTM</string>
+    <string name="cbr_standard_aashto">AASHTO</string>
+    <string name="error_cbr_too_high">CBR value seems too high. Please check input data.</string>
+
+
 </resources>
