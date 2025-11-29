@@ -18,8 +18,7 @@ import com.example.soillab.sieveanalysis.repo.SieveRepositoryImpl
 import com.example.soillab.liquidlimittest.repo.AtterbergRepository
 import com.example.soillab.liquidlimittest.repo.AtterbergRepositoryImpl
 
-import com.example.soillab.hydrometer.repo.HydrometerRepository
-import com.example.soillab.hydrometer.repo.HydrometerRepositoryImpl
+// import com.example.soillab.hydrometer.repo.HydrometerRepository // Removed, as it's a concrete class with @Inject constructor
 
 import com.example.soillab.specificgravity.repo.SpecificGravityRepository
 import com.example.soillab.specificgravity.repo.SpecificGravityRepositoryImpl
@@ -57,8 +56,8 @@ import com.example.soillab.permeability.repo.PermeabilityRepositoryImpl
 import com.example.soillab.aggregate.repo.AggregatePropertiesRepository
 import com.example.soillab.aggregate.repo.AggregatePropertiesRepositoryImpl
 
-import com.example.soillab.aggquality.repo.AggQualityRepository
-import com.example.soillab.aggquality.repo.AggQualityRepositoryImpl
+import com.example.soillab.aggquality.repo.AggregateQualityRepository
+import com.example.soillab.aggquality.repo.AggregateQualityRepositoryImpl
 
 import com.example.soillab.strength.repo.MaterialStrengthRepository
 import com.example.soillab.strength.repo.MaterialStrengthRepositoryImpl
@@ -68,6 +67,13 @@ import com.example.soillab.resilientmodulus.repo.ResilientModulusRepositoryImpl
 
 import com.example.soillab.fwd.repo.FwdRepository
 import com.example.soillab.fwd.repo.FwdRepositoryImpl
+import com.example.soillab.repository.BoreholeReportRepository
+import com.example.soillab.repository.BoreholeReportRepositoryImpl
+import com.example.soillab.aggregate.repo.AggregateUnitWeightRepository
+import com.example.soillab.aggregate.repo.AggregateUnitWeightRepositoryImpl
+// import com.example.soillab.directshear.repo.DirectShearRepositoryImpl // Already imported in the import section
+import com.example.soillab.relativesandtest.repo.RelativeDensityRepository
+import com.example.soillab.relativesandtest.repo.RelativeDensityRepositoryImpl
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -88,6 +94,12 @@ abstract class RepositoryModule {
     abstract fun bindReportsRepository(
         impl: ReportsRepositoryImpl
     ): ReportsRepository
+    
+    @Binds
+    @Singleton
+    abstract fun bindBoreholeReportRepository(
+        impl: BoreholeReportRepositoryImpl
+    ): BoreholeReportRepository
 
     // -----------------------------------------------------------
     // 2. تصنيف التربة (Classification)
@@ -105,11 +117,11 @@ abstract class RepositoryModule {
         impl: AtterbergRepositoryImpl
     ): AtterbergRepository
 
-    @Binds
-    @Singleton
-    abstract fun bindHydrometerRepository(
-        impl: HydrometerRepositoryImpl
-    ): HydrometerRepository
+    // @Binds // Removed, as HydrometerRepository is a concrete class with @Inject constructor
+    // @Singleton
+    // abstract fun bindHydrometerRepository(
+    //     impl: HydrometerRepositoryImpl
+    // ): HydrometerRepository
 
     @Binds
     @Singleton
@@ -150,6 +162,12 @@ abstract class RepositoryModule {
     abstract fun bindOversizeCorrectionRepository(
         impl: OversizeCorrectionRepositoryImpl
     ): OversizeCorrectionRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRelativeDensityRepository(
+        impl: RelativeDensityRepositoryImpl
+    ): RelativeDensityRepository
 
     // -----------------------------------------------------------
     // 4. قوة القص والجيوتقنية (Shear Strength & Geotechnical)
@@ -197,9 +215,9 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindAggQualityRepository(
-        impl: AggQualityRepositoryImpl
-    ): AggQualityRepository
+    abstract fun bindAggregateQualityRepository(
+        impl: AggregateQualityRepositoryImpl
+    ): AggregateQualityRepository
 
     @Binds
     @Singleton
@@ -218,4 +236,10 @@ abstract class RepositoryModule {
     abstract fun bindFwdRepository(
         impl: FwdRepositoryImpl
     ): FwdRepository
+    
+    @Binds
+    @Singleton
+    abstract fun bindAggregateUnitWeightRepository(
+        impl: AggregateUnitWeightRepositoryImpl
+    ): AggregateUnitWeightRepository
 }

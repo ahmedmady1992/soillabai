@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 data class OrganizationProfile(
     @PrimaryKey val id: Int = 0,
     val organizationName: String = "Soil Master", // ✅ تم اعتماد هذا الاسم بدلاً من name
-
+    val logoPath: String? = null,
     val clientTitle: String = "Kingdom of Saudi Arabia\nMinistry of Transport",
     val clientName: String = "General Dept. of Quality",
     val clientLogoUri: String? = null,

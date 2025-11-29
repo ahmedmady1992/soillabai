@@ -1,51 +1,40 @@
-
 package com.example.soillab.cbr
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.soillab.R
 import com.example.soillab.data.TestInfo
 import com.example.soillab.project.BoreholeContextSelector
 import com.example.soillab.project.ProjectViewModel
-import com.example.soillab.reports.CBRReportRenderer
 import com.example.soillab.ui.components.*
-import com.example.soillab.ui.theme.Green500
-import com.example.soillab.ui.theme.Yellow500
+import com.example.soillab.util.RewardedAdManager
 import com.github.mikephil.charting.charts.LineChart
-import com.github.mikephil.charting.components.LimitLine
 import com.github.mikephil.charting.components.XAxis
 import com.github.mikephil.charting.data.Entry
 import com.github.mikephil.charting.data.LineData
@@ -61,58 +50,48 @@ import java.util.*
 fun CBRTestScreenImproved(
     viewModel: CBRViewModel,
     projectViewModel: ProjectViewModel,
-    reportIdToLoad: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var isExporting by remember { mutableStateOf(false) }
 
     var showBoreholeSelector by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val chart = remember { mutableStateOf<LineChart?>(null) }
-
-
-    LaunchedEffect(Unit) {
-        viewModel.onRequestBoreholeLink.collect { showBoreholeSelector = true }
-    }
-     LaunchedEffect(Unit) {
-        viewModel.userMessage.collect { msgId ->
-            msgId?.let { snackbarHostState.showSnackbar(context.getString(it)) }
-        }
-    }
 
     if (showBoreholeSelector) {
         BoreholeContextSelector(
             viewModel = projectViewModel,
             sheetState = sheetState,
             onDismiss = { showBoreholeSelector = false },
-            onBoreholeSelected = { _, borehole ->
-                viewModel.onBoreholeSelected(borehole)
+            onBoreholeSelected = { project, borehole ->
+                viewModel.onBoreholeSelected(project, borehole)
                 showBoreholeSelector = false
             },
             onBoreholeCreated = { borehole ->
-                viewModel.onBoreholeSelected(borehole)
+                viewModel.onBoreholeCreated(borehole)
                 showBoreholeSelector = false
             }
         )
     }
 
-    LaunchedEffect(reportIdToLoad) {
-        viewModel.loadReportForEditing(reportIdToLoad)
+    LaunchedEffect(Unit) {
+        RewardedAdManager.loadAd(context)
+        viewModel.userMessage.collect { messageRes ->
+            messageRes?.let {
+                Toast.makeText(context, context.getString(it), Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             CBRDrawerContent(
-                testInfo = uiState.parameters.testInfo,
-                onTestInfoChange = { newInfo ->
-                    viewModel.onParamsChange(uiState.parameters.copy(testInfo = newInfo))
-                },
+                testInfo = uiState.testInfo,
+                onTestInfoChange = { viewModel.onTestInfoChange(it) },
                 onCloseDrawer = { scope.launch { drawerState.close() } }
             )
         }
@@ -120,74 +99,125 @@ fun CBRTestScreenImproved(
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text("CBR Test", fontWeight = FontWeight.Bold) },
-                    navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                    title = { Text(stringResource(R.string.cbr_title), fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    },
                     actions = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Outlined.EditNote, "Edit Header")
-                        }
-                        IconButton(onClick = { viewModel.saveReport() }) {
-                            Icon(Icons.Default.Save, "Save")
-                        }
-                        IconButton(onClick = {
-                            val report = viewModel.getCurrentReport()
-                            if(report != null) {
-                                val chartBitmap = chart.value?.chartBitmap
-                                CBRReportRenderer.createPdf(context, report, projectViewModel.uiState.value.currentProject, chartBitmap)
-                            } else {
-                                Toast.makeText(context, "Please save the report first", Toast.LENGTH_SHORT).show()
+                        val url = "https://drive.google.com/drive/folders/1_XppFIOG1X7fGOC0l4sSG-wzaLz7RKYg?usp=drive_link"
+                        val intent = remember { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text("ASTM D1883")
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            TextButton(onClick = { context.startActivity(intent) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.LibraryBooks,
+                                    contentDescription = "Open Specification",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.specification))
                             }
-                        }) {
-                            Icon(Icons.Default.PictureAsPdf, "Export PDF")
                         }
+
+                        IconButton(
+                            onClick = {
+                                val activity = context as Activity
+                                RewardedAdManager.showAd(activity) {
+                                    isExporting = true
+                                    viewModel.exportToPdf(
+                                        onComplete = { uri ->
+                                            isExporting = false
+                                            val pdfIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(uri, "application/pdf")
+                                                flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                            }
+                                            context.startActivity(pdfIntent)
+                                        },
+                                        onError = { msg ->
+                                            isExporting = false
+                                            Toast.makeText(context, "Error: $msg", Toast.LENGTH_LONG).show()
+                                        }
+                                    )
+                                }
+                            },
+                            enabled = !isExporting && uiState.result != null
+                        ) {
+                            if (isExporting) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            else Icon(Icons.Default.PictureAsPdf, contentDescription = "Export PDF")
+                        }
+
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.edit_report_header))
+                        }
+                        IconButton(onClick = { viewModel.saveTest() }) { Icon(Icons.Default.Save, contentDescription = "Save") }
                     }
                 )
-            },
-            snackbarHost = { SnackbarHost(snackbarHostState) }
+            }
         ) { padding ->
             LazyColumn(
                 modifier = Modifier
-                    .padding(padding)
                     .fillMaxSize()
-                    .padding(16.dp),
+                    .padding(padding)
+                    .background(MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
-                     SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
-                         IdentityRow(
-                             label = stringResource(R.string.location_bh),
-                             value = uiState.selectedBorehole?.boreholeName ?: stringResource(R.string.not_linked),
-                             onAction = { viewModel.requestBoreholeLink() },
-                             actionIcon = if (uiState.selectedBorehole == null) Icons.Default.Link else Icons.Default.LinkOff
-                         )
-                    }
-                }
-                item { InputAndParametersSection(viewModel, uiState) }
-
-                if (uiState.points.isNotEmpty()) {
-                    item { DataPointsList(uiState.points, viewModel::removePoint) }
-                }
-
-                item { ActionButtons(onCompute = viewModel::computeCBR, onLoadExample = viewModel::loadExampleData) }
-
-                if (uiState.result != null) {
-                    item {
-                        CbrChart(
-                            points = uiState.points,
-                            correctedPoints = uiState.correctedPoints,
-                            onValueSelected = viewModel::onChartValueSelected,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(300.dp)
-                                .padding(vertical = 16.dp),
-                            onChartInitialized = { chart.value = it }
+                    SectionCard(title = stringResource(R.string.project_identifiers), icon = Icons.Outlined.Business) {
+                        IdentityRow(
+                            label = stringResource(R.string.location_bh),
+                            value = if (uiState.testInfo.boreholeNo.isNotEmpty()) uiState.testInfo.boreholeNo else stringResource(R.string.not_linked),
+                            onAction = { showBoreholeSelector = true },
+                            actionIcon = if (uiState.boreholeId != null) Icons.Default.LinkOff else Icons.Default.Link
                         )
                     }
-                    item {
-                        ResultSection(uiState.result!!, uiState.requiredCbr, viewModel::onRequiredCbrChange)
-                    }
-                    uiState.result?.insights?.let { insights ->
-                       item { EngineeringPropertiesPanel(insights, uiState.result!!) }
+                }
+                item {
+                    CBRInputParametersPanel(
+                        uiState = uiState,
+                        onMoistureContentChange = viewModel::onMoistureContentChange,
+                        onDryDensityChange = viewModel::onDryDensityChange,
+                        onSurchargeWeightChange = viewModel::onSurchargeWeightChange,
+                        onSoakingTimeChange = viewModel::onSoakingTimeChange,
+                        onRefLoad25Change = viewModel::onRefLoad25Change,
+                        onRefLoad50Change = viewModel::onRefLoad50Change,
+                        onProvingRingFactorChange = viewModel::onProvingRingFactorChange,
+                        onTestPurposeChange = viewModel::onTestPurposeChange
+                    )
+                }
+                item {
+                    CBRDataEntryPanel(
+                        uiState = uiState,
+                        onPenChange = viewModel::onPenetrationChange,
+                        onDialChange = viewModel::onDialReadingChange,
+                        onAddPoint = viewModel::addPoint,
+                        onRemovePoint = viewModel::removePoint
+                    )
+                }
+                item {
+                    ActionButtons(
+                        onCompute = viewModel::computeCBR,
+                        onLoadExample = viewModel::loadExampleData
+                    )
+                }
+                item {
+                    AnimatedVisibility(visible = uiState.result != null) {
+                        uiState.result?.let { result ->
+                            CBRResultsSection(
+                                result = result,
+                                points = uiState.points,
+                                correctedPoints = uiState.correctedPoints,
+                                onValueSelected = viewModel::onChartValueSelected,
+                                highlightedText = uiState.highlightedValue
+                            )
+                        }
                     }
                 }
             }
@@ -216,7 +246,7 @@ fun CBRDrawerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.report_header_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, "Close") }
+                IconButton(onClick = onCloseDrawer) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_drawer)) }
             }
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
@@ -227,67 +257,86 @@ fun CBRDrawerContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InputAndParametersSection(viewModel: CBRViewModel, uiState: CBRUiState) {
-    var purposeMenuExpanded by remember { mutableStateOf(false) }
-
-    SectionCard(title = stringResource(R.string.cbr_input_parameters), icon = Icons.Outlined.Tune) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-             ExposedDropdownMenuBox(
-                expanded = purposeMenuExpanded,
-                onExpandedChange = { purposeMenuExpanded = !purposeMenuExpanded }
-            ) {
-                OutlinedTextField(
-                    value = stringResource(id = uiState.parameters.testPurpose.displayNameResId),
-                    onValueChange = {}, readOnly = true,
-                    label = { Text(stringResource(R.string.test_purpose_label)) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = purposeMenuExpanded) },
-                    modifier = Modifier.menuAnchor().fillMaxWidth()
-                )
-                ExposedDropdownMenu(expanded = purposeMenuExpanded, onDismissRequest = { purposeMenuExpanded = false }) {
-                    TestPurpose.entries.forEach { purpose ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(purpose.displayNameResId)) },
-                            onClick = { viewModel.onTestPurposeChange(purpose); purposeMenuExpanded = false }
-                        )
-                    }
-                }
-            }
-
-            NeuralInput(uiState.parameters.provingRingFactor, { viewModel.onParamsChange(uiState.parameters.copy(provingRingFactor = it)) }, stringResource(R.string.proving_ring_factor))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NeuralInput(uiState.parameters.moistureContent, { viewModel.onParamsChange(uiState.parameters.copy(moistureContent = it)) }, stringResource(R.string.moisture_percent), Modifier.weight(1f))
-                NeuralInput(uiState.parameters.dryDensity, { viewModel.onParamsChange(uiState.parameters.copy(dryDensity = it)) }, stringResource(R.string.dry_density), Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NeuralInput(uiState.parameters.surchargeWeight, { viewModel.onParamsChange(uiState.parameters.copy(surchargeWeight = it)) }, stringResource(R.string.surcharge_kg), Modifier.weight(1f))
-                NeuralInput(uiState.parameters.soakingTime, { viewModel.onParamsChange(uiState.parameters.copy(soakingTime = it)) }, stringResource(R.string.soaking_days), Modifier.weight(1f))
-            }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                NeuralInput(uiState.penetrationInput, viewModel::onPenetrationChange, stringResource(R.string.penetration_mm), Modifier.weight(1f))
-                NeuralInput(uiState.dialReadingInput, viewModel::onDialReadingChange, stringResource(R.string.dial_reading), Modifier.weight(1f))
-                Button(onClick = viewModel::addPoint, modifier = Modifier.padding(top = 20.dp)) {
-                    Icon(Icons.Default.Add, stringResource(R.string.add_point))
-                }
-            }
-        }
-    }
-}
-
-
-@Composable
-fun DataPointsList(points: List<CBRDataPoint>, onRemove: (CBRDataPoint) -> Unit) {
-    SectionCard(title = stringResource(R.string.data_points), icon = Icons.AutoMirrored.Outlined.ListAlt) {
-        Column {
-            points.forEach { point ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.data_point_display, point.penetration, point.load),
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurface
+fun CBRInputParametersPanel(
+    uiState: CbrUiState,
+    onMoistureContentChange: (String) -> Unit,
+    onDryDensityChange: (String) -> Unit,
+    onSurchargeWeightChange: (String) -> Unit,
+    onSoakingTimeChange: (String) -> Unit,
+    onRefLoad25Change: (String) -> Unit,
+    onRefLoad50Change: (String) -> Unit,
+    onProvingRingFactorChange: (String) -> Unit,
+    onTestPurposeChange: (TestPurpose) -> Unit
+) {
+    DataPanel(title = stringResource(R.string.cbr_input_parameters)) {
+        var purposeExpanded by remember { mutableStateOf(false) }
+        ExposedDropdownMenuBox(expanded = purposeExpanded, onExpandedChange = { purposeExpanded = !purposeExpanded }) {
+            OutlinedTextField(
+                value = stringResource(uiState.testPurpose.displayNameResId),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(stringResource(R.string.test_purpose_label)) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = purposeExpanded) },
+                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth()
+            )
+            ExposedDropdownMenu(expanded = purposeExpanded, onDismissRequest = { purposeExpanded = false }) {
+                TestPurpose.entries.forEach { purpose ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(purpose.displayNameResId)) },
+                        onClick = { 
+                            onTestPurposeChange(purpose)
+                            purposeExpanded = false 
+                        }
                     )
-                    IconButton(onClick = { onRemove(point) }) {
-                        Icon(Icons.Default.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        NeuralInput(value = uiState.provingRingFactor, onValueChange = onProvingRingFactorChange, label = stringResource(R.string.proving_ring_factor), keyboardType = KeyboardType.Decimal)
+        
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+             NeuralInput(value = uiState.refLoad25, onValueChange = onRefLoad25Change, label = "Ref Load 2.5mm (kN)", modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+             NeuralInput(value = uiState.refLoad50, onValueChange = onRefLoad50Change, label = "Ref Load 5.0mm (kN)", modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuralInput(value = uiState.moistureContent, onValueChange = onMoistureContentChange, label = stringResource(R.string.moisture_percent), modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = uiState.dryDensity, onValueChange = onDryDensityChange, label = stringResource(R.string.dry_density), modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuralInput(value = uiState.surchargeWeight, onValueChange = onSurchargeWeightChange, label = stringResource(R.string.surcharge_kg), modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = uiState.soakingTime, onValueChange = onSoakingTimeChange, label = stringResource(R.string.soaking_days), modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+        }
+    }
+}
+
+@Composable
+fun CBRDataEntryPanel(
+    uiState: CbrUiState,
+    onPenChange: (String) -> Unit,
+    onDialChange: (String) -> Unit,
+    onAddPoint: () -> Unit,
+    onRemovePoint: (CbrUiDataPoint) -> Unit
+) {
+    DataPanel(title = stringResource(R.string.data_points)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuralInput(value = uiState.penetrationInput, onValueChange = onPenChange, label = stringResource(R.string.penetration_mm), modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+            NeuralInput(value = uiState.dialReadingInput, onValueChange = onDialChange, label = stringResource(R.string.dial_reading), modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+        }
+        Button(onClick = onAddPoint, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = uiState.penetrationInput.isNotBlank() && uiState.dialReadingInput.isNotBlank()) {
+            Icon(Icons.Default.Add, null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.add_point))
+        }
+        if (uiState.points.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            Column(modifier = Modifier.heightIn(max = 200.dp)) {
+                uiState.points.forEach { point ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                         // Note: In UI, 'load' here is still dial reading until saved/computed
+                        Text(text = "Pen: ${point.penetration} mm, Dial: ${point.load}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        IconButton(onClick = { onRemovePoint(point) }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
@@ -296,118 +345,75 @@ fun DataPointsList(points: List<CBRDataPoint>, onRemove: (CBRDataPoint) -> Unit)
 }
 
 @Composable
-fun ResultSection(result: CBRCalculationResult, requiredCbr: String, onRequiredCbrChange: (String) -> Unit) {
-    val requiredCbrValue = requiredCbr.toDoubleOrNull()
-    val isPass = requiredCbrValue != null && result.finalCbrValue >= requiredCbrValue
-    SectionCard(title = stringResource(R.string.cbr_analysis_results), icon = Icons.Default.Analytics) {
-         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            NeuralInput(requiredCbr, onRequiredCbrChange, stringResource(R.string.required_cbr), Modifier.weight(1f))
-            if (requiredCbrValue != null) {
-                val (text, color) = if (isPass) (stringResource(R.string.pass) to Green500) else (stringResource(R.string.fail) to MaterialTheme.colorScheme.error)
-                Text(text, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.background(color, MaterialTheme.shapes.medium).padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        ResultDisplayWithInfo(
-            title = stringResource(R.string.final_cbr_value),
-            value = "${String.format(Locale.US, "%.1f", result.finalCbrValue)} %%",
-            infoTitleResId = R.string.info_final_cbr_title,
-            infoContentResId = R.string.info_final_cbr_content,
-            isPrimary = true,
-            valueColor = MaterialTheme.colorScheme.primary
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), modifier = Modifier.padding(vertical = 12.dp))
-        Text(stringResource(result.messageResId), color = if (result.messageResId == R.string.cbr_calc_warning_5mm) Yellow500 else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        ResultDisplay(stringResource(R.string.cbr_at_2_5), "${String.format(Locale.US, "%.1f", result.cbrAt2_5)} %%")
-        ResultDisplay(stringResource(R.string.cbr_at_5_0), "${String.format(Locale.US, "%.1f", result.cbrAt5_0)} %%")
-        ResultDisplay(stringResource(R.string.load_at_2_5), "${String.format(Locale.US, "%.3f", result.loadAt2_5)} kN")
-        ResultDisplay(stringResource(R.string.load_at_5_0), "${String.format(Locale.US, "%.3f", result.loadAt5_0)} kN")
-        ResultDisplayWithInfo(
-            title = stringResource(R.string.curve_corrected),
-            value = if (result.isCorrected) stringResource(R.string.yes) else stringResource(R.string.no),
-            infoTitleResId = R.string.info_corrected_title,
-            infoContentResId = R.string.info_corrected_content,
-            valueColor = if(result.isCorrected) Yellow500 else MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-fun EngineeringPropertiesPanel(insights: CBRInsights, result: CBRCalculationResult) {
-    SectionCard(title = stringResource(R.string.cbr_engineering_properties), icon = Icons.Outlined.Science) {
-        val ratingColor = try { Color(android.graphics.Color.parseColor(insights.ratingColorHex)) } catch (_: Exception) { MaterialTheme.colorScheme.primary }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.soil_quality_rating), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.weight(1f))
-            Text(stringResource(insights.qualityRatingResId), style = MaterialTheme.typography.titleMedium, color = Color.Black, modifier = Modifier.background(ratingColor, MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 4.dp))
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), modifier = Modifier.padding(vertical = 12.dp))
-        ResultDisplayWithInfo(insights.estimatedResilientModulus, stringResource(R.string.est_resilient_modulus), R.string.info_mr_title, R.string.info_mr_content)
-        if (insights.estimatedShearStrength != "0 - 0 kPa") {
-            ResultDisplayWithInfo(insights.estimatedShearStrength, stringResource(R.string.est_shear_strength), R.string.info_su_title, R.string.info_su_content)
-        }
-        result.predictedKValue?.let { kValue ->
-            ResultDisplayWithInfo("${String.format(Locale.US, "%.0f", kValue)} MN/m³", stringResource(R.string.est_subgrade_modulus), R.string.info_k_title, R.string.info_k_content)
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), modifier = Modifier.padding(vertical = 12.dp))
-        InsightCard(Icons.Default.Analytics, stringResource(R.string.curve_interpretation), stringResource(insights.curveInterpretationResId))
-        InsightCard(Icons.Default.Checklist, stringResource(R.string.primary_recommendation), stringResource(insights.primaryRecommendationResId))
-    }
-}
-
-@Composable
-fun CbrChart(
-    points: List<CBRDataPoint>,
+fun CBRResultsSection(
+    result: CbrResult,
+    points: List<CbrUiDataPoint>,
     correctedPoints: List<CBRDataPoint>?,
     onValueSelected: (Entry?) -> Unit,
-    modifier: Modifier = Modifier,
-    onChartInitialized: (LineChart) -> Unit
+    highlightedText: String?
 ) {
-    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        DataPanel(title = stringResource(R.string.cbr_analysis_results)) {
+            ResultDisplay(title = stringResource(R.string.final_cbr_value), value = "${String.format(Locale.US, "%.1f", result.finalCbrValue)}%", isPrimary = true)
+            Row {
+                ResultDisplay(title = stringResource(R.string.cbr_at_2_5), value = "${String.format(Locale.US, "%.1f", result.cbrAt2_5)}%", modifier = Modifier.weight(1f))
+                ResultDisplay(title = stringResource(R.string.cbr_at_5_0), value = "${String.format(Locale.US, "%.1f", result.cbrAt5_0)}%", modifier = Modifier.weight(1f))
+            }
+            if (result.isCorrectionApplied) {
+                Text(stringResource(R.string.curve_corrected), color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+            }
+        }
+        
+        Card(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+            Box(Modifier.fillMaxSize().padding(8.dp)) {
+                CBRChart(points, correctedPoints, onValueSelected)
+                highlightedText?.let {
+                    Surface(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f), shape = RoundedCornerShape(4.dp)) {
+                        Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
 
+@Composable
+fun CBRChart(points: List<CbrUiDataPoint>, corrected: List<CBRDataPoint>?, onValueSelected: (Entry?) -> Unit) {
+    val primaryColor = MaterialTheme.colorScheme.primary.toArgb()
+    val secondaryColor = MaterialTheme.colorScheme.secondary.toArgb()
+    
     AndroidView(
         factory = { ctx ->
             LineChart(ctx).apply {
-                description.text = context.getString(R.string.cbr_chart_title); description.textColor = onSurfaceVariantColor.toArgb()
-                axisRight.isEnabled = false; legend.textColor = onSurfaceVariantColor.toArgb()
-                setBackgroundColor(Color.Transparent.toArgb()); setNoDataText(context.getString(R.string.no_data_cbr_chart)); setNoDataTextColor(onSurfaceVariantColor.toArgb())
+                description.isEnabled = false
+                xAxis.position = XAxis.XAxisPosition.BOTTOM
+                axisRight.isEnabled = false
                 setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
                     override fun onValueSelected(e: Entry?, h: Highlight?) { onValueSelected(e) }
                     override fun onNothingSelected() { onValueSelected(null) }
                 })
-                axisLeft.apply { textColor = onSurfaceVariantColor.toArgb(); gridColor = onSurfaceVariantColor.copy(alpha = 0.2f).toArgb(); axisLineColor = onSurfaceVariantColor.toArgb(); axisMinimum = 0f }
-                xAxis.apply {
-                    position = XAxis.XAxisPosition.BOTTOM; textColor = onSurfaceVariantColor.toArgb(); gridColor = onSurfaceVariantColor.copy(alpha = 0.2f).toArgb(); axisLineColor = onSurfaceVariantColor.toArgb(); granularity = 1f; axisMinimum = 0f
-                    val ll25 = LimitLine(2.5f, "2.5 مم").apply { lineColor = Yellow500.toArgb(); lineWidth = 1.5f; enableDashedLine(10f, 10f, 0f); textColor = Yellow500.toArgb(); labelPosition = LimitLine.LimitLabelPosition.RIGHT_TOP }
-                    val ll50 = LimitLine(5.0f, "5.0 مم").apply { lineColor = Yellow500.toArgb(); lineWidth = 1.5f; enableDashedLine(10f, 10f, 0f); textColor = Yellow500.toArgb(); labelPosition = LimitLine.LimitLabelPosition.RIGHT_TOP }
-                    removeAllLimitLines(); addLimitLine(ll25); addLimitLine(ll50)
-                }
-                onChartInitialized(this)
             }
         },
         update = { chart ->
-            val originalEntries = points.map { Entry(it.penetration.toFloat(), it.load.toFloat()) }
-            val originalDataSet = LineDataSet(originalEntries, context.getString(R.string.cbr_original_curve)).apply {
-                lineWidth = 2f; circleRadius = 4f; setDrawValues(false); color = primaryColor.toArgb(); setCircleColor(primaryColor.toArgb())
+            val dataSets = mutableListOf<ILineDataSet>()
+            // Map UI points to Chart Entries. Note: UI load is dial reading, might need conversion for meaningful chart if not computed
+            val originalEntries = points.mapNotNull { p -> 
+                val x = p.penetration.toFloatOrNull()
+                val y = p.load.toFloatOrNull()
+                if(x != null && y != null) Entry(x, y) else null
             }
-            val dataSets = mutableListOf<ILineDataSet>(originalDataSet)
-            correctedPoints?.let { corrected ->
-                val correctedEntries = corrected.map { p -> Entry(p.penetration.toFloat(), p.load.toFloat()) }
-                val correctedDataSet = LineDataSet(correctedEntries, context.getString(R.string.cbr_corrected_curve)).apply {
-                    lineWidth = 2.0f; circleRadius = 3f; setDrawValues(false); color = primaryColor.toArgb(); setCircleColor(primaryColor.toArgb()); enableDashedLine(10f, 5f, 0f)
-                }
-                dataSets.add(correctedDataSet)
+            if(originalEntries.isNotEmpty()){
+                dataSets.add(LineDataSet(originalEntries, "Original").apply { color = primaryColor; setCircleColor(primaryColor); lineWidth = 2f })
             }
+            
+            corrected?.let {
+                val correctedEntries = it.map { p -> Entry(p.penetration.toFloat(), p.load.toFloat()) }
+                dataSets.add(LineDataSet(correctedEntries, "Corrected").apply { color = secondaryColor; setCircleColor(secondaryColor); lineWidth = 2f; enableDashedLine(10f, 5f, 0f) })
+            }
+            
             chart.data = LineData(dataSets)
             chart.invalidate()
         },
-        modifier = modifier
+        modifier = Modifier.fillMaxSize()
     )
 }

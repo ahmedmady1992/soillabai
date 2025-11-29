@@ -1,83 +1,67 @@
 package com.example.soillab.consolidation
 
-import com.example.soillab.data.*
-
-
-import kotlin.math.PI
+import com.example.soillab.data.FloatPair
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 
-// (دالة مدمجة في object SoilLogic الرئيسي)
-fun calculateConsolidation(data: ConsolidationData): ConsolidationResult? {
-    val h = data.sampleHeight.toDoubleOrNull()
-    val d = data.sampleDiameter.toDoubleOrNull()
-    val gs = data.specificGravity.toDoubleOrNull()
-    val w_initial = data.initialMoisture.toDoubleOrNull()?.div(100.0)
+fun calculateConsolidation(data: ConsolidationTestWithDetails): ConsolidationResult? {
+    val test = data.test
+    val readings = data.readings
 
-    if (h == null || d == null || gs == null || w_initial == null) return null
+    val h = test.data.sampleHeight.toDoubleOrNull()
+    val d = test.data.sampleDiameter.toDoubleOrNull()
+    val gs = test.data.specificGravity.toDoubleOrNull()
+    val wInitial = test.data.initialMoisture.toDoubleOrNull()?.div(100.0)
 
-    val area = PI * (d / 2.0).pow(2)
-    val h_cm = h / 10.0
-    val area_cm2 = area / 100.0
-    val vol = h_cm * area_cm2
+    if (h == null || d == null || gs == null || wInitial == null) return null
 
-    // H_solids = (W_dry / (Gs * yw))
-    // بما أنه لا يوجد وزن، سنستخدم: e0 = (V_total - V_solids) / V_solids
-    // V_voids = V_total * n
-    // e = w * Gs (بافتراض التشبع S=1، وهو افتراض شائع لبداية الاختبار)
-    val e0 = w_initial * gs
+    val e0 = wInitial * gs
     val h0 = h // (mm)
 
-    val logP_e_Points = mutableListOf<FloatPair>()
+    val logPePoints = mutableListOf<FloatPair>()
 
-    data.readings.forEach {
-        val p = it.pressure.toDoubleOrNull()
-        val dH_mm = it.finalDialReading.toDoubleOrNull()
+    readings.forEach { reading ->
+        val p = reading.pressure.toDoubleOrNull()
+        val dHmm = reading.finalDialReading.toDoubleOrNull()
 
-        if (p != null && dH_mm != null && p > 0) {
-            // delta_e = (dH / H0) * (1 + e0)
-            val delta_e = (dH_mm / h0) * (1 + e0)
-            val e_current = e0 - delta_e
-            logP_e_Points.add(FloatPair(log10(p.toFloat()), e_current.toFloat()))
+        if (p != null && dHmm != null && p > 0) {
+            val deltaE = (dHmm / h0) * (1 + e0)
+            val eCurrent = e0 - deltaE
+            logPePoints.add(FloatPair(mc = log10(p.toFloat()), dd = eCurrent.toFloat()))
         }
     }
 
-    if (logP_e_Points.size < 4) return null // نحتاج نقاط كافية
+    if (logPePoints.size < 4) return null
 
-    // حساب Cc و Cr و Pc
-    // (هذا يتطلب خوارزمية Casagrande، والتي هي معقدة للتبسيط هنا)
-    // تبسيط: افتراض أن Cr هو ميل أول نقطتين، و Cc هو ميل آخر نقطتين
-    val regression_cr = simpleLinearRegression(logP_e_Points.take(2))
-    val cr = -regression_cr.slope // (سالب لأن الميل سالب)
+    val regressionCr = simpleLinearRegression(logPePoints.take(2))
+    val cr = -regressionCr.slope
 
-    val regression_cc = simpleLinearRegression(logP_e_Points.takeLast(2))
-    val cc = -regression_cc.slope
+    val regressionCc = simpleLinearRegression(logPePoints.takeLast(2))
+    val cc = -regressionCc.slope
 
-    // تقدير Pc (نقطة تقاطع الخطين)
-    val m_cr = regression_cr.slope
-    val b_cr = regression_cr.intercept
-    val m_cc = regression_cc.slope
-    val b_cc = regression_cc.intercept
+    val mCr = regressionCr.slope
+    val bCr = regressionCr.intercept
+    val mCc = regressionCc.slope
+    val bCc = regressionCc.intercept
 
-    val denominator = m_cr - m_cc
-    if (abs(denominator) < 1e-6) return null // الخطوط متوازية
+    val denominator = mCr - mCc
+    if (abs(denominator) < 1e-6) return null
 
-    // log(P) = (b_cc - b_cr) / (m_cr - m_cc)
-    val logPc = (b_cc - b_cr) / denominator
+    val logPc = (bCc - bCr) / denominator
     val pc = 10.0.pow(logPc.toDouble())
 
     return ConsolidationResult(
+        testId = test.testId,
         initialVoidRatio = e0,
         compressionIndex = cc.toDouble(),
         recompressionIndex = cr.toDouble(),
         preconsolidationPressure = pc,
-        logPressureVoidRatioPoints = logP_e_Points
+        logPressureVoidRatioPoints = logPePoints
     )
 }
 
-// --- دوال مساعدة للانحدار الخطي ---
- fun simpleLinearRegression(points: List<FloatPair>): LinearRegressionResult {
+fun simpleLinearRegression(points: List<FloatPair>): LinearRegressionResult {
     val n = points.size
     if (n < 2) return LinearRegressionResult(0f, 0f)
 
@@ -87,10 +71,7 @@ fun calculateConsolidation(data: ConsolidationData): ConsolidationResult? {
     val sumX2 = points.sumOf { (it.mc * it.mc).toDouble() }
 
     val denominator = (n * sumX2 - sumX * sumX)
-    if (abs(denominator) < 1e-9) return LinearRegressionResult(
-        0f,
-        (sumY / n).toFloat()
-    ) // خط رأسي أو نقطة واحدة
+    if (abs(denominator) < 1e-9) return LinearRegressionResult(0f, (sumY / n).toFloat())
 
     val slope = (n * sumXY - sumX * sumY) / denominator
     val intercept = (sumY - slope * sumX) / n
