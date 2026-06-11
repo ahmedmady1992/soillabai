@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Report Headers -->
+    <string name="rep_project">Project</string>
+    <string name="rep_sample_no">Sample No</string>
+    <string name="rep_borehole">Borehole</string>
+    <string name="rep_depth">Depth</string>
+    <string name="rep_date_tested">Date Tested</string>
+    <string name="rep_material_desc">Material Desc.</string>
+    <string name="rep_tested_by">Tested By</string>
+    <string name="rep_sampled_by">Sampled By</string>
+
+    <!-- Sieve Table & Chart -->
+    <string name="rep_sieve_size_mm">Size (mm)</string>
+    <string name="rep_percent_ret">% Ret</string>
+    <string name="rep_percent_pass">% Pass</string>
+    <string name="rep_axis_x">Sieve Size / Grain Diameter (mm)</string>
+    <string name="rep_axis_y">Percent Passing (%)</string>
+
+    <!-- Footer -->
+    <string name="rep_classification_title">Classification / التصنيف</string>
+    <string name="rep_remarks_title">Remarks / الملاحظات</string>
+
+    <!-- AASHTO Descriptors -->
+    <string name="aashto_label">AASHTO Classification</string>
+    <string name="material_type_label">Type of Material</string>
+    <string name="subgrade_rating_label">Subgrade Rating</string>
+
+    <string name="mat_granular">Granular Materials (35% or less passing No.200)</string>
+    <string name="mat_silt_clay">Silt-Clay Materials (>35% passing No.200)</string>
+
+    <string name="rate_excellent_good">Excellent to Good</string>
+    <string name="rate_fair_poor">Fair to Poor</string>
+
+    <string name="desc_stone_fragments">Stone Fragments, Gravel and Sand</string>
+    <string name="desc_fine_sand">Fine Sand</string>
+    <string name="desc_silty_clayey_gravel">Silty or Clayey Gravel and Sand</string>
+    <string name="desc_silty_soils">Silty Soils</string>
+    <string name="desc_clayey_soils">Clayey Soils</string>
+    <string name="desc_clayey_high_plasticity">Clayey Soils (High Plasticity)</string>
+</resources>
