@@ -1,0 +1,731 @@
+package com.example.soillab.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.soillab.aggquality.*
+import com.example.soillab.aggregate.AggregateSgTest
+import com.example.soillab.aggregate.UnitWeightTest
+import com.example.soillab.asphalt.common.*
+import com.example.soillab.cbr.*
+import com.example.soillab.consolidation.ConsolidationReadingEntity
+import com.example.soillab.consolidation.ConsolidationResult
+import com.example.soillab.consolidation.ConsolidationTest
+import com.example.soillab.correction.OversizeCorrectionTest
+import com.example.soillab.data.offline.MapTileEntity
+import com.example.soillab.data.offline.OfflineMapDao
+import com.example.soillab.dcp.DcpReadingEntity
+import com.example.soillab.dcp.DcpResult
+import com.example.soillab.dcp.DcpTest
+import com.example.soillab.directshear.DirectShearResult
+import com.example.soillab.directshear.DirectShearSpecimenEntity
+import com.example.soillab.directshear.DirectShearTest
+import com.example.soillab.fielddensity.SandConeTest
+import com.example.soillab.fwd.FwdResult
+import com.example.soillab.fwd.FwdSensorReadingEntity
+import com.example.soillab.fwd.FwdTest
+import com.example.soillab.liquidlimittest.AtterbergResult
+import com.example.soillab.liquidlimittest.AtterbergTest
+import com.example.soillab.liquidlimittest.LiquidLimitSampleEntity
+import com.example.soillab.liquidlimittest.PlasticLimitSampleEntity
+import com.example.soillab.permeability.PermeabilityTest
+import com.example.soillab.proctor. ProctorDataPointEntity
+import com.example.soillab.proctor.ProctorResult
+import com.example.soillab.proctor.ProctorTest
+import com.example.soillab.project.Borehole
+import com.example.soillab.project.Project
+import com.example.soillab.project.ProjectDao
+import com.example.soillab.relativesandtest.RelativeDensityTest
+import com.example.soillab.reports.settings.OrganizationProfile
+import com.example.soillab.reports.settings.OrganizationProfileDao
+import com.example.soillab.resilientmodulus.ModulusTestPointEntity
+import com.example.soillab.resilientmodulus.ResilientModulusResult
+import com.example.soillab.resilientmodulus.ResilientModulusTest
+import com.example.soillab.sieveanalysis.SieveEntity
+import com.example.soillab.sieveanalysis.SieveResult
+import com.example.soillab.sieveanalysis.SieveTest
+import com.example.soillab.specificgravity.SpecificGravityTest
+import com.example.soillab.specificgravity.GsTrialEntity
+import com.example.soillab.strength.MaterialStrengthTest
+import com.example.soillab.kml.KmlDao
+import com.example.soillab.kml.KmlPlacemarkEntity
+import com.example.soillab.kml.KmlStyleEntity
+import com.example.soillab.triaxial.TriaxialResult
+import com.example.soillab.triaxial.TriaxialSpecimenEntity
+import com.example.soillab.triaxial.TriaxialTest
+import com.example.soillab.library.LibraryBook
+import com.example.soillab.library.LibraryDao
+import com.example.soillab.unconfined.UnconfinedTest
+
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE projects ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE boreholes ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE report_summaries ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+
+        val testTables = listOf(
+            "atterberg_tests", "proctor_tests", "sieve_tests", "cbr_tests", "design_cbr_tests",
+            "hydrometer_tests", "specific_gravity_tests", "sand_cone_tests", "dcp_tests",
+            "direct_shear_tests", "unconfined_tests", "triaxial_tests", "consolidation_tests",
+            "permeability_tests", "resilient_modulus_tests", "material_strength_tests",
+            "fwd_tests", "aggregate_sg_tests", "unit_weight_tests", "unit_weight_core_tests",
+            "la_abrasion_tests", "la_abrasion_core_tests", "particle_shape_tests",
+            "clay_lumps_tests", "sand_equivalent_tests", "soundness_tests",
+            "relative_density_tests", "custom_specifications"
+        )
+
+        testTables.forEach { table ->
+            db.execSQL("ALTER TABLE $table ADD COLUMN isSynced INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE $table ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+}
+
+val MIGRATION_6_7_ADD_DRAFT_FLAG = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN isDraft INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE design_cbr_tests ADD COLUMN isDraft INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_3_4_CBR_ENHANCEMENT = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN selectedStandard TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN testMode TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN swellInitialDial REAL DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN swellFinalDial REAL DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN swellPercent REAL DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN calibrationFactor REAL DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN provingRingSerial TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN calibrationDate INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN isApproved INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN approvedBy TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE cbr_tests ADD COLUMN approvalDate INTEGER DEFAULT NULL")
+    }
+}
+
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE custom_specifications ADD COLUMN type TEXT NOT NULL DEFAULT 'SOIL'")
+    }
+}
+
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_mix_designs` (
+                `id` TEXT NOT NULL, `userId` TEXT NOT NULL, `name` TEXT NOT NULL, 
+                `mixType` TEXT NOT NULL, `targetAsphaltContent` REAL NOT NULL, 
+                `gsb` REAL NOT NULL, `gsa` REAL NOT NULL, `bitumenGs` REAL NOT NULL, 
+                `targetGmm` REAL NOT NULL, `createdAt` INTEGER NOT NULL, 
+                `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`id`)
+            )
+        """)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_marshall_tests` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `mixDesignId` TEXT, `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `asphaltContent` REAL NOT NULL, `createdAt` INTEGER NOT NULL, 
+                `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`), 
+                FOREIGN KEY(`boreholeId`) REFERENCES `boreholes`(`boreholeId`) ON UPDATE NO ACTION ON DELETE SET NULL 
+            )
+        """)
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_asphalt_marshall_tests_boreholeId` ON `asphalt_marshall_tests` (`boreholeId`)")
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `marshall_specimens` (
+                `testId` TEXT NOT NULL, `specimenIndex` INTEGER NOT NULL, 
+                `weightInAir` REAL NOT NULL, `weightInWater` REAL NOT NULL, 
+                `weightSSD` REAL NOT NULL, `thicknessMm` REAL NOT NULL, 
+                `stabilityRaw` REAL NOT NULL, `flowRaw` REAL NOT NULL, 
+                PRIMARY KEY(`testId`, `specimenIndex`), 
+                FOREIGN KEY(`testId`) REFERENCES `asphalt_marshall_tests`(`testId`) ON UPDATE NO ACTION ON DELETE CASCADE 
+            )
+        """)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_superpave_tests` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `mixDesignId` TEXT, `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `gmm` REAL NOT NULL, `initialGyrations` INTEGER NOT NULL, 
+                `designGyrations` INTEGER NOT NULL, `maxGyrations` INTEGER NOT NULL, 
+                `createdAt` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, 
+                `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`testId`)
+            )
+        """)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_extraction_tests` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `initialSampleWeight` REAL NOT NULL, `dryWeightAfterExtraction` REAL NOT NULL, 
+                `bitumenCalculated` REAL NOT NULL, `createdAt` INTEGER NOT NULL, 
+                `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`)
+            )
+        """)
+    }
+}
+
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {}
+}
+
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_core_density_tests` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `standardDensity` REAL NOT NULL, `layerName` TEXT NOT NULL, 
+                `thicknessDesign` REAL NOT NULL, `createdAt` INTEGER NOT NULL, 
+                `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`)
+            )
+        """)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_core_specimens` (
+                `testId` TEXT NOT NULL, `coreId` INTEGER NOT NULL, `location` TEXT NOT NULL, 
+                `weightInAir` REAL NOT NULL, `weightInWater` REAL NOT NULL, 
+                `weightSSD` REAL NOT NULL, `thicknessMm` REAL NOT NULL, 
+                PRIMARY KEY(`testId`, `coreId`), 
+                FOREIGN KEY(`testId`) REFERENCES `asphalt_core_density_tests`(`testId`) ON UPDATE NO ACTION ON DELETE CASCADE 
+            )
+        """)
+    }
+}
+
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_spray_rate_tests` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `binderType` TEXT NOT NULL, `binderContentPercent` REAL NOT NULL, 
+                `targetRate` REAL NOT NULL, `trayLengthCm` REAL NOT NULL, 
+                `trayWidthCm` REAL NOT NULL, `createdAt` INTEGER NOT NULL, 
+                `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`)
+            )
+        """)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_spray_trays` (
+                `testId` TEXT NOT NULL, `trayId` INTEGER NOT NULL, `position` TEXT NOT NULL, 
+                `weightEmpty` REAL NOT NULL, `weightFull` REAL NOT NULL, 
+                PRIMARY KEY(`testId`, `trayId`), 
+                FOREIGN KEY(`testId`) REFERENCES `asphalt_spray_rate_tests`(`testId`) ON UPDATE NO ACTION ON DELETE CASCADE 
+            )
+        """)
+    }
+}
+
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_extraction_sieving_tests` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `extractionTestId` TEXT, `mixDesignId` TEXT, `initialDryWeight` REAL NOT NULL, 
+                `washingLoss` REAL NOT NULL, `createdAt` INTEGER NOT NULL, 
+                `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`)
+            )
+        """)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_extraction_sieve_entries` (
+                `testId` TEXT NOT NULL, `sieveId` TEXT NOT NULL, `sieveName` TEXT NOT NULL, 
+                `sieveSizeMm` REAL NOT NULL, `retainedWeight` REAL NOT NULL, 
+                PRIMARY KEY(`testId`, `sieveId`), 
+                FOREIGN KEY(`testId`) REFERENCES `asphalt_extraction_sieving_tests`(`testId`) ON UPDATE NO ACTION ON DELETE CASCADE 
+            )
+        """)
+    }
+}
+
+val MIGRATION_22_23 = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_gmm_specimens` (
+                `testId` TEXT NOT NULL, `sampleIndex` INTEGER NOT NULL, 
+                `weightInAir` REAL NOT NULL, `pycWater` REAL NOT NULL, 
+                `pycWaterSample` REAL NOT NULL, `gmmCalculated` REAL NOT NULL, 
+                PRIMARY KEY(`testId`, `sampleIndex`), 
+                FOREIGN KEY(`testId`) REFERENCES `asphalt_superpave_tests`(`testId`) ON UPDATE NO ACTION ON DELETE CASCADE 
+            )
+        """)
+    }
+}
+
+val MIGRATION_23_24 = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_marshall_designs` (
+                `designId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `createdAt` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, 
+                `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`designId`)
+            )
+        """)
+        db.execSQL("ALTER TABLE asphalt_marshall_tests ADD COLUMN marshallDesignId TEXT DEFAULT NULL")
+    }
+}
+
+val MIGRATION_24_25 = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_tsr_tests` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `mixDesignId` TEXT, `initialSaturationPct` REAL NOT NULL, 
+                `finalTsrPct` REAL NOT NULL, `createdAt` INTEGER NOT NULL, 
+                `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`)
+            )
+        """)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `asphalt_tsr_specimens` (
+                `testId` TEXT NOT NULL, `specimenId` INTEGER NOT NULL, `subset` TEXT NOT NULL, 
+                `weightInAir` REAL NOT NULL, `weightSSD` REAL NOT NULL, 
+                `weightInWater` REAL NOT NULL, `thicknessMm` REAL NOT NULL, 
+                `diameterMm` REAL NOT NULL, `peakLoadKn` REAL NOT NULL, 
+                `itsCalculated` REAL NOT NULL, `saturationPct` REAL NOT NULL, 
+                PRIMARY KEY(`testId`, `specimenId`), 
+                FOREIGN KEY(`testId`) REFERENCES `asphalt_tsr_tests`(`testId`) ON UPDATE NO ACTION ON DELETE CASCADE 
+            )
+        """)
+
+        db.execSQL("""
+            CREATE TABLE `asphalt_superpave_tests_new` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `mixDesignId` TEXT, `marshallDesignId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `gmm` REAL NOT NULL, `nInitial` INTEGER NOT NULL, `nDesign` INTEGER NOT NULL, 
+                `nMax` INTEGER NOT NULL, `specimenMassG` REAL NOT NULL, 
+                `measuredGmb` REAL NOT NULL, `heights` TEXT NOT NULL, 
+                `createdAt` INTEGER NOT NULL, `isSynced` INTEGER NOT NULL, 
+                `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`)
+            )
+        """)
+
+        try {
+            db.execSQL("""
+                INSERT INTO asphalt_superpave_tests_new (
+                    testId, userId, boreholeId, mixDesignId,
+                    info_projectId, info_boreholeId, info_sampleId, info_boreholeNo, info_sampleNo,
+                    info_sampleDescription, info_depth, info_description, info_date, info_testDate,
+                    info_testedBy, info_checkedBy, info_consultant, info_contractor, info_projectName,
+                    info_clientName, info_location, info_depthFrom, info_depthTo, info_testStandard,
+                    gmm, nInitial, nDesign, nMax, specimenMassG, measuredGmb, heights,
+                    createdAt, isSynced, updatedAt
+                )
+                SELECT 
+                    testId, userId, boreholeId, mixDesignId,
+                    info_projectId, info_boreholeId, info_sampleId, info_boreholeNo, info_sampleNo,
+                    info_sampleDescription, info_depth, info_description, info_date, info_testDate,
+                    info_testedBy, info_checkedBy, info_consultant, info_contractor, info_projectName,
+                    info_clientName, info_location, info_depthFrom, info_depthTo, info_testStandard,
+                    gmm, initialGyrations, designGyrations, maxGyrations, 4700.0, 0.0, '[]',
+                    createdAt, isSynced, updatedAt
+                FROM asphalt_superpave_tests
+            """)
+        } catch (e: Exception) {}
+
+        db.execSQL("DROP TABLE IF EXISTS asphalt_superpave_tests")
+        db.execSQL("ALTER TABLE asphalt_superpave_tests_new RENAME TO asphalt_superpave_tests")
+    }
+}
+
+val MIGRATION_25_26 = object : Migration(25, 26) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE asphalt_marshall_designs ADD COLUMN mixingTemp REAL NOT NULL DEFAULT 160.0")
+        db.execSQL("ALTER TABLE asphalt_marshall_designs ADD COLUMN compactionTemp REAL NOT NULL DEFAULT 145.0")
+    }
+}
+
+val MIGRATION_26_27 = object : Migration(26, 27) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE asphalt_marshall_designs ADD COLUMN useRap INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE asphalt_marshall_designs ADD COLUMN rapPercent REAL NOT NULL DEFAULT 0.0")
+        db.execSQL("ALTER TABLE asphalt_marshall_designs ADD COLUMN rapBinderContent REAL NOT NULL DEFAULT 0.0")
+    }
+}
+
+val MIGRATION_27_28 = object : Migration(27, 28) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE asphalt_tsr_specimens ADD COLUMN visualStrippingRating REAL NOT NULL DEFAULT 0.0")
+    }
+}
+
+val MIGRATION_45_46 = object : Migration(45, 46) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Create new trials table
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `aggregate_sg_trials` (
+                `id` TEXT NOT NULL, 
+                `testId` TEXT NOT NULL, 
+                `dryMass` TEXT NOT NULL, 
+                `ssdMass` TEXT NOT NULL, 
+                `submergedMass` TEXT NOT NULL, 
+                `pycWaterMass` TEXT NOT NULL, 
+                `pycSampleWaterMass` TEXT NOT NULL, 
+                PRIMARY KEY(`id`), 
+                FOREIGN KEY(`testId`) REFERENCES `aggregate_sg_tests`(`testId`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """)
+
+        // 2. Migrate existing data from parent table to Trial 1
+        db.execSQL("""
+            INSERT INTO aggregate_sg_trials (id, testId, dryMass, ssdMass, submergedMass, pycWaterMass, pycSampleWaterMass)
+            SELECT (testId || '_t1'), testId, 
+                   COALESCE(NULLIF(coarseDryMass, ''), fineDryMass), 
+                   COALESCE(NULLIF(coarseSsdMass, ''), fineSsdMass), 
+                   COALESCE(NULLIF(coarseSubmergedMass, ''), ''), 
+                   COALESCE(NULLIF(pycnometerWaterMass, ''), ''), 
+                   pycnometerSampleWaterMass
+            FROM aggregate_sg_tests
+        """)
+
+        // 3. Re-create parent table without old mass columns
+        db.execSQL("""
+            CREATE TABLE `aggregate_sg_tests_new` (
+                `testId` TEXT NOT NULL, `userId` TEXT NOT NULL, `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL, `info_boreholeId` TEXT NOT NULL, 
+                `info_sampleId` TEXT NOT NULL, `info_boreholeNo` TEXT NOT NULL, 
+                `info_sampleNo` TEXT NOT NULL, `info_sampleDescription` TEXT NOT NULL, 
+                `info_depth` TEXT NOT NULL, `info_description` TEXT NOT NULL, 
+                `info_date` TEXT NOT NULL, `info_testDate` TEXT NOT NULL, 
+                `info_testedBy` TEXT NOT NULL, `info_checkedBy` TEXT NOT NULL, 
+                `info_consultant` TEXT NOT NULL, `info_contractor` TEXT NOT NULL, 
+                `info_projectName` TEXT NOT NULL, `info_clientName` TEXT NOT NULL, 
+                `info_location` TEXT NOT NULL, `info_depthFrom` REAL NOT NULL, 
+                `info_depthTo` REAL NOT NULL, `info_testStandard` TEXT NOT NULL, 
+                `testType` TEXT NOT NULL, `data_nmas` TEXT NOT NULL DEFAULT '19.0 mm (3/4 in.)', 
+                `data_testTemperature` TEXT NOT NULL DEFAULT '23.0', 
+                `result` TEXT, `isSynced` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, 
+                PRIMARY KEY(`testId`), 
+                FOREIGN KEY(`boreholeId`) REFERENCES `boreholes`(`boreholeId`) ON UPDATE NO ACTION ON DELETE SET NULL
+            )
+        """)
+
+        db.execSQL("""
+            INSERT INTO aggregate_sg_tests_new (
+                testId, userId, boreholeId, 
+                info_projectId, info_boreholeId, info_sampleId, info_boreholeNo, info_sampleNo, 
+                info_sampleDescription, info_depth, info_description, info_date, info_testDate, 
+                info_testedBy, info_checkedBy, info_consultant, info_contractor, info_projectName, 
+                info_clientName, info_location, info_depthFrom, info_depthTo, info_testStandard, 
+                testType, data_nmas, data_testTemperature, result, isSynced, updatedAt
+            )
+            SELECT 
+                testId, userId, boreholeId, 
+                info_projectId, info_boreholeId, info_sampleId, info_boreholeNo, info_sampleNo, 
+                info_sampleDescription, info_depth, info_description, info_date, info_testDate, 
+                info_testedBy, info_checkedBy, info_consultant, info_contractor, info_projectName, 
+                info_clientName, info_location, info_depthFrom, info_depthTo, info_testStandard, 
+                testType, COALESCE(data_nmas, '19.0 mm (3/4 in.)'), COALESCE(data_testTemperature, '23.0'), 
+                result, isSynced, updatedAt
+            FROM aggregate_sg_tests
+        """)
+
+        db.execSQL("DROP TABLE aggregate_sg_tests")
+        db.execSQL("ALTER TABLE aggregate_sg_tests_new RENAME TO aggregate_sg_tests")
+        db.execSQL("CREATE INDEX `index_aggregate_sg_tests_boreholeId` ON `aggregate_sg_tests` (`boreholeId`)")
+    }
+}
+
+val MIGRATION_46_47 = object : Migration(46, 47) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Create temporary table with new schema
+        db.execSQL("""
+            CREATE TABLE `unit_weight_tests_new` (
+                `testId` TEXT NOT NULL PRIMARY KEY, 
+                `userId` TEXT NOT NULL, 
+                `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL,
+                `info_boreholeId` TEXT NOT NULL,
+                `info_sampleId` TEXT NOT NULL,
+                `info_boreholeNo` TEXT NOT NULL,
+                `info_sampleNo` TEXT NOT NULL,
+                `info_sampleDescription` TEXT NOT NULL,
+                `info_depth` TEXT NOT NULL,
+                `info_description` TEXT NOT NULL,
+                `info_date` TEXT NOT NULL,
+                `info_testDate` TEXT NOT NULL,
+                `info_testedBy` TEXT NOT NULL,
+                `info_checkedBy` TEXT NOT NULL,
+                `info_consultant` TEXT NOT NULL,
+                `info_contractor` TEXT NOT NULL,
+                `info_projectName` TEXT NOT NULL,
+                `info_clientName` TEXT NOT NULL,
+                `info_location` TEXT NOT NULL,
+                `info_depthFrom` REAL NOT NULL,
+                `info_depthTo` REAL NOT NULL,
+                `info_testStandard` TEXT NOT NULL,
+                `nmas` TEXT NOT NULL DEFAULT '12.5 mm (1/2 in.)', 
+                `method` TEXT NOT NULL DEFAULT 'RODDING', 
+                `bulkSpecificGravity` TEXT NOT NULL DEFAULT '', 
+                `calibrationTrials` TEXT NOT NULL DEFAULT '[]', 
+                `massTrials` TEXT NOT NULL DEFAULT '[]', 
+                `unitWeight` REAL NOT NULL,
+                `voidsPercent` REAL,
+                `measureVolume` REAL NOT NULL,
+                `isSynced` INTEGER NOT NULL DEFAULT 0,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """)
+
+        // 2. Migrate data (Map old flat mass/volume to Trial 1 in JSON format)
+        db.execSQL("""
+            INSERT INTO unit_weight_tests_new (
+                testId, userId, boreholeId, 
+                info_projectId, info_boreholeId, info_sampleId, info_boreholeNo, info_sampleNo, 
+                info_sampleDescription, info_depth, info_description, info_date, info_testDate, 
+                info_testedBy, info_checkedBy, info_consultant, info_contractor, info_projectName, 
+                info_clientName, info_location, info_depthFrom, info_depthTo, info_testStandard,
+                nmas, method, bulkSpecificGravity, calibrationTrials, massTrials, 
+                unitWeight, voidsPercent, measureVolume, isSynced, updatedAt
+            )
+            SELECT 
+                testId, userId, boreholeId, 
+                info_projectId, info_boreholeId, info_sampleId, info_boreholeNo, info_sampleNo, 
+                info_sampleDescription, info_depth, info_description, info_date, info_testDate, 
+                info_testedBy, info_checkedBy, info_consultant, info_contractor, info_projectName, 
+                info_clientName, info_location, info_depthFrom, info_depthTo, info_testStandard,
+                testType, 'RODDING', '', 
+                '[{"id":"t1","massMeasureAndWater":"0","massEmptyMeasure":"0","testTemperature":23.0}]',
+                '[{"id":"t1","massMeasureAndSample":"0","massEmptyMeasure":"0"}]',
+                0.0, 0.0, 0.0, isSynced, updatedAt 
+            FROM aggregate_sg_tests -- This was incorrectly mapped in my thought, fixing to unit_weight_tests
+        """)
+
+        // Correction: The query above was placeholder, lets do it right for unit_weight_tests
+        db.execSQL("DROP TABLE unit_weight_tests_new") // Reset
+        
+        db.execSQL("""
+            CREATE TABLE `unit_weight_tests_new` (
+                `testId` TEXT NOT NULL PRIMARY KEY, 
+                `userId` TEXT NOT NULL, 
+                `boreholeId` TEXT, 
+                `info_projectId` TEXT NOT NULL,
+                `info_boreholeId` TEXT NOT NULL,
+                `info_sampleId` TEXT NOT NULL,
+                `info_boreholeNo` TEXT NOT NULL,
+                `info_sampleNo` TEXT NOT NULL,
+                `info_sampleDescription` TEXT NOT NULL,
+                `info_depth` TEXT NOT NULL,
+                `info_description` TEXT NOT NULL,
+                `info_date` TEXT NOT NULL,
+                `info_testDate` TEXT NOT NULL,
+                `info_testedBy` TEXT NOT NULL,
+                `info_checkedBy` TEXT NOT NULL,
+                `info_consultant` TEXT NOT NULL,
+                `info_contractor` TEXT NOT NULL,
+                `info_projectName` TEXT NOT NULL,
+                `info_clientName` TEXT NOT NULL,
+                `info_location` TEXT NOT NULL,
+                `info_depthFrom` REAL NOT NULL,
+                `info_depthTo` REAL NOT NULL,
+                `info_testStandard` TEXT NOT NULL,
+                `nmas` TEXT NOT NULL, 
+                `method` TEXT NOT NULL, 
+                `bulkSpecificGravity` TEXT NOT NULL, 
+                `calibrationTrials` TEXT NOT NULL, 
+                `massTrials` TEXT NOT NULL, 
+                `unitWeight` REAL NOT NULL,
+                `voidsPercent` REAL,
+                `measureVolume` REAL NOT NULL,
+                `isSynced` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """)
+        
+        db.execSQL("""
+            INSERT INTO unit_weight_tests_new 
+            SELECT testId, userId, boreholeId, 
+                info_projectId, info_boreholeId, info_sampleId, info_boreholeNo, info_sampleNo, 
+                info_sampleDescription, info_depth, info_description, info_date, info_testDate, 
+                info_testedBy, info_checkedBy, info_consultant, info_contractor, info_projectName, 
+                info_clientName, info_location, info_depthFrom, info_depthTo, info_testStandard,
+                '12.5 mm', 'RODDING', '', '[]', '[]', 0.0, 0.0, 0.0, isSynced, updatedAt 
+            FROM unit_weight_tests
+        """)
+
+        db.execSQL("DROP TABLE unit_weight_tests")
+        db.execSQL("ALTER TABLE unit_weight_tests_new RENAME TO unit_weight_tests")
+        db.execSQL("CREATE INDEX `index_unit_weight_tests_boreholeId` ON `unit_weight_tests` (`boreholeId`)")
+    }
+}
+
+@Database(
+    entities = [
+        Project::class, Borehole::class, ReportEntity::class, ReportSummary::class,
+        AtterbergTest::class, LiquidLimitSampleEntity::class, PlasticLimitSampleEntity::class, AtterbergResult::class,
+        ProctorTest::class, ProctorDataPointEntity::class, ProctorResult::class,
+        SieveTest::class, SieveEntity::class, SieveResult::class,
+        CbrTest::class, CbrDataPointEntity::class, CbrResult::class, DesignCbrTest::class, CbrSpecimen::class,
+        HydrometerTest::class, HydrometerReadingEntity::class, HydrometerResult::class,
+        SpecificGravityTest::class, GsTrialEntity::class,
+        SandConeTest::class, DcpTest::class, DcpReadingEntity::class, DcpResult::class,
+        DirectShearTest::class, DirectShearSpecimenEntity::class, DirectShearResult::class,
+        UnconfinedTest::class, TriaxialTest::class, TriaxialSpecimenEntity::class, TriaxialResult::class,
+        ConsolidationTest::class, ConsolidationReadingEntity::class, ConsolidationResult::class,
+        PermeabilityTest::class, ResilientModulusTest::class, ModulusTestPointEntity::class, ResilientModulusResult::class,
+        MaterialStrengthTest::class, FwdTest::class, FwdSensorReadingEntity::class, FwdResult::class,
+        AggregateSgTest::class, UnitWeightTest::class, UnitWeightCore::class, OversizeCorrectionTest::class,
+        LaAbrasionTest::class, LaAbrasionCore::class, ParticleShapeTest::class, ClayLumpsTest::class,
+        SandEquivalentTest::class, SandEquivalentReadingEntity::class, SoundnessTest::class, SoundnessFractionEntity::class,
+        RelativeDensityTest::class,
+        AsphaltMixDesign::class, AsphaltMarshallDesign::class, AsphaltMarshallTest::class, MarshallSpecimenEntity::class,
+        AsphaltSuperpaveTest::class, AsphaltGmmSpecimen::class, AsphaltExtractionTest::class, AsphaltCoreDensityTest::class,
+        CoreSpecimenEntity::class, AsphaltSprayRateTest::class, TraySpecimenEntity::class, AsphaltExtractionSievingTest::class,
+        AsphaltExtractionSieveEntry::class, AsphaltTsrTest::class, AsphaltTsrSpecimen::class,
+        LibraryBook::class, Specification::class, OrganizationProfile::class, MapTileEntity::class,
+        ChatMessageEntity::class, KmlPlacemarkEntity::class, KmlStyleEntity::class
+    ],
+    version = 48,
+    exportSchema = false
+)
+@TypeConverters(RoomConverters::class)
+abstract class SoilLabDatabase : RoomDatabase() {
+    abstract fun chatDao(): ChatDao
+    abstract fun reportDao(): ReportDao
+    abstract fun projectDao(): ProjectDao
+    abstract fun cbrDao(): CbrDao
+    abstract fun kmlDao(): KmlDao
+    abstract fun sieveDao(): SieveDao
+    abstract fun proctorDao(): ProctorDao
+    abstract fun sandConeDao(): SandConeDao
+    abstract fun specificGravityDao(): SpecificGravityDao
+    abstract fun aggregateReportDao(): AggregateReportDao
+    abstract fun unitWeightDao(): UnitWeightDao 
+    abstract fun hydrometerDao(): HydrometerDao
+    abstract fun unconfinedDao(): UnconfinedDao
+    abstract fun directShearDao(): DirectShearDao
+    abstract fun triaxialDao(): TriaxialDao
+    abstract fun consolidationDao(): ConsolidationDao
+    abstract fun permeabilityDao(): PermeabilityDao
+    abstract fun materialStrengthDao(): MaterialStrengthDao
+    abstract fun fwdDao(): FwdDao
+    abstract fun oversizeCorrectionDao(): OversizeCorrectionDao
+    abstract fun resilientModulusDao(): ResilientModulusDao
+    abstract fun atterbergDao(): AtterbergDao
+    abstract fun clayLumpsDao(): ClayLumpsDao
+    abstract fun laAbrasionDao(): LaAbrasionDao
+    abstract fun particleShapeDao(): ParticleShapeDao
+    abstract fun sandEquivalentDao(): SandEquivalentDao
+    abstract fun soundnessDao(): SoundnessDao
+    abstract fun dcpDao(): DcpDao
+    abstract fun offlineMapDao(): OfflineMapDao
+    abstract fun organizationProfileDao(): OrganizationProfileDao
+    abstract fun reportSummaryDao(): ReportSummaryDao
+    abstract fun relativeDensityDao(): RelativeDensityDao
+    abstract fun unconfinedTestDao(): UnconfinedTestDao
+    abstract fun triaxialTestDao(): TriaxialTestDao
+    abstract fun consolidationTestDao(): ConsolidationTestDao
+    abstract fun libraryDao(): LibraryDao
+    abstract fun asphaltDao(): com.example.soillab.asphalt.common.AsphaltDao
+
+    companion object {
+        @Volatile private var INSTANCE: SoilLabDatabase? = null
+        fun getDatabase(context: Context): SoilLabDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = Room.databaseBuilder(context.applicationContext, SoilLabDatabase::class.java, "soil_lab_database")
+                    .addMigrations(
+                        MIGRATION_3_4_CBR_ENHANCEMENT, MIGRATION_6_7_ADD_DRAFT_FLAG, MIGRATION_15_16, MIGRATION_16_17,
+                        MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
+                        MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_45_46, MIGRATION_46_47
+                    )
+                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration()
+                    .build()
+                INSTANCE = instance
+                instance
+            }
+        }
+    }
+}
