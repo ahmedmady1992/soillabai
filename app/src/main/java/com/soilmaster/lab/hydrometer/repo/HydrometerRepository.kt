@@ -1,0 +1,48 @@
+package com.soilmaster.lab.hydrometer.repo
+
+import android.util.Log
+import com.soilmaster.lab.data.HydrometerDao
+import com.soilmaster.lab.data.HydrometerReadingEntity
+import com.soilmaster.lab.data.HydrometerResult
+import com.soilmaster.lab.data.HydrometerTest
+import com.soilmaster.lab.data.HydrometerTestDetails
+import com.soilmaster.lab.sync.SupabaseSyncManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class HydrometerRepository @Inject constructor(
+    private val hydrometerDao: HydrometerDao,
+    private val syncManager: SupabaseSyncManager
+) {
+
+    private val repositoryScope = CoroutineScope(Dispatchers.IO)
+
+    suspend fun getTestById(testId: String, userId: String): HydrometerTestDetails? {
+        return hydrometerDao.getHydrometerTestWithDetails(testId, userId)
+    }
+
+    suspend fun saveTest(
+        test: HydrometerTest,
+        readings: List<HydrometerReadingEntity>,
+        result: HydrometerResult
+    ) {
+        // 1. Save Locally
+        hydrometerDao.saveCompleteTest(test, readings, result)
+        
+        // 2. Sync to Cloud
+        repositoryScope.launch {
+            try {
+                val details = hydrometerDao.getHydrometerTestWithDetails(test.testId, test.userId)
+                if (details != null) {
+                    syncManager.syncDocument("test_reports", details)
+                }
+            } catch (e: Exception) {
+                Log.w("HydrometerRepo", "Cloud sync failed for test: ${test.testId}", e)
+            }
+        }
+    }
+}

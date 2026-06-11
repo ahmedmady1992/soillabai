@@ -1,0 +1,570 @@
+package com.soilmaster.lab.reports
+
+import android.app.Activity
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.paging.*
+import com.soilmaster.lab.cbr.CBRReportRenderer
+import com.soilmaster.lab.cbr.repo.CbrRepository
+import com.soilmaster.lab.data.*
+import com.soilmaster.lab.liquidlimittest.AtterbergReport
+import com.soilmaster.lab.liquidlimittest.repo.AtterbergRepository
+import com.soilmaster.lab.liquidlimittest.toUiModel
+import com.soilmaster.lab.proctor.ProctorReport
+import com.soilmaster.lab.proctor.ProctorReportResult
+import com.soilmaster.lab.proctor.repo.ProctorRepository
+import com.soilmaster.lab.project.Borehole
+import com.soilmaster.lab.project.Project
+import com.soilmaster.lab.project.ProjectDao
+import com.soilmaster.lab.reports.engine.PdfReportEngine
+import com.soilmaster.lab.reports.settings.OrganizationProfileDao
+import com.soilmaster.lab.repository.ProfileRepository
+import com.soilmaster.lab.sieveanalysis.Sieve
+import com.soilmaster.lab.sieveanalysis.SieveLogic
+import com.soilmaster.lab.sieveanalysis.repo.SieveRepository
+import com.soilmaster.lab.asphalt.reporting.AsphaltReportingFacade
+import com.soilmaster.lab.sync.SupabaseSyncManager
+import com.soilmaster.lab.ui.auth.UserManager
+import com.soilmaster.lab.ui.navigation.AppScreen
+import com.soilmaster.lab.util.RewardedAdManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.util.UUID
+import javax.inject.Inject
+import com.soilmaster.lab.correction.OversizeCorrectionReport
+import com.soilmaster.lab.correction.repo.OversizeCorrectionRepository
+import com.soilmaster.lab.fielddensity.SandConeReport
+import com.soilmaster.lab.specificgravity.SpecificGravityReport
+import com.soilmaster.lab.specificgravity.GsTestType
+import com.soilmaster.lab.specificgravity.GsCoarseSoilData
+import com.soilmaster.lab.aggquality.*
+import com.soilmaster.lab.aggregate.AggregateSgTestWithDetails
+import com.soilmaster.lab.aggregate.UnitWeightTestWithDetails
+import com.soilmaster.lab.asphalt.common.AsphaltExtractionTest
+
+enum class ReportCategory { ALL, SOIL, ASPHALT, AGGREGATE }
+
+data class ReportsUiState(
+    val recentReports: List<ReportSummary> = emptyList(),
+    val filteredReports: List<ReportSummary> = emptyList(),
+    val searchQuery: String = "",
+    val selectedCategory: ReportCategory = ReportCategory.ALL,
+    val selectedReportForPreview: ReportSummary? = null,
+    val isLoading: Boolean = false
+)
+
+@HiltViewModel
+class ReportsViewModel @Inject constructor(
+    private val reportDao: ReportDao,
+    private val reportSummaryDao: ReportSummaryDao,
+    private val userManager: UserManager,
+    private val atterbergDao: AtterbergDao,
+    private val sieveDao: SieveDao,
+    private val proctorDao: ProctorDao,
+    private val cbrDao: CbrDao,
+    private val sandConeDao: SandConeDao,
+    private val specificGravityDao: SpecificGravityDao,
+    private val aggregateReportDao: AggregateReportDao,
+    private val hydrometerDao: HydrometerDao,
+    private val unconfinedTestDao: UnconfinedTestDao,
+    private val directShearDao: DirectShearDao,
+    private val triaxialTestDao: TriaxialTestDao,
+    private val consolidationTestDao: ConsolidationTestDao,
+    private val permeabilityDao: PermeabilityDao,
+    private val materialStrengthDao: MaterialStrengthDao,
+    private val resilientModulusDao: ResilientModulusDao,
+    private val fwdDao: FwdDao,
+    private val oversizeCorrectionDao: OversizeCorrectionDao,
+    private val laAbrasionDao: LaAbrasionDao,
+    private val particleShapeDao: ParticleShapeDao,
+    private val soundnessDao: SoundnessDao,
+    private val clayLumpsDao: ClayLumpsDao,
+    private val sandEquivalentDao: SandEquivalentDao,
+    private val dcpDao: DcpDao,
+    private val syncManager: SupabaseSyncManager,
+    private val cbrRepository: CbrRepository,
+    private val proctorRepository: ProctorRepository,
+    private val atterbergRepository: AtterbergRepository,
+    private val sieveRepository: SieveRepository,
+    private val sieveLogic: SieveLogic,
+    private val pdfEngine: PdfReportEngine,
+    private val asphaltReporting: AsphaltReportingFacade,
+    private val profileDao: OrganizationProfileDao,
+    private val profileRepository: ProfileRepository,
+    private val projectDao: ProjectDao,
+    private val asphaltDao: com.soilmaster.lab.asphalt.common.AsphaltDao,
+    private val relativeDensityDao: com.soilmaster.lab.data.RelativeDensityDao,
+    private val boreholeReportRepository: com.soilmaster.lab.repository.BoreholeReportRepository
+) : ViewModel() {
+
+    private val currentUserId: String
+        get() = userManager.userId ?: ""
+
+    private val _exportLoading = MutableStateFlow<String?>(null)
+    val exportLoading = _exportLoading.asStateFlow()
+
+    private val _userMessage = MutableSharedFlow<String>()
+    val userMessage = _userMessage.asSharedFlow()
+
+    private val asphaltTests = setOf(
+        "MARSHALL_TEST", "MARSHALL_DESIGN", "EXTRACTION_TEST", "GMM_TEST", 
+        "CORE_DENSITY", "SPRAY_RATE", "TSR_TEST", "EXTRACTED_SIEVE", "ASPHALT_BATCH_FRACTIONS"
+    )
+
+    private val hiddenTestTypes = setOf(AppScreen.FWD.name, AppScreen.MATERIAL_STRENGTH.name)
+
+    private val _searchQuery = MutableStateFlow("")
+    private val _selectedCategory = MutableStateFlow(ReportCategory.ALL)
+    private val _selectedReportForPreview = MutableStateFlow<ReportSummary?>(null)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val allReports = userManager.userIdFlow.flatMapLatest { userId ->
+        val uid = userId ?: ""
+        // Use reportSummaryDao for all summary operations
+        reportSummaryDao.getAllRecentSummaries(uid)
+    }
+
+    val uiState: StateFlow<ReportsUiState> = combine(
+        allReports,
+        _searchQuery,
+        _selectedCategory,
+        _selectedReportForPreview
+    ) { reports, query, category, previewReport ->
+        val filtered = reports.filter { report ->
+            val matchesSearch = report.sampleNo.contains(query, ignoreCase = true) || 
+                              report.testType.contains(query, ignoreCase = true) ||
+                              report.summaryText.contains(query, ignoreCase = true)
+            
+            val matchesCategory = when (category) {
+                ReportCategory.ALL -> true
+                ReportCategory.SOIL -> report.testType in soilTests
+                ReportCategory.ASPHALT -> report.testType in asphaltTests
+                ReportCategory.AGGREGATE -> report.testType in aggregateTests
+            }
+            
+            matchesSearch && matchesCategory
+        }
+        
+        ReportsUiState(
+            recentReports = reports,
+            filteredReports = filtered,
+            searchQuery = query,
+            selectedCategory = category,
+            selectedReportForPreview = previewReport,
+            isLoading = false
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ReportsUiState(isLoading = true)
+    )
+
+    private val soilTests = setOf(
+        "ATTERBERG_LIMITS_TEST", "PROCTOR_TEST", "CBR_TEST", "SIEVE_ANALYSIS", 
+        "HYDROMETER", "SPECIFIC_GRAVITY", "PERMEABILITY", "FIELD_DENSITY", 
+        "DCP", "UNCONFINED_TEST", "DIRECT_SHEAR", "TRIAXIAL_TEST", 
+        "CONSOLIDATION_TEST", "RELATIVE_DENSITY", "RESILIENT_MODULUS"
+    )
+
+    private val aggregateTests = setOf(
+        "LA_ABRASION_TEST", "SOUNDNESS_TEST", "AGGREGATE_SG", "AGGREGATE_UNIT_WEIGHT", 
+        "SAND_EQUIVALENT_TEST", "PARTICLE_SHAPE_TEST", "CLAY_LUMPS_TEST", "OVERSIZE_CORRECTION"
+    )
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun updateCategory(category: ReportCategory) {
+        _selectedCategory.value = category
+    }
+
+    fun refreshArchive() {
+        viewModelScope.launch {
+            val cloudSummaries = syncManager.fetchSummaries(currentUserId)
+            cloudSummaries.forEach { cloudSummary ->
+                val existing = reportSummaryDao.getReportSummaryById(cloudSummary.reportId, currentUserId)
+                if (existing == null) {
+                    reportSummaryDao.insertReportSummary(cloudSummary.copy(isSynced = true, hasLocalDetails = false))
+                } else if (cloudSummary.updatedAt > existing.updatedAt) {
+                    // Update metadata and mark details as outdated if cloud is newer
+                    reportSummaryDao.insertReportSummary(cloudSummary.copy(isSynced = true, hasLocalDetails = false))
+                }
+            }
+        }
+    }
+
+    fun setPreviewReport(report: ReportSummary?) {
+        _selectedReportForPreview.value = report
+    }
+
+    fun syncReportManually(summary: ReportSummary) {
+        if (summary.hasLocalDetails) {
+            syncReport(summary)
+        } else {
+            downloadReport(summary)
+        }
+    }
+
+    private fun downloadReport(summary: ReportSummary) {
+        viewModelScope.launch {
+            val result = boreholeReportRepository.downloadReportDetails(summary, currentUserId)
+            if (result.isFailure) {
+                Log.e("ReportsVm", "Failed to download report: ${summary.reportId}")
+            }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val reportsPagingData: Flow<PagingData<ReportSummary>> = userManager.userIdFlow.flatMapLatest { userId ->
+        val uid = userId ?: ""
+        Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                enablePlaceholders = false,
+                initialLoadSize = 20
+            ),
+            pagingSourceFactory = { reportSummaryDao.getAllRecentSummariesPaging(uid) }
+        ).flow
+    }.cachedIn(viewModelScope)
+
+    fun syncReport(summary: ReportSummary) {
+        viewModelScope.launch {
+            val result = boreholeReportRepository.syncReport(summary, currentUserId)
+            if (result.isSuccess) {
+                _userMessage.emit("Sync successful: ${summary.sampleNo}")
+            } else {
+                val error = result.exceptionOrNull()?.message ?: "Unknown error"
+                Log.e("ReportsVm", "Manual sync failed: ${summary.reportId}, $error")
+                _userMessage.emit("Sync failed: $error")
+            }
+        }
+    }
+
+    fun exportReportToPdf(activity: Activity, summary: ReportSummary, onComplete: (Uri?, String) -> Unit) {
+        val screenType = try { AppScreen.valueOf(summary.testType) } catch (_: Exception) { null }
+        if (screenType == null) return
+
+        val fileName = "${summary.testType.replace("_", " ")}_${summary.sampleNo}.pdf"
+
+        RewardedAdManager.showAd(activity) {
+            viewModelScope.launch {
+                _exportLoading.value = summary.reportId
+                try {
+                    val uri = withContext(Dispatchers.IO) {
+                        generatePdfInternal(activity, summary, screenType)
+                    }
+                    onComplete(uri, fileName)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    onComplete(null, fileName)
+                } finally {
+                    _exportLoading.value = null
+                }
+            }
+        }
+    }
+
+    private suspend fun generatePdfInternal(activity: Activity, summary: ReportSummary, type: AppScreen): Uri? {
+        val reportId = summary.reportId
+        val bhId = summary.boreholeId
+        
+        val borehole = if (bhId != null) projectDao.getBoreholeById(bhId, currentUserId).firstOrNull() else null
+        val project = borehole?.let { projectDao.getProjectById(it.projectId, currentUserId).firstOrNull() }
+        
+        // --- SECURE DATA RETRIEVAL FOR PDF HEADER ---
+        // If the report isn't linked to a project/borehole, we try to extract info from the test itself
+        val testInfo = when (type) {
+            AppScreen.SIEVE_ANALYSIS -> sieveRepository.getTestById(reportId, currentUserId)?.test?.testInfo
+            AppScreen.CBR_TEST -> cbrRepository.getTestWithDetails(reportId, currentUserId).firstOrNull()?.test?.testInfo
+            AppScreen.PROCTOR_TEST -> proctorRepository.getTestById(reportId, currentUserId)?.test?.testInfo
+            AppScreen.ATTERBERG_LIMITS_TEST -> atterbergRepository.getAtterbergTestById(reportId, currentUserId)?.test?.testInfo
+            AppScreen.FIELD_DENSITY -> sandConeDao.getSandConeTest(reportId, currentUserId)?.testInfo
+            AppScreen.SPECIFIC_GRAVITY -> specificGravityDao.getSpecificGravityTest(reportId, currentUserId)?.test?.testInfo
+            AppScreen.OVERSIZE_CORRECTION -> oversizeCorrectionDao.getOversizeCorrectionTestById(reportId, currentUserId)?.test?.testInfo
+            AppScreen.LA_ABRASION_TEST -> laAbrasionDao.getLaAbrasionTestWithDetails(reportId, currentUserId)?.testInfo
+            AppScreen.SOUNDNESS_TEST -> soundnessDao.getSoundnessTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.HYDROMETER -> hydrometerDao.getHydrometerTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.UNCONFINED_TEST -> unconfinedTestDao.getUnconfinedTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.DIRECT_SHEAR -> directShearDao.getDirectShearTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.TRIAXIAL_TEST -> triaxialTestDao.getTriaxialTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.CONSOLIDATION_TEST -> consolidationTestDao.getConsolidationTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.PERMEABILITY -> permeabilityDao.getPermeabilityTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.AGGREGATE_SG -> aggregateReportDao.getAggregateSgTestById(reportId, currentUserId)?.test?.testInfo
+            AppScreen.AGGREGATE_UNIT_WEIGHT -> aggregateReportDao.getUnitWeightTestById(reportId, currentUserId)?.test?.testInfo
+            AppScreen.SAND_EQUIVALENT_TEST -> sandEquivalentDao.getSandEquivalentTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.PARTICLE_SHAPE_TEST -> particleShapeDao.getParticleShapeTestWithDetails(reportId, currentUserId)?.testInfo
+            AppScreen.CLAY_LUMPS_TEST -> clayLumpsDao.getClayLumpsTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            AppScreen.DCP -> dcpDao.getDcpTestWithDetails(reportId, currentUserId)?.test?.testInfo
+            else -> null
+        }
+
+        val finalBorehole = borehole ?: Borehole(
+            boreholeId = UUID.randomUUID().toString(),
+            userId = currentUserId,
+            projectId = UUID.randomUUID().toString(),
+            boreholeName = testInfo?.boreholeNo ?: summary.boreholeId ?: "N/A",
+            depth = null, latitude = null, longitude = null
+        )
+        val finalProject = project ?: Project(
+            id = UUID.randomUUID().toString(),
+            userId = currentUserId,
+            projectName = testInfo?.projectName ?: "Field Site Investigation",
+            clientName = testInfo?.clientName ?: "General Project",
+            location = testInfo?.location
+        )
+
+        val profile = profileDao.getProfile() ?: com.soilmaster.lab.reports.settings.OrganizationProfile()
+        val userProfile = profileRepository.userProfile.value
+        
+        val tempFile = File.createTempFile("report_${reportId}_", ".pdf", activity.cacheDir)
+
+        when (type) {
+            AppScreen.SIEVE_ANALYSIS -> {
+                val details = sieveRepository.getTestById(reportId, currentUserId) ?: return null
+                val calc = sieveLogic.calculate(
+                    details.sieves.map { Sieve(it.name, it.name, it.sizeMm, it.retainedWeight, it.isPan) },
+                    details.test.parameters,
+                    null
+                )
+                pdfEngine.generateSieveReport(finalProject, finalBorehole, details.test.parameters, calc.sieves, calc, profile, userProfile, details.test.testInfo, null, tempFile)
+            }
+            AppScreen.CBR_TEST -> {
+                val details = cbrRepository.getTestWithDetails(reportId, currentUserId).firstOrNull() ?: return null
+                CBRReportRenderer.renderToPdf(activity, details, finalProject, finalBorehole, null, tempFile)
+            }
+            AppScreen.PROCTOR_TEST -> {
+                val details = proctorRepository.getTestById(reportId, currentUserId) ?: return null
+                val reportResult = ProctorReportResult(
+                    maxDryDensity = details.result?.maxDryDensity ?: 0f,
+                    optimumMoistureContent = details.result?.optimumMoistureContent ?: 0f,
+                    fittedCurvePoints = details.result?.fittedCurvePoints ?: emptyList(),
+                    zavCurvePoints = details.result?.zavCurvePoints ?: emptyList(),
+                    points = details.points.map { com.soilmaster.lab.proctor.ProctorDataPoint(it.moistureContent, it.wetDensity, it.dryDensity) },
+                    achievableDryDensity = details.result?.achievableDryDensity
+                )
+                pdfEngine.generateProctorReport(finalProject, finalBorehole, ProctorReport(details.test, reportResult), profile, userProfile, tempFile)
+            }
+            AppScreen.ATTERBERG_LIMITS_TEST -> {
+                val details = atterbergRepository.getAtterbergTestById(reportId, currentUserId) ?: return null
+                val report = AtterbergReport(
+                    testId = details.test.testId,
+                    testInfo = details.test.testInfo,
+                    llSamples = details.llSamples.map { it.toUiModel() },
+                    plSamples = details.plSamples.map { it.toUiModel() },
+                    calculationResult = details.result,
+                    project = finalProject,
+                    borehole = finalBorehole
+                )
+                pdfEngine.generateAtterbergReport(finalProject, finalBorehole, report, profile, userProfile, tempFile)
+            }
+            AppScreen.FIELD_DENSITY -> {
+                val test = sandConeDao.getSandConeTest(reportId, currentUserId) ?: return null
+                pdfEngine.generateSandConeReport(
+                    finalProject, 
+                    finalBorehole, 
+                    SandConeReport(test.testInfo, test.calibrationData, test.fieldTestData, test.result), 
+                    profile, 
+                    userProfile, 
+                    tempFile
+                )
+            }
+            AppScreen.SPECIFIC_GRAVITY -> {
+                val details = specificGravityDao.getSpecificGravityTest(reportId, currentUserId) ?: return null
+                val test = details.test
+                val report = SpecificGravityReport(
+                    testInfo = test.testInfo,
+                    testType = GsTestType.FINE_SOIL,
+                    trials = details.trials.map { it.data },
+                    coarseSoilData = GsCoarseSoilData(),
+                    result = test.result ?: com.soilmaster.lab.specificgravity.GsResult()
+                )
+                pdfEngine.generateSpecificGravityReport(finalProject, finalBorehole, report, profile, userProfile, tempFile)
+            }
+            AppScreen.OVERSIZE_CORRECTION -> {
+                val details = oversizeCorrectionDao.getOversizeCorrectionTestById(reportId, currentUserId) ?: return null
+                val test = details.test
+                pdfEngine.generateOversizeCorrectionReport(finalProject, finalBorehole, OversizeCorrectionReport(test.testId, test.boreholeId, test.testInfo, test.data, test.result), profile, userProfile, tempFile)
+            }
+            AppScreen.LA_ABRASION_TEST -> {
+                val test = laAbrasionDao.getLaAbrasionTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateLAAbrasionReport(finalProject, finalBorehole, test.toCore(), profile, userProfile, tempFile)
+            }
+            AppScreen.AGGREGATE_SG -> {
+                val details = aggregateReportDao.getAggregateSgTestById(reportId, currentUserId) ?: return null
+                val test = details.test
+                pdfEngine.generateAggregateSgReport(finalProject, finalBorehole, com.soilmaster.lab.aggregate.AggregateSgReport(test.testInfo, test.testType, test.data, test.result ?: com.soilmaster.lab.aggregate.AggregateSgResult(0.0, 0.0, 0.0, 0.0, emptyList())), profile, userProfile, tempFile)
+            }
+            AppScreen.AGGREGATE_UNIT_WEIGHT -> {
+                val details = aggregateReportDao.getUnitWeightTestById(reportId, currentUserId) ?: return null
+                pdfEngine.generateUnitWeightReport(finalProject, finalBorehole, details.test, profile, userProfile, tempFile)
+            }
+            AppScreen.SOUNDNESS_TEST -> {
+                val details = soundnessDao.getSoundnessTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateSoundnessReport(finalProject, finalBorehole, com.soilmaster.lab.aggquality.SoundnessReport(details.test.testInfo, details.test.data, details.test.result), profile, userProfile, tempFile)
+            }
+            AppScreen.HYDROMETER -> {
+                val details = hydrometerDao.getHydrometerTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateHydrometerReport(finalProject, finalBorehole, com.soilmaster.lab.hydrometer.HydrometerReport(details.test.testInfo, details.test.hydrometerType, details.test.soilWeight, details.test.specificGravity, details.test.dispersingAgentCorrection, details.test.meniscusCorrection, details.test.zeroCorrection, details.test.testTemperature, details.readings.map { com.soilmaster.lab.hydrometer.HydrometerReading(it.id, it.elapsedTime.toString(), it.hydrometerReading.toString(), it.temperature.toString()) }, details.result), profile, userProfile, tempFile)
+            }
+            AppScreen.SAND_EQUIVALENT_TEST -> {
+                val details = sandEquivalentDao.getSandEquivalentTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateSandEquivalentReport(finalProject, finalBorehole, details, profile, userProfile, tempFile)
+            }
+            AppScreen.PARTICLE_SHAPE_TEST -> {
+                val test = particleShapeDao.getParticleShapeTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateParticleShapeReport(finalProject, finalBorehole, test, profile, userProfile, tempFile)
+            }
+            AppScreen.CLAY_LUMPS_TEST -> {
+                val clayDetails = clayLumpsDao.getClayLumpsTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateClayLumpsReport(finalProject, finalBorehole, com.soilmaster.lab.aggquality.ClayLumpsReport(clayDetails.test.testInfo, clayDetails.test.data.copy(fractions = clayDetails.fractions.map { it.toUiModel() }), clayDetails.test.result ?: com.soilmaster.lab.aggquality.ClayLumpsResult()), profile, userProfile, tempFile)
+            }
+            AppScreen.DCP -> {
+                val details = dcpDao.getDcpTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateDcpReport(finalProject, finalBorehole, details.test.testInfo, details.readings.map { com.soilmaster.lab.dcp.DcpReadingPoint(it.cumulativeBlows.toIntOrNull() ?: 0, it.cumulativePenetration) }, details.result ?: com.soilmaster.lab.dcp.DcpResult(details.test.testId), profile, userProfile, tempFile)
+            }
+            AppScreen.UNCONFINED_TEST -> {
+                val details = unconfinedTestDao.getUnconfinedTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateUnconfinedTestReport(finalProject, finalBorehole, com.soilmaster.lab.unconfined.UnconfinedTestReport(details.test.testInfo, details.test.data, details.test.result), profile, userProfile, tempFile)
+            }
+            AppScreen.DIRECT_SHEAR -> {
+                val details = directShearDao.getDirectShearTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateDirectShearReport(finalProject, finalBorehole, com.soilmaster.lab.directshear.DirectShearReport(details.test.testInfo, com.soilmaster.lab.directshear.DirectShearData(details.test.sampleType, details.test.sampleDiameter, details.test.sampleHeight, details.specimens.map { com.soilmaster.lab.directshear.DirectShearSpecimenPoint(it.specimenNumber, it.normalStress, it.peakShearStress, it.residualShearStress) }), details.result), profile, userProfile, tempFile)
+            }
+            AppScreen.TRIAXIAL_TEST -> {
+                val details = triaxialTestDao.getTriaxialTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateTriaxialReport(finalProject, finalBorehole, com.soilmaster.lab.triaxial.TriaxialTestReport(details.test.testId, details.test.userId, details.test.boreholeId, details.test.testInfo, com.soilmaster.lab.triaxial.TriaxialTestData(details.test.sampleDiameter, details.test.sampleHeight, details.specimens.map { com.soilmaster.lab.triaxial.TriaxialSpecimenPoint(it.specimenNumber, it.confiningStress, it.deviatorStress) }), details.result?.let { com.soilmaster.lab.triaxial.TriaxialTestResult(it.cohesion, it.frictionAngle, it.regressionPoints) }), profile, userProfile, tempFile)
+            }
+            AppScreen.CONSOLIDATION_TEST -> {
+                val details = consolidationTestDao.getConsolidationTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateConsolidationReport(finalProject, finalBorehole, details, profile, userProfile, tempFile)
+            }
+            AppScreen.PERMEABILITY -> {
+                val details = permeabilityDao.getPermeabilityTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generatePermeabilityReport(finalProject, finalBorehole, com.soilmaster.lab.permeability.PermeabilityReport(details.test.testInfo, details.test.testType, details.test.data, details.test.result ?: com.soilmaster.lab.permeability.PermeabilityResult(0.0)), profile, userProfile, tempFile)
+            }
+            AppScreen.RESILIENT_MODULUS -> {
+                val details = resilientModulusDao.getResilientModulusTestWithDetails(reportId, currentUserId) ?: return null
+                pdfEngine.generateResilientModulusReport(finalProject, finalBorehole, com.soilmaster.lab.resilientmodulus.ResilientModulusReport(details.test.testInfo, details.test.testType, details.points.map { com.soilmaster.lab.resilientmodulus.ModulusTestPoint(it.sequenceNo, it.confiningStress, it.cyclicStress, it.resilientDeformation_mm) }, details.result), profile, userProfile, tempFile)
+            }
+            AppScreen.RELATIVE_DENSITY -> {
+                val test = relativeDensityDao.getRelativeDensityTest(reportId, currentUserId) ?: return null
+                pdfEngine.generateRelativeDensityReport(finalProject, finalBorehole, com.soilmaster.lab.relativesandtest.RelativeDensityReport(test.testInfo, test.data, test.result), profile, userProfile, tempFile)
+            }
+            AppScreen.MARSHALL_DESIGN -> {
+                val design = asphaltDao.getMarshallDesignById(reportId, currentUserId) ?: return null
+                val tests = asphaltDao.getTestsForDesign(reportId)
+                val pointsData = tests.map { t ->
+                    val specimens = asphaltDao.getMarshallSpecimens(t.testId)
+                    t to specimens
+                }
+                val gmm = 2.450 
+                val gsb = 2.650 
+                val oac = 5.4 
+                asphaltReporting.marshallDesign.generate(finalProject, finalBorehole, design, pointsData, gmm, gsb, oac, null, profile, userProfile, tempFile)
+            }
+            AppScreen.MARSHALL_TEST -> {
+                val test = asphaltDao.getMarshallTestById(reportId, currentUserId) ?: return null
+                val specimens = asphaltDao.getMarshallSpecimens(reportId)
+                asphaltReporting.marshallTest.generate(finalProject, finalBorehole, test, specimens, profile, userProfile, tempFile)
+            }
+            AppScreen.EXTRACTION_TEST -> {
+                val test = asphaltDao.getExtractionTestById(reportId, currentUserId) ?: return null
+                val sieving = asphaltDao.getExtractionSievingTests(bhId ?: "", currentUserId).firstOrNull()?.find { it.extractionTestId == reportId }
+                val entries = if (sieving != null) asphaltDao.getExtractionSieveEntries(sieving.testId) else emptyList()
+                asphaltReporting.extraction.generate(finalProject, finalBorehole, test, sieving, entries, profile, userProfile, tempFile)
+            }
+            AppScreen.EXTRACTED_SIEVE -> {
+                val sieving = asphaltDao.getExtractionSievingTestById(reportId, currentUserId) ?: return null
+                val entries = asphaltDao.getExtractionSieveEntries(reportId)
+                val extraction = sieving.extractionTestId?.let { asphaltDao.getExtractionTestById(it, currentUserId) }
+                asphaltReporting.extraction.generate(finalProject, finalBorehole, extraction ?: AsphaltExtractionTest(testInfo = sieving.testInfo, boreholeId = bhId), sieving, entries, profile, userProfile, tempFile)
+            }
+            AppScreen.SPRAY_RATE -> {
+                val test = asphaltDao.getSprayRateTestById(reportId, currentUserId) ?: return null
+                val trays = asphaltDao.getSprayTrays(reportId)
+                asphaltReporting.control.generateSprayRate(finalProject, finalBorehole, test, trays, profile, userProfile, tempFile)
+            }
+            AppScreen.CORE_DENSITY -> {
+                val test = asphaltDao.getCoreDensityTestById(reportId, currentUserId) ?: return null
+                val cores = asphaltDao.getCoreSpecimens(reportId)
+                asphaltReporting.control.generateCoreDensity(finalProject, finalBorehole, test, cores, profile, userProfile, tempFile)
+            }
+            AppScreen.TSR_TEST -> {
+                val test = asphaltDao.getTsrTestById(reportId, currentUserId) ?: return null
+                val specimens = asphaltDao.getTsrSpecimens(reportId)
+                asphaltReporting.control.generateTsr(finalProject, finalBorehole, test, specimens, profile, userProfile, tempFile)
+            }
+            AppScreen.GMM_TEST -> {
+                val test = asphaltDao.getSuperpaveTestById(reportId, currentUserId) ?: return null
+                val specimens = asphaltDao.getGmmSpecimens(reportId)
+                asphaltReporting.superpave.generate(finalProject, finalBorehole, test, specimens, profile, userProfile, tempFile)
+            }
+            AppScreen.ASPHALT_BATCH_FRACTIONS -> {
+                val test = asphaltDao.getBatchFractionTestById(reportId, currentUserId) ?: return null
+                asphaltReporting.batch.generate(finalProject, finalBorehole, test, profile, userProfile, tempFile)
+            }
+            else -> return null
+        }
+
+        return saveFileToPublicDownloads(activity, tempFile, "${summary.testType}_${summary.sampleNo}.pdf")
+    }
+
+    private fun saveFileToPublicDownloads(activity: Activity, tempFile: File, fileName: String): Uri? {
+        val contentValues = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/SoilLab")
+            }
+        }
+        return activity.contentResolver.insert(android.provider.MediaStore.Files.getContentUri("external"), contentValues)?.also { uri ->
+            activity.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                FileInputStream(tempFile).use { it.copyTo(outputStream) }
+            }
+        }
+    }
+
+    fun deleteReport(summary: ReportSummary) {
+        viewModelScope.launch {
+            reportSummaryDao.deleteReportSummary(summary.reportId, currentUserId)
+            val screenType = try { AppScreen.valueOf(summary.testType) } catch (_: Exception) { null }
+            if (screenType != null) {
+                when (screenType) {
+                    AppScreen.ATTERBERG_LIMITS_TEST -> atterbergDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.SIEVE_ANALYSIS -> sieveDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.PROCTOR_TEST -> proctorDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.CBR_TEST -> cbrDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.FIELD_DENSITY -> sandConeDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.SPECIFIC_GRAVITY -> specificGravityDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.AGGREGATE_SG -> aggregateReportDao.deleteAggregateSgTestById(summary.reportId, currentUserId)
+                    AppScreen.AGGREGATE_UNIT_WEIGHT -> aggregateReportDao.deleteUnitWeightTestById(summary.reportId, currentUserId)
+                    AppScreen.HYDROMETER -> hydrometerDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.UNCONFINED_TEST -> unconfinedTestDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.DIRECT_SHEAR -> directShearDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.TRIAXIAL_TEST -> triaxialTestDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.CONSOLIDATION_TEST -> consolidationTestDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.MATERIAL_STRENGTH -> materialStrengthDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.PERMEABILITY -> permeabilityDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.CLAY_LUMPS_TEST -> clayLumpsDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.LA_ABRASION_TEST -> laAbrasionDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.PARTICLE_SHAPE_TEST -> particleShapeDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.SAND_EQUIVALENT_TEST -> sandEquivalentDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.SOUNDNESS_TEST -> soundnessDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.DCP -> dcpDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.FWD -> fwdDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.OVERSIZE_CORRECTION -> oversizeCorrectionDao.deleteTestById(summary.reportId, currentUserId)
+                    AppScreen.RESILIENT_MODULUS -> resilientModulusDao.deleteTestById(summary.reportId, currentUserId)
+                    else -> {}
+                }
+            }
+        }
+    }
+}

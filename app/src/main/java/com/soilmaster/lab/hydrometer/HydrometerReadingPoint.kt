@@ -1,0 +1,3 @@
+// This file is intentionally left blank to resolve a class duplication issue.
+// The correct definition is now in HydrometerModels.kt.
+package com.soilmaster.lab.hydrometer
